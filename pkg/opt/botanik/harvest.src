@@ -71,29 +71,28 @@ program grab_fruit(user,item)
 		return; 
 	endif
 
-	var currentAmount := GetObjProperty(use_on, "amt");
+	// 2026-12-24: the fruit grows back with time (TreeFruit in botanik.inc)
 	var maxAmount:=treetypes[use_on.objtype].maxamount;
-	if(!currentAmount)	
-		if(!GetObjProperty(use_on, "FirstSetup"))
-			SetObjProperty(use_on, "amt", maxAmount);
-			SetObjProperty(use_on, "FirstSetup", 1);
-		else
-			DestroyTree(user, use_on);
-			return;
-		endif
-	endif
-	currentAmount := GetObjProperty(use_on, "amt");
-
-	//Precaution
-	if(currentAmount > maxAmount)
-		currentAmount := maxAmount;
+	var currentAmount := TreeFruit(use_on, treetypes[use_on.objtype]);
+	if(!currentAmount)
+		sendsysmessage(user,"The fruit is still growing.");
+		DestroyTree(user, use_on);
+		return;
 	endif
 
 	Autoloop_init ( user );
 	while (Autoloop_more() && !user.dead)
+		// 2026-12-24: the tree can be gone by now
+		if(!use_on)
+			break;
+		endif
 		playsoundeffect(user,Grab_SfX[Random(2)+1]);
 		performaction(user,ANIM_SALUTE);
-		currentAmount := GetObjProperty(use_on, "amt");
+		currentAmount := TreeFruit(use_on, treetypes[use_on.objtype]);
+		if(!currentAmount)
+			sendsysmessage(user,"You harvested all you can.");
+			break;
+		endif
 		var harvestAmount := Random(4)+1;
         var fruit:=treetypes[use_on.objtype].productname;
 
@@ -105,13 +104,18 @@ program grab_fruit(user,item)
 		var difficulty:=Random(100)+1;
 
 		if (checkskill(user,SKILLID_LUMBERJACKING,difficulty,0))
-			createiteminbackpack(user, cint(treetypes[use_on.objtype].product), harvestAmount);
+			// 2026-12-24: the fruit leaves the tree only when the player got it
+			if(!createiteminbackpack(user, cint(treetypes[use_on.objtype].product), harvestAmount))
+				sendsysmessage(user,"Your backpack is full.");
+				break;
+			endif
 			sendsysmessage(user,"You put "+harvestAmount+" "+fruit+"(s) in your pack.");
-			setobjproperty(use_on,"amt",currentAmount-harvestAmount);
+			currentAmount := currentAmount-harvestAmount;
+			setobjproperty(use_on,"amt",currentAmount);
 		endif
 
 		//No more fruit left
-		if(harvestAmount == currentAmount)
+		if(!currentAmount)
 			sendsysmessage(user,"You harvested all you can.");
 			Autoloop_finish ();
 		endif
@@ -119,6 +123,8 @@ program grab_fruit(user,item)
 	Sleep( 3 );
 	Autoloop_finish();
     sendsysmessage(user,"You stop harvesting...");
+	// 2026-12-24: the harvest ends here, what follows is the old regrow version
+	return;
 /*
     var curamount:=getobjproperty(item,"amt"),cfg:=readconfigfile("tree");
     if (!cfg) return; endif

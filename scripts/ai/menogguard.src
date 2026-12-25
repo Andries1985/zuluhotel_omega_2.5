@@ -91,10 +91,11 @@ SetAnchor(me.x, me.y, 10, 20);
             var theobj:= ev.source.npctemplate;
             var elem := FindConfigElem(configfile, theobj);
             if (elem)  
-                  if (elem.guardignore  == 1)  
+                  // 2026-12-24: monsters only; pets and hired warriors are left alone, as the town guards do
+                  if (elem.guardignore  == 1 or ev.source.script == "tamed" or GetObjProperty(ev.source, "master"))
 
                   else
-                        Fight(ev.src );
+                        Fight( ev.source );
                   endif
             else
                 if (!ev.source.npctemplate)
@@ -105,7 +106,7 @@ SetAnchor(me.x, me.y, 10, 20);
             SYSEVENT_ITEM_GIVEN:
                 Say( "Bah!  I have no need for " + ev.item.desc );
                 Say( "Art thou trying to bribe me?" );
-                MoveObjecttoLocation( ev.item, me.x, me.y, me.z,MOVEOBJECT_FORCELOCATION );
+                MoveObjecttoLocation( ev.item, me.x, me.y, me.z, me.realm, MOVEOBJECT_FORCELOCATION );	// 2026-12-24: realm before the flag
                 if (ev.source)
                     Fight( ev.source );
                 endif
@@ -230,8 +231,9 @@ foreach thing in listequippeditems(who)
         var elem:= wpncfg[thing.objtype];
                 if (elem )
                      if (elem.blockcircle != "9")
-                        if (getobjproperty(who, "#warned"))
-                                if ( cint(getobjproperty(who, "#warned")) > (readgameclock() + 30))
+                        // 2026-12-24: 30 seconds after the warning the guard acts; a warning is forgotten after 2 minutes
+                        if (cint(getobjproperty(who, "#warned")) + 120 > readgameclock())
+                                if (readgameclock() > cint(getobjproperty(who, "#warned")) + 30)
                                         if (distance(me, who) <=10 )
                                                 fight(who);
                                         endif
@@ -241,11 +243,6 @@ foreach thing in listequippeditems(who)
                                 sleep(1);
                                 say ("You have 30 seconds to disarm or leave the area");
                                 setobjproperty(who, "#warned", readgameclock());
-                                var tarray := {};
-                                tarray[1] := who;
-                                tarray[2] := "#warned";
-                                tarray[3] := 120;
-                                start_script("misc/eraser",tarray);
 
                         endif
                      endif

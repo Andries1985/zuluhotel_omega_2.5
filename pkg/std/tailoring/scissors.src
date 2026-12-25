@@ -24,6 +24,11 @@ program use_scissors( character , scissors )
 	SendSysmessage( character , "Select the object to cut." );
 	var boltcount, cloth := Target( character );
 
+	if(!cloth)
+		SendSysmessage( character , "canceled." );
+		return;
+	endif
+
 	foreach thing in listequippeditems(character)
 		if(  thing.serial == cloth.serial )
 			SendSysMessage( character, "You cannot cut something that is equipped." );
@@ -32,6 +37,11 @@ program use_scissors( character , scissors )
 	endforeach
 
 	if (cloth.graphic==0x00CF)
+	// 2026-12-24: the sheep has to stand next to the player
+	if (Distance(character, cloth) > 2)
+		SendSysmessage( character, "That is too far away." );
+		return;
+	endif
 	Carvesheep(character, cloth, character.x, character.y);
 	return;
 	 elseif (cloth.graphic==0x00DF)
@@ -39,12 +49,13 @@ program use_scissors( character , scissors )
 	return;
 	 endif
 
-	if(!ReserveItem(cloth)) return; endif
-
-	if(!cloth)
-		SendSysmessage( character , "canceled." );
+	// 2026-12-24: only what is in the cutter's own backpack can be cut
+	if(!IsInCuttersPack(character, cloth))
+		SendSysmessage( character , "That has to be in your backpack." );
 		return;
 	endif
+
+	if(!ReserveItem(cloth)) return; endif
 
 // Toadstool -  Modified creating cloth, if backpack is full it creates at players feet.
 //		If it can't create the cloth at the players feet, it sends error message.
@@ -74,10 +85,21 @@ program use_scissors( character , scissors )
 	PlaySoundEffect(character, 0x249);
 	sleep(5);
 
-	CreateItemInBackpack(character, BANDAGES , 5);
-	
-	SendSysmessage(character, "You create some bandages and place them in you pack.");
-	DestroyItem(cloth);
+	// 2026-12-24: still in the pack after the wait, and the robe is gone before the bandages are made
+	if(!IsInCuttersPack(character, cloth))
+		SendSysmessage( character , "That has to be in your backpack." );
+		return;
+	endif
+	if(!DestroyItem(cloth))
+		return;
+	endif
+
+	if(CreateItemInBackpack(character, BANDAGES , 5))
+		SendSysmessage(character, "You create some bandages and place them in you pack.");
+	else
+		CreateItemAtLocation(character.x, character.y, character.z, BANDAGES, 5, character.realm);
+		SendSysmessage(character, "As your backpack is full, you create the item and place it by your feet.");
+	endif
 	return;
   endif
 	
@@ -88,12 +110,28 @@ program use_scissors( character , scissors )
 		PlaySoundEffect(character, 0x249);
 		sleep(5);
 
+		// 2026-12-24: still in the pack, and still enough of it, after the wait
+		if(!IsInCuttersPack(character, cloth))
+			SendSysmessage( character , "That has to be in your backpack." );
+			return;
+		endif
+		if(cloth.amount < 10)
+			SendSysmessage(character, "You don't have enough leather.");
+			return;
+		endif
+
 		if (CheckSkill(character, SKILLID_TAILORING , 100 , 1000))
 
-			SubtractAmount( cloth, 10 );
-		  		CreateItemInBackpack(character, BRIDLE, 1);
-			SendSysmessage(character, "You create the bridle and place it in you pack.");
-			
+			if(!SubtractAmount( cloth, 10 ))
+				return;
+			endif
+			if(CreateItemInBackpack(character, BRIDLE, 1))
+				SendSysmessage(character, "You create the bridle and place it in you pack.");
+			else
+				CreateItemAtLocation(character.x, character.y, character.z, BRIDLE, 1, character.realm);
+				SendSysmessage(character, "As your backpack is full, you create the item and place it by your feet.");
+			endif
+
 		else
 			SubtractAmount( cloth, 5 );
 			SendSysmessage(character, "You fail and ruin some leather.");
@@ -111,6 +149,12 @@ program use_scissors( character , scissors )
 	if((cloth.objtype >= UOBJ_CLOTH_STARTS) and (cloth.objtype <= UOBJ_CLOTH_END))
 		PlaySoundEffect(character, SCISSORS_SOUND);
 		sleep (1);
+
+		// 2026-12-24: still in the pack after the wait
+		if(!IsInCuttersPack(character, cloth))
+			SendSysmessage( character , "That has to be in your backpack." );
+			return;
+		endif
 
 		if(CheckSkill(character, SKILLID_TAILORING , 5 , 20))
 			var amt := cint(cloth.amount * (Random(3)+1));
@@ -138,6 +182,21 @@ program use_scissors( character , scissors )
 	endif
 
 endprogram
+
+// 2026-12-24: 1 when the item is in the cutter's own backpack, bags in it included
+function IsInCuttersPack(character, thing)
+	if(!thing or !character.backpack)
+		return 0;
+	endif
+	var holder := thing.container;
+	while(holder)
+		if(holder.serial == character.backpack.serial)
+			return 1;
+		endif
+		holder := holder.container;
+	endwhile
+	return 0;
+endfunction
 
 function Carvesheep(character, sheep, mex, mey)
 

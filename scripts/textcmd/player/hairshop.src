@@ -4,6 +4,7 @@ use uo;
 include ":gumps:include/gumps";
 include ":gumps:include/gumps_ex";
 include "include/areas";
+include "util/bank";
 
 program hairdyestart(who)
 	hairdye(who);
@@ -284,20 +285,29 @@ return 1;
 endfunction
 
 function cashBack(who, goldAmount)
-	repeat
-		if(goldAmount >= 60000)
-			CreateItemInBackpack( who, 0xeed, 60000 );
-			goldAmount := goldAmount - 60000;
-		else
-			CreateItemInBackpack( who, 0xeed, goldAmount );
-			goldAmount := 0;
+	var pile;
+	while(goldAmount > 0)
+		pile := goldAmount;
+		if(pile > 60000)
+			pile := 60000;
 		endif
-	until(goldAmount <= 0);
+		// 2026-12-24: gold that doesn't fit in the backpack goes to the bank
+		if(!CreateItemInBackpack( who, 0xeed, pile ))
+			if(CreateItemInContainer( FindBankBox(who), 0xeed, pile ))
+				SendSysMessage(who, pile+" gold was put in your bank box.");
+			else
+				SendSysMessage(who, "Your backpack and bank box are full, page a GM for "+pile+" gold.");
+				SysLog("hairshop: could not give back "+pile+" gold to serial "+who.serial);
+			endif
+		endif
+		goldAmount := goldAmount - pile;
+	endwhile
 	return;
 endfunction
 
 function setupOptions(who, hairChoice, beardChoice, hairColor, beardColor, backpackColor)
 	var item, hair, beard, backpack, oldHairColor, oldBeardColor, oldBackpackColor;
+	var shaveHair := (hairChoice == 999), shaveBeard := (beardChoice == 999); // "Shaved" has no item
 	if(hairChoice)
 		if(!hairColor)
 			hair := GetEquipmentByLayer(who, 0x0b);
@@ -326,13 +336,22 @@ function setupOptions(who, hairChoice, beardChoice, hairColor, beardColor, backp
 				hairChoice := hairChoice-52449;
 			endif
 		endif
-		DestroyItem(GetEquipmentByLayer(who, 0x0b));
-		item := CreateItemInBackpack( who, hairChoice, 1 );
-		EquipItem(who, item);
-		if(!hairColor)
-			hair := GetEquipmentByLayer(who, 0x0b);
-			hair.color := oldHairColor;
-			SetObjProperty(who, "HairColour", oldHairColor);
+		// 2026-12-24: the new style must exist before the old one goes, else the price is given back
+		item := 0;
+		if(!shaveHair)
+			item := CreateItemInBackpack( who, hairChoice, 1 );
+		endif
+		if(item || shaveHair)
+			DestroyItem(GetEquipmentByLayer(who, 0x0b));
+			EquipItem(who, item);
+			if(!hairColor)
+				hair := GetEquipmentByLayer(who, 0x0b);
+				hair.color := oldHairColor;
+				SetObjProperty(who, "HairColour", oldHairColor);
+			endif
+		else
+			SendSysMessage(who, "There is no room in your backpack, the hair style was not changed.");
+			cashBack(who, 30000);
 		endif
 	endif
 	if(beardChoice)
@@ -353,13 +372,22 @@ function setupOptions(who, hairChoice, beardChoice, hairColor, beardColor, backp
 		else
 			beardChoice := beardChoice-42547;
 		endif
-		DestroyItem(GetEquipmentByLayer(who, 0x10));
-		item := CreateItemInBackpack( who, beardChoice, 1 );
-		EquipItem(who, item);
-		if(!beardColor)
-			beard := GetEquipmentByLayer(who, 0x10);
-			beard.color := oldBeardColor;
-			SetObjProperty(who, "BeardColour", oldBeardColor);
+		// 2026-12-24: same rule for the beard
+		item := 0;
+		if(!shaveBeard)
+			item := CreateItemInBackpack( who, beardChoice, 1 );
+		endif
+		if(item || shaveBeard)
+			DestroyItem(GetEquipmentByLayer(who, 0x10));
+			EquipItem(who, item);
+			if(!beardColor)
+				beard := GetEquipmentByLayer(who, 0x10);
+				beard.color := oldBeardColor;
+				SetObjProperty(who, "BeardColour", oldBeardColor);
+			endif
+		else
+			SendSysMessage(who, "There is no room in your backpack, the beard style was not changed.");
+			cashBack(who, 30000);
 		endif
 	endif
 	if(hairColor)

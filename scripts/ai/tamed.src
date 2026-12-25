@@ -59,6 +59,8 @@ var lastspeechkey := "";
 var nextspeechallowed := 0;
 var awaitingtargetselection := 0;
 var ignorespeechuntil := 0;
+var stopfight := 0;		// 2026-12-24: "stop" was said, a running Fight() ends
+var comecalled := 0;	// 2026-12-24: "come" was said during a fight, the pet stays with its master after it
 
 me.setmaster( master );
 
@@ -97,6 +99,9 @@ program TamedAI()
 	ClearStaleCharmFlag(me);
 	if( CharmExpired(me) )
 		EndCharm(me);
+		return;
+	endif
+	if( MagicPetExpired() )	// 2026-12-24
 		return;
 	endif
 
@@ -143,9 +148,32 @@ program TamedAI()
 	SetWarMode( 0 );
 	SetObjProperty(me, "serial", me.serial);
 
+	// 2026-12-24: the corpse of a pack animal keeps its load, also one marked noloot before this day
+	if( ( me.graphic == 0x123 or me.graphic == 0x124 ) and !GetObjProperty( me, "summoned" ) and !GetObjProperty( me, "animated" ) )
+		EraseObjProperty( me, "noloot" );
+	endif
+
 	MainAILoop();
 
 endprogram
+
+// 2026-12-24: 1 (the creature puts down what it carries and dies) when a summoned or animated creature
+// outlived its spell. The spell script normally ends it; a restart stops that script.
+function MagicPetExpired()
+
+	var ends_at := GetObjProperty( me , "SpellEndsAt" );
+	if( !ends_at and !GetObjProperty( me , "animated" ) )
+		return 0;
+	endif
+	if( ReadGameClock() < CInt( ends_at ) )
+		return 0;
+	endif
+	drop();
+	RevokePrivilege( me , "invul" );
+	me.kill();
+	return 1;
+
+endfunction
 
 function Fight( opponent )
 
@@ -154,10 +182,16 @@ function Fight( opponent )
 	var oldguarding := guarding;
 	var oldstaying := staying;
 
-	SetDexterityMod(me, 0);
+	// 2026-12-24: the pet keeps its Dexterity modifier in a fight (it was set to 0 here)
 	following := 0;
 
 	if ( (opponent.serial == me.serial) or (opponent.serial == master.serial) )
+		return;
+	endif
+
+	// 2026-12-24: no fight with a player in a No-PK or safe area, whoever started it
+	if ( PlayerFightBlocked( opponent ) )
+		following := oldfollowing;
 		return;
 	endif
 
@@ -166,6 +200,7 @@ function Fight( opponent )
 
 	var nextbreath := readgameclock();
 	var ev;
+	var refused := 0;
 
 	var loops := 0;
 	var waittime := 0;
@@ -187,8 +222,19 @@ function Fight( opponent )
 
 		case (ev.type)
 			EVID_ALL_ATTACK_CMD:
-				opponent := ev.target;
-				SetOpponent( ev.target );
+				// 2026-12-24: the same rules as for an order given to an idle pet. A refused order leaves
+				// the current fight as it is, except in a safe area, where the pet is taken away.
+				if ( (ev.target.serial != me.serial) and (ev.target.serial != master.serial) )
+					refused := RefuseAttackOrder( ev.target );
+					if (refused == 2)
+						SetWarMode( 0 );
+						opponent := 0;
+						return;
+					elseif (!refused)
+						opponent := ev.target;
+						SetOpponent( ev.target );
+					endif
+				endif
 			EVID_ALL_FOLLOW_CMD:
 				following := ev.target;
 			EVID_ALL_GUARD_CMD:
@@ -225,9 +271,27 @@ function Fight( opponent )
 			EVID_PEACEMADE:
 				SetWarMode( 0 );
 				opponent := 0;
-				following := oldfollowing;
+				following := FollowAfterFight( oldfollowing );
 				return;
 		endcase
+
+		// 2026-12-24: "stop" ends the fight; it used to clear the orders only and the pet fought on
+		if (stopfight)
+			SetWarMode( 0 );
+			opponent := 0;
+			return;
+		endif
+
+		// 2026-12-24: a fight with a player ends where a No-PK or safe area begins
+		if ( PlayerFightBlocked( opponent ) )
+			SendSysmessage( master, me.name + " will not fight a player in a protected area." );
+			SetWarMode( 0 );
+			opponent := 0;
+			if (!following)
+				following := FollowAfterFight( oldfollowing );
+			endif
+			return;
+		endif
 
 		if (following)
 			SetWarMode( 0 );
@@ -237,7 +301,10 @@ function Fight( opponent )
 		endif
 
 		if (firebreather)
-			if ( nextbreath <= readgameclock() )
+			// Only once the opponent is inside the breath (3 tiles around the pet). The fight
+			// starts with the pet still at its master's side, so a kill order used to breathe
+			// on the master and miss the target.
+			if ( nextbreath <= readgameclock() and distance(me, opponent) <= 3 )
 				cast_meteor();
 				nextbreath := readgameclock()+Random(5)+5;
 			endif
@@ -264,9 +331,14 @@ function Fight( opponent )
 			endif
 			SetWarMode( 0 );
 			opponent := 0;
-			following := oldfollowing;
-			guarding := oldguarding;
-			staying := oldstaying;
+			following := FollowAfterFight( oldfollowing );
+			// 2026-12-24: "come" or "stay" said during the fight holds
+			if (!comecalled and !staying)
+				guarding := oldguarding;
+			endif
+			if (!staying)
+				staying := oldstaying;
+			endif
 			return;
 		endif
 
@@ -275,13 +347,49 @@ function Fight( opponent )
 	SetWarMode( 0 );
 	opponent := 0;
 
-	following := oldfollowing;
+	following := FollowAfterFight( oldfollowing );
 
 	if (dragonspeak) dragontalk("aftercombat", targetname); endif
 
 endfunction
 
-function OrderedFight( atktarget )
+// 2026-12-24: whom the pet follows after a fight: the same one as before, or nobody (0) when "come" or "stay"
+// was said meanwhile.
+function FollowAfterFight( oldfollowing )
+
+	if (comecalled or staying)
+		return 0;
+	endif
+	return oldfollowing;
+
+endfunction
+
+// 2026-12-24: 1 when foe is a player and the pet, foe or master is in a No-PK or safe area.
+function PlayerFightBlocked( foe )
+
+	if ( !foe )
+		return 0;
+	elseif ( foe.isa(POLCLASS_NPC) )
+		return 0;
+	endif
+
+	if ( IsInSafeArea(me) || IsInSafeArea(foe) || IsInNOPKArea(me) || IsInNOPKArea(foe) )
+		return 1;
+	endif
+	if (master)
+		if ( IsInSafeArea(master) || IsInNOPKArea(master) )
+			return 1;
+		endif
+	endif
+
+	return 0;
+
+endfunction
+
+// 2026-12-24: the area rules for an attack order, taken out of OrderedFight() so that a pet in a fight keeps
+// them too. Returns 0 when the order is allowed, 1 when it is refused, 2 when it was given in a safe area (the
+// pet is confiscated or back in its stone, unless no ticket could be made).
+function RefuseAttackOrder( atktarget )
 
 	var in_safe_area := IsInSafeArea(me) || IsInSafeArea(atktarget) || IsInSafeArea(master);
 	var in_nopk_area := IsInNOPKArea(me) || IsInNOPKArea(atktarget) || IsInNOPKArea(master);
@@ -296,7 +404,7 @@ function OrderedFight( atktarget )
 			SendSysmessage( master, "You can't order an attack here." );
 			ConfiscatePetForRestrictedRelease();
 		endif
-		return;
+		return 2;
 	endif
 
 	// No PK areas only block orders against PCs - pets must still be able to fight
@@ -307,10 +415,25 @@ function OrderedFight( atktarget )
 		// since we're refusing instead of fighting, clear it so the master isn't
 		// briefly ignored if they immediately give a different command.
 		ignorespeechuntil := ReadGameClock();
+		return 1;
+	endif
+
+	return 0;
+
+endfunction
+
+function OrderedFight( atktarget )
+
+	var refused := RefuseAttackOrder( atktarget );
+	if( refused == 1 )
 		// Explicitly resume following master instead of leaving the pet idle/undirected
-		// after a refused order.
-		SetWarMode( 0 );
-		following := master;
+		// after a refused order. 2026-12-24: a pet that is fighting keeps its fight.
+		if( !me.opponent )
+			SetWarMode( 0 );
+			following := master;
+		endif
+		return;
+	elseif( refused )
 		return;
 	endif
 
@@ -473,6 +596,7 @@ function Release()
 	var animated := GetObjProperty( me , "animated" );
 	var totem := Cint(GetObjProperty( me , "totem" ));
 	if( totem )
+		drop();	// 2026-12-24: it dies out of reach, so what it carries stays here
 		set_critical(1);
 		var it := CreateItemAtLocation( me.x, me.y, me.z, totem, 1, me.realm);
 		if (it)
@@ -487,15 +611,18 @@ function Release()
 			it.movable := 1;
 			PlaySoundEffect( me, SFX_SPELL_DISPEL );
 			PlayStationaryEffect( me.x, me.y, me.z, FX_SMOKE, 0xA, 0xA, 0, me.realm );
+			DropPetLoad(me);	// 2026-12-24: also what lies in a pack animal's own backpack
 			MoveObjectToLocation(me,5288 , 1176 , 0, "britannia", MOVEOBJECT_FORCELOCATION);
 			RevokePrivilege( me, "invul" );
 			me.kill();
 		set_critical(0);
 		else
+			set_critical(0);	// 2026-12-24
 			say("*Argh*");
 			return;
 		endif
 	elseif( summoned )
+		drop();	// 2026-12-24: it dies out of reach, so what it carries stays here
 		PlayStationaryEffect( me.x, me.y, me.z, FX_SMOKE, 0xA, 0xA, 0, me.realm );
 		MoveObjectToLocation(me, 5288, 1176, 0, "britannia", MOVEOBJECT_FORCELOCATION);
 		RevokePrivilege( me, "invul" );
@@ -522,6 +649,7 @@ function ConfiscatePetForRestrictedRelease()
 		if( CharmPrevMaster(me) )
 			EndCharm(me);
 		else
+			drop();	// 2026-12-24: it dies out of reach, so what it carries stays here
 			PlayStationaryEffect( me.x, me.y, me.z, FX_SMOKE, 0xA, 0xA, 0, me.realm );
 			MoveObjectToLocation(me, 5288, 1176, 0, "britannia", MOVEOBJECT_FORCELOCATION);
 			RevokePrivilege( me, "invul" );
@@ -875,6 +1003,7 @@ function OpenMyPack();
 			setobjproperty(mount,"petmana",GetMana(me));
 			setobjproperty(mount,"freetime",freetime);
 			setobjproperty(mount,"npctemplate",me.npctemplate);
+			DropPetLoad(me);	// 2026-12-24: what it fetched stays here instead of going with it
 			MoveObjectToLocation(me, 5288 , 1176 , 0, "britannia", MOVEOBJECT_FORCELOCATION);
 			if(master.graphic != 400 && master.graphic != 401)
 				master.graphic := master.trueobjtype;
@@ -935,17 +1064,34 @@ function TakeItem(ev)
 
 	var cfg := readconfigfile("::food");
 	var elem := findconfigelem(cfg,foodtype);
-	var foodarray := GetConfigStringArray(elem,"food");
-	if (cstr(ev.item.objtype) in foodarray )
+	// 2026-12-24: compared as numbers. A pack animal
+	// eats only while it is hungry (#pethungry, set with "*Looks Hungry*"); otherwise it carries the food.
+	var foodarray := GetConfigIntArray(elem,"food");
+	var is_pack_animal := ( (me.graphic == 0x123 ) or (me.graphic == 0x124) );
+	var eats := 0;
+	if (ev.item.objtype in foodarray )
+		eats := 1;
+		if (is_pack_animal and !GetObjProperty(me,"#pethungry"))
+			eats := 0;
+		endif
+	endif
+	if (eats)
 		PlaySoundEffect(me,cint(0x3b) + Random(3));
-		DestroyItem(ev.item);
+		// 2026-12-24: one piece is eaten, the rest goes back
+		if (ev.item.amount > 1)
+			SubtractAmount(ev.item, 1);
+			ReturnItemToSourcePackOrGround(ev.item, ev.source);
+		else
+			DestroyItem(ev.item);
+		endif
 		PrintTextAbovePrivate(me,"*Yum!*",ev.source);
 		freetime := ReadGameClock() + 14400;
 		setobjproperty(me,"freetime",freetime);
+		EraseObjProperty(me,"#pethungry");
 		return;
 	endif
 
-	if ( (me.graphic == 0x123 ) or (me.graphic == 0x124) )
+	if ( is_pack_animal )
 		EnsureMyPack();
 		var tookitem := 0;
 		if (mypack)
@@ -983,9 +1129,14 @@ function MainAILoop()
 
 	while (1)
 		ev := os::wait_for_event( waittime );
+		stopfight := 0;		// 2026-12-24: an earlier "stop" or "come" is not for the next fight
+		comecalled := 0;
 
 		if( CharmExpired(me) )
 			EndCharm(me);
+			return;
+		endif
+		if( MagicPetExpired() )	// 2026-12-24
 			return;
 		endif
 		if ( ev )
@@ -1083,7 +1234,11 @@ function MainAILoop()
 			staying := 0;
 			loops := 0;
 			SetAnchor( me.x, me.y, 20, 0 );
-			Follow();
+			// 2026-12-24: a refused step is tried again after a second, or when something happens; without
+			// a pause the pet asked at full speed
+			if (!Follow())
+				waittime := 1;
+			endif
 		elseif ( (guarding) and (master) )
 			waittime := 7;
 			firstwander := 1;
@@ -1126,6 +1281,10 @@ function MainAILoop()
 				freetime := cint(ReadGameClock()+1200);
 				setobjproperty(me,"freetime",freetime);
 			elseif (!GetObjProperty( me , "summoned") )
+				// 2026-12-24: fed since the last warning, so the count starts again
+				if (!GetObjProperty(me,"#pethungry"))
+					warnings := 0;
+				endif
 				warnings := warnings + 1;
 				if ( warnings > 4 )
 					if(DEBUG_MODE)
@@ -1136,6 +1295,7 @@ function MainAILoop()
 					setobjproperty(me,"freetime",freetime);
 				else
 					say("*Looks Hungry*");
+					SetObjProperty(me,"#pethungry",1);	// 2026-12-24: see TakeItem
 					speak();
 					freetime := cint(ReadGameClock()+1200);
 					setobjproperty(me,"freetime",freetime);
@@ -1185,6 +1345,7 @@ function Guard()
 
 endfunction
 
+// 2026-12-24: returns 1 after a step (or a wait), and nothing when the step was refused.
 function Follow()
 
 	// Hard floor on how often Follow() can run, independent of MainAILoop's
@@ -1305,7 +1466,7 @@ function Follow()
 	if ( (me.frozen) )
 		sleep(10);
 		me.frozen := 0;
-		return;
+		return 1;
 	endif
 
 	//SetDexterityMod(me, 5000); // := 5000;
@@ -1335,6 +1496,8 @@ function Follow()
 	if (guarding)
 		Guard();
 	endif
+
+	return 1;
 
 endfunction
 
@@ -1386,6 +1549,7 @@ function ProcessSpeech(ev)
 			endif
 		endif
 	elseif( evtext[mename + " stop"] or evtext["all stop"])
+		stopfight := 1;	// 2026-12-24: a running Fight() ends too
 		autonomous_defense := 1;
 		guarding := 0;
 		guardinghp := 0;
@@ -1393,6 +1557,12 @@ function ProcessSpeech(ev)
 		ClearAttackQueues();
 	elseif ((evtext[mename + " come"]) or (evtext["all come"]))
 		autonomous_defense := 0;
+		// 2026-12-24: "come" ends following or guarding somebody else
+		comecalled := 1;
+		following := 0;
+		staying := 0;
+		guarding := 0;
+		guardinghp := 0;
 		var done := 0;
 		chaseloop := 0;
 		while( done == 0 )
@@ -1407,10 +1577,14 @@ function ProcessSpeech(ev)
 		ClearAttackQueues();
 		if (evtext["follow me"])
 			following := ev.source;
+			guarding := 0;	// 2026-12-24: "follow" ends guarding somebody else
+			guardinghp := 0;
 		else
 			var what := AcquireTargetWithSpeechLock(TGTOPT_CHECK_LOS);
 			if (what)
 				following := what;
+				guarding := 0;
+				guardinghp := 0;
 			endif
 		endif
 		if (dragonspeak) dragontalk("follow", following.name); endif
@@ -1420,6 +1594,8 @@ function ProcessSpeech(ev)
 		var follow_targetname := "";
 		if (evtext["follow me"])
 			following	:= ev.source;
+			guarding := 0;	// 2026-12-24: "follow" ends guarding somebody else
+			guardinghp := 0;
 			follow_targetname := ev.source.name;
 		else
 			var what := AcquireTargetWithSpeechLock(TGTOPT_CHECK_LOS);
@@ -1477,6 +1653,10 @@ function ProcessSpeech(ev)
 		speak();
 	elseif (evtext[mename + " stay"]	or (evtext["all stay"]))
 		staying := 1;
+		// 2026-12-24: "stay" ends following and guarding; a following pet ignored it
+		following := 0;
+		guarding := 0;
+		guardinghp := 0;
 	endif
 
 endfunction
@@ -1628,7 +1808,9 @@ function cast_meteor()
 
 	var targets := ListMobilesInLineofSight(me, 3);
 
-	targets := SmartAoE(master, targets);
+	// The pet as caster (NpcSmartAoE): never the master, the master's pets or party, or
+	// bystanders. With the master as caster the player rules ran and kept the master.
+	targets := SmartAoE(me, targets);
 
 	foreach mobile in targets
 		if (!mobile.multi.components)
@@ -1733,6 +1915,8 @@ function ReturnDonatorMountToStone( removecharge := 0 )
 		EraseObjProperty(master, "DonatorMounted");
 	endif
 
+	DropPetLoad(me);	// 2026-12-24: the stone keeps the mount, not what it carried
+
 	MoveObjectToLocation(me,5288,1176,0, "britannia",MOVEOBJECT_FORCELOCATION);
 	RevokePrivilege( me, "invul" );
 	SetObjProperty(me,"guardkill",1);
@@ -1748,7 +1932,28 @@ function GoWild()
 	endif
 
 	var npccfgfile := ReadConfigFile( "npcdesc" );
-	me.script := npccfgfile[me.npctemplate].script;
+
+	// 2026-12-24: some summons have this script as their own one and nothing wild to go back to, they vanish
+	var wildscript := CStr(npccfgfile[me.npctemplate].script);
+	if (wildscript == "tamed")
+		// the summoning script sets the master a moment after it made the creature
+		if (!masterserial)
+			sleep(2);
+			if (GetObjProperty(me, "master"))
+				RestartScript(me);
+				return;
+			endif
+		endif
+		DropPetLoad(me);
+		PlayStationaryEffect( me.x, me.y, me.z, FX_SMOKE, 0xA, 0xA, 0, me.realm );
+		MoveObjectToLocation(me, 5288, 1176, 0, "britannia", MOVEOBJECT_FORCELOCATION);
+		RevokePrivilege( me, "invul" );
+		SetObjProperty(me, "guardkill", 1);
+		me.kill();
+		return;
+	endif
+
+	me.script := wildscript;
 	me.name := npccfgfile[me.npctemplate].name;
 	if( me.name["<random>"] )
 		SetName ( me , RandomName( me ) );

@@ -13,7 +13,13 @@ program changesex( who  )
 		SendSysMessage( who , "Canceled." );
 		return;
 	endif
-	
+
+	// 2026-12-24: not on staff of the same or a higher rank; yourself is fine
+	if( targ.serial != who.serial and targ.cmdlevel >= who.cmdlevel and who.cmdlevel < 5 )
+		SendSysMessage( who , "You can't do that to staff of your own level or higher." );
+		return;
+	endif
+
 	if(targ.trueobjtype == 401)
 		targ.trueobjtype := 400;
 		targ.gender := 0;

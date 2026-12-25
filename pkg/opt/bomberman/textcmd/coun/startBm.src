@@ -423,7 +423,7 @@ function checkIfEmpty(sX, sY)
 			return 0;
 		endif
 	endif
-	return;
+	return 1; // 2026-12-24: nobody hit here, the arena keeps shrinking
 endfunction
 
 function CleanupArena(who)

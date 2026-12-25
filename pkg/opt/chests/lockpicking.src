@@ -115,7 +115,8 @@ function LockPickTheThing(me,chest,lvl,lockpick)
 		return 1;
 	else
 		PrintTextAbovePrivate(chest,"You fail to pick the lock.",me);
-		setobjproperty(me, "#U", readgameclock() + 10);
+		// 2026-12-24: the wait is kept on the lock, where pick() above and unlock.src read it
+		setobjproperty(chest, "#U", readgameclock() + 10);
 		if (!Checkskill(me,SKILLID_LOCKPICKING,lvl,skillpoints) )
 			if(!GetObjProperty(me, CLASSEID_THIEF ) )
 			PlaySoundEffect(me,0xef);

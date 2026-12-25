@@ -81,6 +81,11 @@ program use_magicfish( who, fish )
 	var spelleffect := GetObjProperty( fish, "spelleffect" );
 	var miscprop1 := GetObjProperty( fish, "miscprop1" );
 	var miscprop2 := GetObjProperty( fish, "miscprop2" );
+	// 2026-12-24: a fish that can't do anything right now is not eaten, and the wait it set goes again
+	if( FishIsRefused( who, spellnum ) )
+		CanUseFish( who, cooldown_key );
+		return;
+	endif
 	subtractamount(fish, 1);
 	if (spellnum > 0)
 		// this magic fish has a spell set for it
@@ -206,26 +211,14 @@ program use_magicfish( who, fish )
 				var circ	 := GetConfigInt( elem, "Circle" );
 				conf	 	 := ReadConfigFile( ":*:circles" );
 				var spelldelay := Cint( conf[circ].Delay );
-				var value	 := Cint( conf[circ].PointValue );
-				var manacost	 := Cint( conf[circ].Mana );
-				var difficulty := Cint( conf[circ].Difficulty );
 
-				if (manacost > GetMana(who))
-					PrintTextAbovePrivate(who,"Not enough mana!",who);
-					return 0;
-				endif
-					
-				if (GetEffectiveSkill(who,SKILLID_FISHING) < (GetSpellDifficulty( spellid ) + 40) )
-					PrintTextAbovePrivate(who,"Not a chance...",who);
-					return 0;
-				endif
-
-				// Do a skill check to not even try to cast if we can't
+				// 2026-12-24: the mana and skill checks are in FishIsRefused(), before the fish is eaten
 				SetObjProperty(who, CASTINGOPT_PROP_NAME, {CASTINGOPT_NO_REAGENTS, CASTINGOPT_NO_SKILL_CHECK, CASTINGOPT_USE_SCROLL});
 
 				var script := elem.Script;
 
-				Start_Script(":spells:"+script, {who, spellid, fish} );
+				// 2026-12-24: 1 means "from a fish"; the fish itself can be used up by now and would count as "no fish"
+				Start_Script(":spells:"+script, {who, spellid, 1} );
 
 				SleepMS(spelldelay);
 				DELAY_BETWEEN_FISH := teleport_delay;
@@ -243,7 +236,47 @@ program use_magicfish( who, fish )
     CanUseFish(who, cooldown_key);
 endprogram
 
-function GetModAmountFish( who, miscprop1 ) 
+// 2026-12-24: 1 (and the player is told why) when the fish would have no effect: the buff can't be applied now, or
+// there is not enough mana or fishing skill for the teleport.
+function FishIsRefused( who, spellnum )
+
+	var refused := 0;
+	case( spellnum )
+		9:	refused := !CanModNoConflict( who, "dex" );	break;
+		10:	refused := !CanModNoConflict( who, "int" );	break;
+		16:	refused := !CanModNoConflict( who, "str" );	break;
+		17:	refused := !CanModNoConflict( who, "all" );
+			// a ranger's or mystic archer's bless fish also has an armor part of its own
+			if( GetObjProperty( who, CLASSEID_RANGER ) || GetObjProperty( who, CLASSEID_MYSTIC_ARCHER ) )
+				if( CanModNoConflict( who, "ar" ) )
+					refused := 0;
+				endif
+			endif
+			break;
+		22:	var elem := FindConfigElem( ReadConfigFile( ":spells:spells" ), spellnum );
+			var circ := GetConfigInt( elem, "Circle" );
+			var circles := ReadConfigFile( ":*:circles" );
+			if( Cint( circles[circ].Mana ) > GetMana( who ) )
+				PrintTextAbovePrivate( who, "Not enough mana!", who );
+				return 1;
+			endif
+			if( GetEffectiveSkill( who, SKILLID_FISHING ) < (GetSpellDifficulty( spellnum ) + 40) )
+				PrintTextAbovePrivate( who, "Not a chance...", who );
+				return 1;
+			endif
+			break;
+	endcase
+
+	if( refused )
+		SendSysMessage( who, "That can't affect you right now, you keep the fish." );
+		return 1;
+	endif
+
+	return 0;
+
+endfunction
+
+function GetModAmountFish( who, miscprop1 )
 
 	var fishing := GetEffectiveSkill( who , SKILLID_FISHING );
 	var amount := miscprop1;

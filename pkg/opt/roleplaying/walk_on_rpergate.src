@@ -22,8 +22,13 @@ program walk_on_rpergate( mobile, gate )
     	x := GetObjProperty( gate, "GateDestX" );
     	y := GetObjProperty( gate, "GateDestY" );
     	z := GetObjProperty( gate, "GateDestZ" );
+	// 2026-12-24: gates made before this date have no realm, they lead to britannia
+	var destrealm := GetObjProperty( gate, "GateDestRealm" );
+	if( !destrealm )
+		destrealm := "britannia";
+	endif
 	
     	SetObjProperty(mobile,"#justgated",1);
-    	MoveObjectToLocation( mobile, x, y, z , "britannia" , MOVEOBJECT_FORCELOCATION );
+    	MoveObjectToLocation( mobile, x, y, z , destrealm , MOVEOBJECT_FORCELOCATION );
 
 endprogram

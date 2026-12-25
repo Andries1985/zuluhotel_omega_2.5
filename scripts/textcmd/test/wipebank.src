@@ -18,7 +18,8 @@ program textcmd_wipebank(who)
     PrintTextAbovePrivate( who, "Whos bank shall I wipe?", who );
     var whom := Target( who );
     if (whom)
-        if (WipeBankBox( who ))
+        // 2026-12-24: the bank of the one you targeted, not your own
+        if (WipeBankBox( whom ))
             PrintTextAbovePrivate( who, "Oooh, that's cold.  Bankbox wiped!", who );
         else
             PrintTextAbovePrivate( who, "Hm, no bankbox to wipe!", who );

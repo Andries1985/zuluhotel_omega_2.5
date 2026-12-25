@@ -120,19 +120,18 @@ function ApplyTheDamage( who, by_who, dmg, attack_type := DMGID_PHYSICAL, pvp_cu
 			if( who.IsA(POLCLASS_NPC) )
 				GenerateHitlist( who, by_who.serial, factor );
 			else
-				var guild1 := GetObjProperty( by_who, "guild_id" );
+				// 2026-12-24: the two players' own guilds
+				var guild1 := by_who.guild;
 				if( guild1 )
-					var guild2 := GetObjProperty( who, "guild_id" );
+					var guild2 := who.guild;
 					if( guild2 )
-						if( guild1 == guild2 )
+						if( guild1.guildid == guild2.guildid )
 							if(DEBUG_MODE)
 								PrintTextAbovePrivate( by_who , "I've dealt this much Physical damage: " +dmg, by_who );
 								PrintTextAbovePrivate( who , "I received this much Physical damage: " +dmg, who );
 							endif
 							return ApplyRawDamage( who, dmg );
 						else
-							guild1 := FindGuild( guild1 );
-							guild2 := FindGuild( guild2 );
 							if( guild1.IsEnemyGuild(guild2) )
 								if(DEBUG_MODE)
 									PrintTextAbovePrivate( by_who , "I've dealt this much Physical damage: " +dmg, by_who );
@@ -372,7 +371,46 @@ function TryToInflictFinalDeath( who, attack_type )
 	endforeach
 	
 	return 1;
-	
+
+endfunction
+
+// 2026-12-24: 1 while this player stands in a No-PK or safe area (EnterAreaDelay.src keeps the two CProps)
+function PvpOffAt( mob )
+
+	if( GetObjProperty( mob, "NOPKAREA" ) )
+		return 1;
+	endif
+	if( GetObjProperty( mob, "InSafeArea" ) )
+		return 1;
+	endif
+	return 0;
+
+endfunction
+
+// 2026-12-24: 1 when by_who (a player) can't hurt who because of a No-PK or safe area: who is another player,
+// or the pet of another player. For item scripts that call ApplyTheDamage() directly.
+function IsItemPvPBlockedByArea( by_who, who )
+
+	if( who == by_who || by_who.cmdlevel )
+		return 0;
+	endif
+
+	var pvp_side := who;
+	if( who.isa(POLCLASS_NPC) )
+		if( !GetObjProperty( who, PROPID_MOBILE_MASTER_SERIAL ) )
+			return 0;
+		endif
+		pvp_side := FindMaster( who );
+		if( pvp_side == by_who || pvp_side.isa(POLCLASS_NPC) )
+			return 0;
+		endif
+	endif
+
+	if( PvpOffAt( by_who ) || PvpOffAt( who ) || PvpOffAt( pvp_side ) )
+		return 1;
+	endif
+	return 0;
+
 endfunction
 
 function FindMaster( byref mobile )

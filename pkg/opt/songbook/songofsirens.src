@@ -125,8 +125,9 @@ program cast_songofsirens( parms )
 				SPELL_EFFECT_SPEED,
 				SPELL_EFFECT_LOOP);
 				PlaySoundEffect( cast_near , SFX_SPELL_PARALYZE );
-				duration := ModifyWithMagicEfficiency( player , Resisted( player , cast_near , 5 , duration) );
-				DoTempMod(cast_near, "p", 1, duration);
+				// 2026-12-24: each target's own time, always from the song's full duration
+				var held_time := ModifyWithMagicEfficiency( player , Resisted( player , cast_near , 5 , duration) );
+				DoTempMod(cast_near, "p", 1, held_time);
 			endif
 		endif
 	endforeach

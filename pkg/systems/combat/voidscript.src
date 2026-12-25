@@ -20,7 +20,10 @@ program voidscript(attacker, defender, weapon, armor, basedamage, rawdamage)
 	var drained;
 	var drainer;
 	
-	rawdamage := RecalcDmg( attacker , defender , weapon , armor , basedamage + 15 , 1 );
+	// 2026-12-24: the bonus is added first, so RecalcDmg() can hand back the full base damage by
+	// reference, as in mainhit; DealDamage() passes it on to the armour's on-hit scripts
+	basedamage := basedamage + 15;
+	rawdamage := RecalcDmg( attacker , defender , weapon , armor , basedamage , 1 );
 	
 	if( GetObjProperty( weapon , "Cursed" ) )
 		rawdamage := Cint( rawdamage / 2 );

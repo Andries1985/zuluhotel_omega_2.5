@@ -24,9 +24,6 @@ include "ai/setup/modsetup";
 const HALT_THRESHOLD := 10; // how close before he attacks?
 
 var runaway := 0;
-var neger := 0;
-var bajs := 0;
-var weapontwo;
 
 program KillPlayers()
 
@@ -37,46 +34,41 @@ endprogram
 
 function CloseDistance( opponent )
 
-	var mypack := 0;
 	if (!getobjproperty(me,"serial"))
 		setobjproperty(me, "serial", me.serial);
 	endif
 
-	var weaponone := GetEquipmentByLayer( me,  LAYER_HAND1 );
-
-			if (bajs == 0)
-				weaponone := CreateItemInInventory(me.backpack,0x7cd4,1);
-				bajs := 1;
-			endif
-
-			if (neger == 0)
-				weapontwo := CreateItemInInventory(me.backpack,0x7cd3,1);
-				neger := 1;
-			endif
-
-
-
     	if (distance(me, opponent) <= 7)
-		if (weapontwo)		
-			moveitemtocontainer(weapontwo,me.backpack);
-			DestroyItem(weapontwo);
-			weaponone := CreateItemInInventory(me.backpack,0x7cd4,1);
-			EquipItem(me,weaponone);
-		endif
+		HoldWeapon(0x7cd4);
 		RunToward(opponent);
 		return 0;
 	endif
 
-    	if (distance(me, opponent) > 7)
-		if (weaponone)
-		moveitemtocontainer(weaponone,mypack);
-		DestroyItem(weaponone);
-		weapontwo := CreateItemInInventory(me.backpack,0x7cd3,1);
-		EquipItem(me,weapontwo);
-		endif
-		return 1;
+	HoldWeapon(0x7cd3);
+	return 1;
+
+endfunction
+
+// 2026-12-24: looks at what is really in its hands, and swaps only when that is another weapon.
+// The one it puts away is gone, so it never carries more than one of its own weapons.
+function HoldWeapon(wanted)
+
+	var weaponone := GetEquipmentByLayer( me, LAYER_HAND1 );
+	var weapontwo := GetEquipmentByLayer( me, LAYER_HAND2 );
+
+	if (CInt(weaponone.objtype) == wanted or CInt(weapontwo.objtype) == wanted)
+		return;
 	endif
 
-return 0;
+	if (weaponone)
+		DestroyItem(weaponone);
+	endif
+	if (weapontwo)
+		DestroyItem(weapontwo);
+	endif
+
+	var weapon := CreateItemInInventory(me.backpack,wanted,1);
+	SetObjProperty(weapon, "noloot", 1);
+	EquipItem(me,weapon);
 
 endfunction

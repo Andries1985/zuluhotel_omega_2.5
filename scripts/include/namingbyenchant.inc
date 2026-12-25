@@ -226,7 +226,8 @@ function RenamebySkill( item , id := 0 , cursed := 0)
 		amount := Cint( amount / 5 );
 	endif
 	if (GetObjProperty( item , "ShieldAdv" ) )
-		amount := CInt( (amount * 2 ) / 5 );
+		// 2026-12-24: + 1 because the amount is half the tier rounded down (2, 5, 7, 10, 12, 15 = Name1 to Name6)
+		amount := CInt( (amount * 2 + 1) / 5 );
 	endif
 
 	var divider := Cint( GetObjProperty( item , "SpecMult" ) );

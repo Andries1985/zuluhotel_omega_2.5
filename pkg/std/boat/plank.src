@@ -5,8 +5,6 @@ include "util/key";
 include "include/objtype";
 include "plankutil";
 
-set_debug(1);
-
 program useplank( mob, plank )
 	if (mob.multi.serial == plank.multi.serial)
 	TimedOpenClose(plank);

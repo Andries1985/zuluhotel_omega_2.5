@@ -14,6 +14,7 @@ include ":gumps:gumps_ex";
 include ":gumps:yesno";
 include "include/constants/locations";
 include ":admin:include/adminpanel";
+include ":guilds:include/guilds";	// 2026-12-24: RemoveMember, DisbandGuild
 
 var layout := {
 "page 0",
@@ -124,7 +125,7 @@ var layout3 := {
 "resizepic 20 20 2620 517 260", // background
 "text  30 0 910 0 ",
 "text 410 0 910 1 ",
-"button	508 0 4011 4013 1 0 1", //modify notes button
+"button	508 0 4011 4013 1 0 20", //modify notes button (2026-12-24: not 1, a right-click close comes back as 1)
 "textentry 30 30 500 20 910 2 2",
 "textentry 30 50 500 20 910 3 3",
 "textentry 30 70 500 20 910 4 4",
@@ -209,7 +210,7 @@ program textcmd_testgump( who )
 		return;
 
 	elseif( action == 1 ) // GOTO
-		MoveObjecttoLocation( who , client.x , client.y , client.z , who.realm, MOVEOBJECT_FORCELOCATION );
+		MoveObjecttoLocation( who , client.x , client.y , client.z , client.realm, MOVEOBJECT_FORCELOCATION );	// 2026-12-24: the player's map
 		ShowFlame(who);
 		return;
 
@@ -223,14 +224,15 @@ program textcmd_testgump( who )
 
 		var cage_items := {};
 		MoveObjectToLocation(client, who.x+1, who.y+1, who.z, who.realm, MOVEOBJECT_FORCELOCATION);
-		cage_items.append( CreateItemAtLocation( client.x-1, client.y, client.z, 0x821, 1 ) );
-		cage_items.append( CreateItemAtLocation( client.x+1, client.y, client.z, 0x821, 1 ) );
-		cage_items.append( CreateItemAtLocation( client.x-1, client.y+1, client.z, 0x821, 1 ) );
-		cage_items.append( CreateItemAtLocation( client.x+1, client.y+1, client.z, 0x821, 1 ) );
-		cage_items.append( CreateItemAtLocation( client.x, client.y-1, client.z, 0x823, 1 ) );
-		cage_items.append( CreateItemAtLocation( client.x, client.y+1, client.z, 0x823, 1 ) );
-		cage_items.append( CreateItemAtLocation( client.x+1, client.y-1, client.z, 0x823, 1 ) );
-		cage_items.append( CreateItemAtLocation( client.x+1, client.y+1, client.z, 0x823, 1 ) );
+		// 2026-12-24: the bars go on the map the player stands on
+		cage_items.append( CreateItemAtLocation( client.x-1, client.y, client.z, 0x821, 1, client.realm ) );
+		cage_items.append( CreateItemAtLocation( client.x+1, client.y, client.z, 0x821, 1, client.realm ) );
+		cage_items.append( CreateItemAtLocation( client.x-1, client.y+1, client.z, 0x821, 1, client.realm ) );
+		cage_items.append( CreateItemAtLocation( client.x+1, client.y+1, client.z, 0x821, 1, client.realm ) );
+		cage_items.append( CreateItemAtLocation( client.x, client.y-1, client.z, 0x823, 1, client.realm ) );
+		cage_items.append( CreateItemAtLocation( client.x, client.y+1, client.z, 0x823, 1, client.realm ) );
+		cage_items.append( CreateItemAtLocation( client.x+1, client.y-1, client.z, 0x823, 1, client.realm ) );
+		cage_items.append( CreateItemAtLocation( client.x+1, client.y+1, client.z, 0x823, 1, client.realm ) );
 		client.SetParalyzed(1);
 		ShowFlame(client);
 		start_script( "misc/cagecleanup", { client, cage_items, who, playername } );
@@ -258,7 +260,8 @@ program textcmd_testgump( who )
 			return;
 		endif
 
-		var val := Cint(SendTextEntryGump( who, "How many days will this account remain jailed? (Max 14)", 40 ));
+		// 2026-12-24: the jail holds this character, not the other ones on the account
+		var val := Cint(SendTextEntryGump( who, "How many days will this character remain jailed? (Max 14)", 40 ));
 		var time;
 		case( val )
 			1:  time := 86400;	break;
@@ -301,16 +304,18 @@ program textcmd_testgump( who )
 		acc.setprop( "Release" , 0 );
 		SendSysMessage( client , "You have been freed.");
 		SendSysMessage( who , playername + " has been freed." );
-		MoveObjectToLocation( client , 3674 , 2507 , 0 , 0);
+		MoveObjectToLocation( client , 3682 , 2517 , 0 , "britannia", MOVEOBJECT_FORCELOCATION);	// 2026-12-24: the same spot as .release
 		return;
 	
 	elseif( action == 7 ) // NOTES
 
 		var note := acc.GetProp( "Notes" );
-		SetNotes( note );
+		if( note )	// 2026-12-24: an account without a note starts with an empty window
+			SetNotes( note );
+		endif
 		whataction := SendDialogGump( who , layout3 , testdata );
 
-		if( whataction[0] != 1 )
+		if( whataction[0] != 20 )
 			return;
 		endif
 
@@ -319,7 +324,8 @@ program textcmd_testgump( who )
 
 		note :="";
 
-		for( i := 2 ; i <= 12 ; i := i + 1 )
+		// 2026-12-24: the 12 lines are entries 2 to 13
+		for( i := 2 ; i <= 13 ; i := i + 1 )
 			subnote := whataction[i];
 			subnote[1, Find(subnote, ": ", 1)+1] := "";
 			if( subnote != "" )
@@ -363,10 +369,10 @@ program textcmd_testgump( who )
 			elseif( racepicked == "Dwarf" )
 				newcolor := 33888;
 			else
-				newcolor := who.truecolor;
+				newcolor := client.truecolor;	// 2026-12-24: the resurrected player's colour, not the staff member's
 			endif
-			
-			who.color := newcolor;
+
+			client.color := newcolor;
 		else
 			SendSysMessage( who, playername + " is not dead!" );
 		endif
@@ -412,8 +418,10 @@ program textcmd_testgump( who )
 	elseif( action == 13 ) // REMOVE RACE
 
 		if( YesNo(who , "Remove Race?") )
-			client.title_race := "";
-			client.color := client.truecolor;
+			if( !RemoveRace( client ) )	// 2026-12-24: also gives the own skin back
+				SendSysMessage( who , playername + " has no race." );
+				return;
+			endif
 			SendSysMessage( who , "Race has been removed." );
 			SendSysMessage( client ,"Your race has been removed." );
 			return;
@@ -426,80 +434,81 @@ program textcmd_testgump( who )
 endprogram
 
 
+// 2026-12-24: works on the guild the player is really in (client.guild) and reports a removal that failed.
+// The same function is in seer/info.src.
 function RemoveGuild(who,client)
 
-var guild_id:=getobjproperty(client,"guild_id");
-var guild:=FindGuild(guild_id);
+	if( !client.guild )
+		SendSysMessage(who,client.name+" is not in a guild.",3,34);
+		return 0;
+	endif
 
-SendSysMessage(who,"Remove their guild?",3,34);
+	SendSysMessage(who,"Remove their guild?",3,34);
 
-var answer:=YesNo(who,"Remove Guild?");
+	if( !YesNo(who,"Remove Guild?") )
+		SendSysMessage(who,"Guild not removed.",3,34);
+		return 0;
+	endif
 
-if (!answer)
-SendSysMessage(who,"Guild not removed.",3,34);
-return;
-endif
+	// read after the answer: the player can have left the guild or the game meanwhile
+	var guild := client.guild;
+	if( !client or !guild )
+		SendSysMessage(who,"Guild not removed: the player has left the guild or the game.",3,34);
+		return 0;
+	endif
 
-var gm:=findgm(guild);
+	var guildname := guild.getprop("GuildName");
+	var guildmembers := guild.members;
 
-if (client.serial==gm[2]) guild.setprop("gm",0); endif
-guild.removemember(client);
-eraseobjproperty(client,"guild_id");
-eraseobjproperty(client,"fealty");
-fixnameguild(client);
-client.title_guild:="";
-eraseobjproperty(client,"abv");
-eraseobjproperty(client,"talkchat");
-eraseobjproperty(client,"hearchat");
+	if( guildmembers.size() < 2 )
+		DisbandGuild(guild);	// nobody would be left in it
+	else
+		if( guild.getprop("GuildMaster") == client.serial )	// the guild is never left without a leader
+			foreach member in guildmembers
+				if( member.serial != client.serial )
+					guild.setprop("GuildMaster", member.serial);
+					SendSysMessage(member,"You are now the Guild Master!",3,53);
+					SendSysMessage(who,member.name+" is now the Guild Master of "+guildname+".",3,34);
+					break;
+				endif
+			endforeach
+		endif
+		RemoveMember(client);
+	endif
 
-SendSysMessage(client,"You are no longer a member of "+guild.getprop("guildname")+".",3,70);
-SendSysMessage(who,"Guild has been removed.",3,70);
+	if( client.guild )
+		SendSysMessage(who,"The guild could not be removed.",3,34);
+		return 0;
+	endif
 
-var i,all:=guild.members;
-
-if (all.size()==0)
-all:=guild.allyguilds;
-
-if (all.size()<>0)
-for(i:=1;i<=all.size();i:=i+1)
-guild.removeallyguild(all[i]);
-endfor
-endif
-
-all:=guild.enemyguilds;
-
-if (all.size()<>0)
-for(i:=1;i<=all.size();i:=i+1)
-guild.removeenemyguild(all[i]);
-endfor
-endif
-
-DestroyGuild(guild);
-SendSysMessage(who,"You will need to delete the old guildstone.",3,34);
-endif
+	SendSysMessage(client,"You are no longer a member of "+guildname+".",3,70);
+	SendSysMessage(who,"Guild has been removed.",3,70);
+	return 1;
 
 endfunction
 
 
-function fixnameguild(who)
-var abv:=getobjproperty(who,"abv"),result:=find(who.name," ["+abv+"]",1),name:=who.name;
+// 2026-12-24: takes the race away and gives back the skin remembered by the race gate, or a plain one when
+// it is not known (race chosen before that). Returns 0 when there was no race. The same function is in seer/info.src.
+function RemoveRace(who)
 
-result:=result-1;
-name:=name[1,result];
-RecordCharacterNameChange(who,name,ADMINPANEL_INITIATOR_STAFF);
-who.name:=name;
-endfunction
+	var race := who.title_race;
+	if( !race )
+		return 0;
+	endif
 
+	var skin := GetObjProperty( who, "OriginalSkin" );
+	if( Find( race, "Human", 1 ) == 1 )
+		skin := who.truecolor;	// a human already has the own skin
+	elseif( TypeOf( skin ) != "Integer" )
+		skin := 1002;
+	endif
 
-function findgm(guild)
-
-var returninfo:={"In Vote","0"},i,all:=guild.members,gm:=guild.getprop("gm");
-
-for(i:=1;i<=all.size();i:=i+1)
-if (all[i].serial==gm) returninfo[1]:=all[i].name; returninfo[2]:=all[i].serial; returninfo[3]:=all[i]; endif
-endfor
-
-return returninfo;
+	who.title_race := "";
+	who.truecolor := skin;
+	who.color := skin;
+	EraseObjProperty( who, "OriginalSkin" );
+	return 1;
 
 endfunction
 
@@ -614,7 +623,7 @@ function ShowFlame(who)
 	var coolflame;
 
 	if ((who.cmdlevel>3) and (who.concealed<1))
-	coolflame := CreateItemAtLocation( who.x, who.y, who.z, 0x3709, 1 );
+	coolflame := CreateItemAtLocation( who.x, who.y, who.z, 0x3709, 1, who.realm );
 	playsoundeffect(who, 0x208);
 	sleep(3);
 	destroyitem(coolflame);

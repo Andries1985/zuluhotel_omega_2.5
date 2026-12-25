@@ -24,6 +24,10 @@ var filename := CStr(who.acctname);
 var file := OpenDataFile(":staff:"+filename);
 if (!file)
 	CreateDataFile( ":staff:"+filename, flags := DF_KEYTYPE_STRING );
+	file := OpenDataFile(":staff:"+filename);	// 2026-12-24: creating does not open it, so a new account's first line was lost
+endif
+if (!file)
+	return 0;
 endif
 
 var currentelement := file.FindElement(date);
@@ -53,6 +57,7 @@ if (other != 0)
 	toset := toset+" - OTHER: "+other;
 endif
 
+settingprop := StaffLogFreeKey(currentelement, settingprop);
 currentelement.SetProp(settingprop, toset);
 
 UnloadDataFile(":staff:"+filename);
@@ -81,6 +86,10 @@ var filename := CStr(who.acctname);
 var file := OpenDataFile(":staff:"+filename);
 if (!file)
 	CreateDataFile( ":staff:"+filename, flags := DF_KEYTYPE_STRING );
+	file := OpenDataFile(":staff:"+filename);	// 2026-12-24: as in LogCommand
+endif
+if (!file)
+	return 0;
 endif
 
 var currentelement := file.FindElement(date);
@@ -91,10 +100,28 @@ endif
 
 var settingprop := "["+time+" - "+who.x+","+who.y+","+who.z+"]"; // set log with time date, 
 
+settingprop := StaffLogFreeKey(currentelement, settingprop);
 currentelement.SetProp(settingprop, action);
 
 UnloadDataFile(":staff:"+filename);
 
 SetObjProperty(who, "#LogXYZ", {who.x, who.y, who.z});
+
+endfunction
+
+// 2026-12-24: a log line is keyed by second and place. When that key is taken, the next line gets
+// " #2", " #3"... behind it, so every line is kept.
+function StaffLogFreeKey(elem, key)
+
+if (elem.GetProp(key) == error)
+	return key;
+endif
+
+var n := 2;
+while (elem.GetProp(key + " #" + n) != error)
+	n := n + 1;
+endwhile
+
+return key + " #" + n;
 
 endfunction

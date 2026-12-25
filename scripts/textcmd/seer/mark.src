@@ -21,7 +21,7 @@ var oldwhat := what;
 if (what.container)
 	what := CreateItemInContainer(what.container, 0x1f14, 1);
 else
-	what := CreateItemAtLocation(what.x, what.y, what.z, 0x1f14, 1);
+	what := CreateItemAtLocation(what.x, what.y, what.z, 0x1f14, 1, what.realm);	// 2026-12-24: on the rune's own map
 endif
 
 SubtractAmount(oldwhat, 1);

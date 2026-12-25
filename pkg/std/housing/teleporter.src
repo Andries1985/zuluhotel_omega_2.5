@@ -9,11 +9,20 @@ program walk_on_moongate( mobile , gate )
 		return;
 	endif
 
-	if(!mobile.cmdlevel)
+	// 2026-12-24: a tamed creature may go where its master may go
+	var visitor := mobile;
+	if( mobile.npctemplate )
+		visitor := SystemFindObjectBySerial( CInt( GetObjProperty( mobile, "master" ) ), SYSFIND_SEARCH_OFFLINE_MOBILES );
+		if( !visitor )
+			visitor := mobile;
+		endif
+	endif
+
+	if(!visitor.cmdlevel)
 		var multi2 := mobile.multi;
 		if( multi2 )
-			if( !Iscowner( mobile, multi2 )  )
-				if( !IsFriend( mobile, multi2, RECALL_TO) )
+			if( !Iscowner( visitor, multi2 )  )
+				if( !IsFriend( visitor, multi2, RECALL_TO) )
 					SendSysMessage( mobile, "You can't use teleporters in this house." );
 					return;
 				endif

@@ -15,6 +15,7 @@ use datafile;
 
 include ":gumps:old-gumps";
 include ":staff:include/staff";
+include "include/ipban";
 
 const DFILE := "bannedips";
 
@@ -180,7 +181,8 @@ if (!toban)
 	return 0;
 endif
 
-if (toban == who.ip)
+// 2026-12-24: also when your address is inside the range, a range counts at login and for who is online
+if (IPBan_Matches(toban, who.ip))
 	SendSysMessage(who, "Banning your own IP range is a bit silly!");
 	return 0;
 endif
@@ -218,7 +220,7 @@ if (!toban)
 	return 0;
 endif
 
-if (toban == who.ip)
+if (IPBan_Matches(toban, who.ip))
 	SendSysMessage(who, "Banning your own IP is a bit silly!");
 	return 0;
 endif
@@ -255,7 +257,8 @@ UnloadDataFile(DFILE);
 var num := {};
 
 foreach person in EnumerateOnlineCharacters()
-	if (person.ip == ip)
+	// 2026-12-24: the same check as at login, so a range also removes the players already online
+	if (IPBan_Matches(ip, person.ip))
 		SendSysMessage(person, "You have been banned from the server", 3, 59);
 		SendSysMessage(person, "Contact the staff team for further information.", 3, 59);
 		num.append(person);

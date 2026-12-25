@@ -150,28 +150,44 @@ program codexdamnorum(who, tome)
 
 	set_critical(1);
 
-	var CastMe := (res[0] - 100);
-	CastMe := BookArray[CastMe];
+	// 2026-12-24: only a chant that is written in this book (an empty place holds 0)
+	var CastMe := (CInt(res[0]) - 100);
+	if( CastMe >= 1 && CastMe <= 16 )
+		CastMe := BookArray[CastMe];
+	else
+		CastMe := 0;
+	endif
+	if( !CastMe )
+		SendSysMessage( who, "That chant is not in this book." );
+		return;
+	endif
 
 	var spell := GetScript( CastMe );
-	
-	if( GetObjProperty( tome , "CastingOpts" ) )
-		SetObjProperty( who , "CastingOpts" , GetObjProperty( tome , "CastingOpts" ) );
-	endif
-	
+
+	// 2026-12-24: asked before the book's casting options are given
 	if(!GetObjProperty(who, "#Casting"))
 		SetObjProperty( who , "#Casting" , 1 );
 	else
 		SendSysMessage(who,"You are already casting something!");
 		return;
 	endif
-	
+
+	if( GetObjProperty( tome , "CastingOpts" ) )
+		SetObjProperty( who , "CastingOpts" , GetObjProperty( tome , "CastingOpts" ) );
+	endif
+
 	SetObjProperty(who,"CastingNecro",1);
-	
-	Start_Script( spell , who );
-		
+
+	// 2026-12-24: a chant that didn't start leaves neither the flag nor the options behind
+	var spell_process := Start_Script( spell , who );
+	if( spell_process.errortext )
+		EraseObjProperty( who , "#Casting" );
+	endif
+
 	while( GetObjProperty( who , "#Casting" ) )
 		Sleepms( 250 );
 	endwhile
+
+	EraseObjProperty( who , "CastingOpts" );
 
 endprogram

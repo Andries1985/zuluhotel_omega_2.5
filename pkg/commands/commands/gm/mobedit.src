@@ -11,6 +11,7 @@ include "include/client";
 include ":gumps:gumps";
 include ":gumps:gumps_ex";
 include ":admin:include/adminpanel";
+include ":staff:include/staff";
 
 const TEXT_COLOR := 657;
 
@@ -31,6 +32,12 @@ program textcmd_mobedit(who)
 
 	if (mobile.isa(POLCLASS_NPC))
 		is_npc := 1;
+	endif
+
+	// 2026-12-24: staff at or above your level cannot be edited (yourself can)
+	if (!is_npc && mobile.serial != who.serial && mobile.cmdlevel >= who.cmdlevel && who.cmdlevel < 5)
+		SendSysMessage(who, "You cannot edit a staff member at or above your level.");
+		return 0;
 	endif
 
 	old_stats[0] := 0;
@@ -64,13 +71,20 @@ program textcmd_mobedit(who)
 		if( gump_ret[0] == 100 )
 			SendSysMessage(who, "Cancel button pressed", FONT_NORMAL, 43);
 			return 0;
+		elseif( !gump_ret[0] || gump_ret[0] == 1 )	// 2026-12-24: closing the window cancels too; the client answers that as button 1 here
+			SendSysMessage(who, "Canceled", FONT_NORMAL, 43);
+			return 0;
 		endif
 		new_stats[1] := GFExtractData(gump_ret, 1);
 		for (i := 2; i <= 59; i := i+1)
 			new_stats[i] := Cint(GFExtractData(gump_ret, i));
 		endfor
-		if ( gump_ret[0] <= 7 )
-			var multiplier := ((Cdbl(gump_ret[0])/7) - CInt(gump_ret[0]/7))*7;
+		if ( gump_ret[0] <= 7 || gump_ret[0] == 43 )	// 43 = Warrior level 1
+			var warlevel := gump_ret[0];
+			if (warlevel == 43)
+				warlevel := 1;
+			endif
+			var multiplier := ((Cdbl(warlevel)/7) - CInt(warlevel/7))*7;
 			var skill_change := 0;
 			if (multiplier)
 				skill_change := 60+(15*multiplier);
@@ -147,14 +161,15 @@ program textcmd_mobedit(who)
 			if (multiplier)
 				skill_change := 60+(15*multiplier);
 			endif
-			new_stats[11+SKILLID_ARMSLORE ] := skill_change;
-			new_stats[11+SKILLID_BLACKSMITHY ] := skill_change;
-			new_stats[11+SKILLID_BOWCRAFT ] := skill_change;
-			new_stats[11+SKILLID_CARPENTRY ] := skill_change;
-			new_stats[11+SKILLID_LUMBERJACKING ] := skill_change;
-			new_stats[11+SKILLID_MINING ] := skill_change;
-			new_stats[11+SKILLID_TAILORING ] := skill_change;
-			new_stats[11+SKILLID_TINKERING ] := skill_change;
+			// 2026-12-24: the skills shown on the Bard page
+			new_stats[11+SKILLID_BEGGING ] := skill_change;
+			new_stats[11+SKILLID_CARTOGRAPHY ] := skill_change;
+			new_stats[11+SKILLID_ENTICEMENT ] := skill_change;
+			new_stats[11+SKILLID_HERDING ] := skill_change;
+			new_stats[11+SKILLID_MUSICIANSHIP ] := skill_change;
+			new_stats[11+SKILLID_PEACEMAKING ] := skill_change;
+			new_stats[11+SKILLID_PROVOCATION ] := skill_change;
+			new_stats[11+SKILLID_TASTEID ] := skill_change;
 		endif
 	endwhile
 
@@ -165,6 +180,7 @@ program textcmd_mobedit(who)
 			SendSysMessage(who, "No change detected.");
 			return 0;
 		endif
+		LogCommand(who, GetProcess(GetPid()).name, mobile.name+"/"+mobile.serial);	// 2026-12-24: edits are logged
 		if (old_stats[1] != new_stats[1])
 			RecordCharacterNameChange(mobile, new_stats[1], ADMINPANEL_INITIATOR_STAFF);
 			mobile.name := new_stats[1];
@@ -183,15 +199,15 @@ program textcmd_mobedit(who)
 			SendSysMessage(who, "Changing INT to: "+new_stats[4]);
 		endif
 		if (old_stats[5] != new_stats[5])
-			SetVital(mobile, VITALID_LIFE, Cint(new_stats[5]));
+			SetHp(mobile, Cint(new_stats[5]));	// 2026-12-24: whole points, up to the maximum (SetVital counts in hundredths)
 			SendSysMessage(who, "Changing HP to: "+new_stats[5]);
 		endif
 		if (old_stats[6] != new_stats[6])
-			SetVital(mobile, VITALID_STAMINA, Cint(new_stats[6]));
+			SetStamina(mobile, Cint(new_stats[6]));
 			SendSysMessage(who, "Changing Stamina to: "+new_stats[6]);
 		endif
 		if (old_stats[7] != new_stats[7])
-			SetVital(mobile, VITALID_MANA, Cint(new_stats[7]));
+			SetMana(mobile, Cint(new_stats[7]));
 			SendSysMessage(who, "Changing Mana to: "+new_stats[7]);
 		endif
 		if (old_stats[8] != new_stats[8])
@@ -317,7 +333,7 @@ function gump_mobedit(who)
 	GFTextEntry(mobedit, 408, 215, 59, 20, TEXT_COLOR, new_stats[11+SKILLID_TACTICS], 11+SKILLID_TACTICS);
 	GFTextEntry(mobedit, 408, 237, 59, 20, TEXT_COLOR, new_stats[11+SKILLID_WRESTLING], 11+SKILLID_WRESTLING);
 	//war lvl
-	GFAddButton(mobedit, 278, 319, 2225, 2225, GF_CLOSE_BTN, 1);
+	GFAddButton(mobedit, 278, 319, 2225, 2225, GF_CLOSE_BTN, 43);	// 2026-12-24: not 1, see the close test above
 	GFAddButton(mobedit, 306, 319, 2226, 2226, GF_CLOSE_BTN, 2);
 	GFAddButton(mobedit, 333, 319, 2227, 2227, GF_CLOSE_BTN, 3);
 	GFAddButton(mobedit, 360, 319, 2228, 2228, GF_CLOSE_BTN, 4);

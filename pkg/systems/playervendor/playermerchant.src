@@ -41,6 +41,11 @@ const PAYOUT_PACK_MAX_ROOT_ITEMS := 225;
 const PAYOUT_PACK_MAX_WEIGHT := 60000;
 const CHEQUE_MAX_GOLD := 5000000;
 const DEBUG_PLAYERMERCHANT := 0;
+const HIDE_SECONDS := 5;	// 2026-12-24: how long an attacked vendor hides, and how long until it may hide again
+const HIDE_COOLDOWN := 90;
+const ASK_SECONDS := 60;	// 2026-12-24: a typing window closes itself after this, the vendor hears nothing while it is open
+
+var next_hide := 0;
 
 function PMDebug(msg)
 	msg := msg;
@@ -86,10 +91,23 @@ program merchant()
 
 	//LogMyStuff(me);
 
+	// 2026-12-24: a restart while the vendor was hiding must not leave it hidden
+	if(me.hidden)
+		me.hidden := 0;
+	endif
+
 	while(me)
 		if(!RefreshMaster())
 			HandleMasterlessMerchantCleanup();
 			break;
+		endif
+
+		// 2026-12-24: attacks are listened to again once the hide cooldown is over
+		if(next_hide)
+			if(ReadGameClock() >= next_hide)
+				next_hide := 0;
+				EnableEvents( SYSEVENT_DAMAGED + SYSEVENT_ENGAGED );
+			endif
 		endif
 
 		if(!GetObjProperty(me, "lbc") || GetObjProperty(me, "lbc") < ReadGameClock())
@@ -122,22 +140,14 @@ program merchant()
 					WarnOwnerIfOutOfGold(ev.source);
 				SYSEVENT_DAMAGED:
 				SYSEVENT_ENGAGED:
-					me.hidden := 1;
-					sleep(90);
-					me.hidden := 0;
+					HideFromAttack();
 				SYSEVENT_SPEECH:
 					ProcessSpeech(ev);
 				SYSEVENT_MERCHANT_SOLD:
-					TurnToward( ev.source );
-					PrintTextAbovePrivate( me, "The total of your purchase is " + ev.amount, ev.source );
-					TakeSale(ev.amount, ev.source);
+					HandleSale(ev);
 				SYSEVENT_ITEM_GIVEN:
-					if(ev.source.serial == master)
-						StockItem(ev.item, ev.source);
-					else
-						BuyItem(ev.source, ev.item);
-					endif
-			endcase  
+					HandleGivenItem(ev);
+			endcase
 			sleep(1);
 		endif
 
@@ -150,6 +160,34 @@ program merchant()
 	endwhile
 
 endprogram
+
+// 2026-12-24: a short hide, then a pause in which attacks are not listened to, so the shop stays open.
+function HideFromAttack()
+	if(next_hide)
+		return;	// an attack that was still in the queue
+	endif
+
+	DisableEvents( SYSEVENT_DAMAGED + SYSEVENT_ENGAGED );
+	me.hidden := 1;
+	sleep(HIDE_SECONDS);
+	me.hidden := 0;
+	next_hide := ReadGameClock() + HIDE_COOLDOWN;
+endfunction
+
+// 2026-12-24: the two below came out of the main loop so Follow() can use them too.
+function HandleSale(byref ev)
+	TurnToward( ev.source );
+	PrintTextAbovePrivate( me, "The total of your purchase is " + ev.amount, ev.source );
+	TakeSale(ev.amount, ev.source);
+endfunction
+
+function HandleGivenItem(byref ev)
+	if(ev.source.serial == master)
+		StockItem(ev.item, ev.source);
+	else
+		BuyItem(ev.source, ev.item);
+	endif
+endfunction
 
 function RecordNewStock()
 	SetObjProperty(me, "laststocktime", ReadGameClock());
@@ -351,7 +389,8 @@ function ProcessSpeech(byref ev);
 	if(ev.text["buy"]) 
 		TurnToward( ev.source );
 		if(CanSellAtThisLocation() )
-			SendBuyWindow( ev.source, inv_fs, self(), inv_pb, VENDOR_SEND_AOS_TOOLTIP );
+			// 2026-12-24: only what the owner priced is for sale. inv_1c is always empty; inv_pb can hold unpriced things.
+			SendBuyWindow( ev.source, inv_fs, self(), inv_1c, VENDOR_SEND_AOS_TOOLTIP );
 		else
 			Say("I wish I could help you, but the queen has forbidden commerce at this location.");
 		endif
@@ -376,8 +415,12 @@ function ProcessSpeech(byref ev);
 	elseif(ev.text["contact"])
 		TurnToward( ev.source );
 		if(ev.source.serial == master)
-			cont := ReContact(ev.source);
-			SetObjProperty(me, "cont", cont);
+			// 2026-12-24: the window can be closed now, and then the old answer stays
+			var new_contact := ReContact(ev.source);
+			if(new_contact)
+				cont := new_contact;
+				SetObjProperty(me, "cont", cont);
+			endif
 		else
 			Say("You may contact my employer " + cont);
 		endif
@@ -403,8 +446,13 @@ function ProcessSpeech(byref ev);
 			Say("Please target an item.");
 			return;
 		endif
+		// 2026-12-24: the vendor only wears what comes out of the owner's own backpack
+		if(!OwnerCarries(ev.source, this))
+			SendSysMessage((ev.source), "That item has to be in your own backpack." );
+			return;
+		endif
 		var i;
-		
+
 		for( i := LAYER_START ; i <= LAYER_END ; i := i + 1 )
 		var equipped_item := GetEquipmentByLayer((ev.source) , i );
 		if( this == equipped_item )
@@ -413,7 +461,7 @@ function ProcessSpeech(byref ev);
 		endif
 		endfor
 
-		WearItem(this);
+		WearItem(this, ev.source);
 
 	elseif((ev.text["strip"]) and (ev.source.serial == master))
 		TurnToward( ev.source );
@@ -493,6 +541,11 @@ function Follow(byref mmaster)
 				else
 					Say("I am following you!");
 				endif
+			// 2026-12-24: a sale is booked and a handed item is dealt with while following too
+			elseif(ev.type == SYSEVENT_MERCHANT_SOLD)
+				HandleSale(ev);
+			elseif(ev.type == SYSEVENT_ITEM_GIVEN)
+				HandleGivenItem(ev);
 			else
 				Say("I am following you!");
 			endif
@@ -512,77 +565,49 @@ function StockItem(byref item, byref seller)
 		return;
 	endif
 
-	if(IsStackableWithOtherItems(item) )
-		var old_item := FindObjtypeInContainer(inv_fs, item.objtype);
-		if(!old_item)
-			Say("Something went wrong!");
-			return;
-		endif
-
-		var newAmount := CInt(old_item.amount + item.amount);
-		if(!newAmount)
-			Say("Something went wrong, no amounts!");
-			return;
-		endif
-
-		var itemType := item.objtype;
-		if(!itemType)
-			Say("Something went wrong, no item type!");
-			return;
-		endif
-
-		var sellPrice := old_item.sellprice;
-
-		var des := DestroyItem(item);
-		sleepms(100);
-		if(!des)
-			return;
-		endif
-		DestroyItem(old_item);
-		var theItem;
-		var stocked_any := 0;
-		Say("I'll just sell this at the same price as the others.");
-		if(newAmount <= 60000)
-			theItem := CreateItemAtLocation( 5427, 1082, 38, itemType, newAmount );
-			theItem.sellprice := sellPrice;
-			if(!theItem.movable)
-				theItem.movable := 1;
-			endif
-			if(!MoveItemToContainer(theItem, inv_fs))
-				Say( "My inventory is too full!" );
-				MoveItemToContainer(theItem, seller.backpack);
-			else
-				stocked_any := 1;
-			endif
+	// 2026-12-24: the stack already for sale is topped up in one go (no pause between counting and adding), so it also
+	// keeps its colour and properties. An item that differs from the stock is priced as its own item below.
+	set_critical(1);
+	var old_item := FindStockStack(item);
+	if(old_item)
+		var given_amount := CInt(item.amount);
+		var move_amount := 60000 - CInt(old_item.amount);
+		var stock_is_full := 0;
+		if(move_amount < given_amount)
+			stock_is_full := 1;
 		else
-			while(newAmount > 60000)
-				theItem := CreateItemAtLocation( 5427, 1082, 38, itemType, 60000 );
-				theItem.sellprice := sellPrice;
-				if(!theItem.movable)
-					theItem.movable := 1;
-				endif
-				if(!MoveItemToContainer(theItem, inv_fs))
-					Say( "My inventory is too full!" );
-					MoveItemToContainer(theItem, seller.backpack);
-				else
-					stocked_any := 1;
-				endif
-				newAmount := newAmount - 60000;
-			endwhile
-			theItem := CreateItemAtLocation( 5427, 1082, 38, itemType, newAmount );
-			theItem.sellprice := sellPrice;
-			if(!theItem.movable)
-				theItem.movable := 1;
-			endif
-			MoveItemToContainer(theItem, seller.backpack);
-			Say("I can only sell one 60000 stack of that item.");
+			move_amount := given_amount;
 		endif
 
-		if(stocked_any)
-			RecordNewStock();
+		var merged := 0;
+		if(move_amount > 0)
+			if(AddAmount(old_item, move_amount))
+				if(SubtractAmount(item, move_amount))
+					merged := 1;
+				else
+					SubtractAmount(old_item, move_amount);
+				endif
+			endif
 		endif
+		set_critical(0);
+
+		if(merged)
+			Say("I'll just sell this at the same price as the others.");
+			RecordNewStock();
+			if(!stock_is_full)
+				return;
+			endif
+		endif
+
+		if(stock_is_full)
+			Say("I can only sell one 60000 stack of that item.");
+		else
+			Say("My inventory is too full!");
+		endif
+		MoveItemToContainer(item, seller.backpack);
 		return;
 	endif
+	set_critical(0);
 
 	if(GetObjProperty(item, "ownerserial") )
 		Say("That item has an owners mark!  Should I sell it anyway?");
@@ -595,12 +620,11 @@ function StockItem(byref item, byref seller)
 
 
 	if( item.IsA(POLCLASS_CONTAINER) )
-			var tname := SendTextEntryGump(seller, "How shall I advertise this item?" ,
-					TE_CANCEL_ENABLE, TE_STYLE_NORMAL);
+			var tname := AskOwner(seller, "How shall I advertise this item?");
 			if(tname) item.name := tname; endif
 	endif
 
-	var cost := CINT(SendTextEntryGump(seller, "How much shall I charge for this item?", TE_CANCEL_ENABLE, TE_STYLE_NORMAL));
+	var cost := CINT(AskOwner(seller, "How much shall I charge for this item?"));
 	if( cost > 0 )
 		item.sellprice := CINT(cost);
 	else
@@ -624,36 +648,67 @@ function StockItem(byref item, byref seller)
 endfunction
 
 ///////////////////
-//  determines if the item passed is one that can be stacked with existing items
+//  the stack in stock that the item passed can be added to, or 0. A full stack is only returned when there is
+//  none with room
 ///////////////////
 
-function IsStackableWithOtherItems(byref item)
-
-	var old_item := FindObjtypeInContainer(inv_fs, item.objtype);
+function FindStockStack(byref item)
 
 	if(item.objtype == 0x8B01)
 		return 0;
 	endif
 
-	if(!old_item)
+	var single_stacks := 0;
+	if(item.objtype==UOBJ_FEATHER || item.objtype==UOBJ_HIDE1 || item.objtype==UOBJ_HIDE2) single_stacks := 1; endif
+	if(item.objtype>=UOBJ_HIDES_START && item.objtype<=UOBJ_HIDES_END) single_stacks := 1; endif
+	if(item.objtype>=UOBJ_GEM_START && item.objtype<=UOBJ_GEM_END) single_stacks := 1; endif
+	if(item.objtype>=UOBJ_REAGENT_START && item.objtype<=UOBJ_REAGENT_END) single_stacks := 1; endif
+
+	var full_stack := 0;
+	foreach stocked in ListRootItemsInContainer(inv_fs)
+		if(stocked.objtype == item.objtype)
+			if(single_stacks or item.amount > 1 or stocked.amount > 1)
+				if(IsSameStock(stocked, item))
+					if(stocked.amount < 60000)
+						return stocked;
+					endif
+					full_stack := stocked;
+				endif
+			endif
+		endif
+	endforeach
+
+	return full_stack;
+
+endfunction
+
+// 2026-12-24: 1 when two items of one objtype also share colour, name and properties. Left out are the marks the
+// engine puts on an item while it is being given, and those that config/stacking.cfg ignores.
+function IsSameStock(byref stocked, byref item)
+	if(stocked.color != item.color or stocked.graphic != item.graphic or stocked.name != item.name)
+		return 0;
+	endif
+	if(stocked.newbie != item.newbie or stocked.quality != item.quality)
 		return 0;
 	endif
 
-	if(item.amount > 1)
-		return 1;
-	endif
+	var ignored_props := {"GivenBy", "GivenTo", "GivenTime", "BackPackXYZ", "IDed", "#SecureRemove", "BaseName", "foodvalue"};
+	var prop_balance := 0;
+	foreach propname in GetObjPropertyNames(item)
+		if(!(propname in ignored_props))
+			if(GetObjProperty(stocked, propname) != GetObjProperty(item, propname))
+				return 0;
+			endif
+			prop_balance := prop_balance + 1;
+		endif
+	endforeach
+	foreach propname in GetObjPropertyNames(stocked)
+		if(!(propname in ignored_props))
+			prop_balance := prop_balance - 1;
+		endif
+	endforeach
 
-	if(old_item and old_item.amount > 1)
-		return 1;
-	endif
-
-	if(item.objtype==UOBJ_FEATHER || item.objtype==UOBJ_HIDE1 || item.objtype==UOBJ_HIDE2) return 1; endif
-	if(item.objtype>=UOBJ_HIDES_START && item.objtype<=UOBJ_HIDES_END) return 1; endif
-	if(item.objtype>=UOBJ_GEM_START && item.objtype<=UOBJ_GEM_END) return 1; endif
-	if(item.objtype>=UOBJ_REAGENT_START && item.objtype<=UOBJ_REAGENT_END) return 1; endif
-
-	return 0;
-
+	return (prop_balance == 0);
 endfunction
 
 function QueueGMPageReport(message)
@@ -1114,27 +1169,48 @@ endfunction
 
 function ReContact(byref who)
 
-        var cnt := SendTextEntryGump( who, 
-		"How shall I tell people to contact you? ", 
-		TE_CANCEL_DISABLE,
-		TE_STYLE_NORMAL, 50); 
-        return cnt;
+	return AskOwner(who, "How shall I tell people to contact you?", 50);
 
 endfunction
 
-function WearItem(byref item)
+// 2026-12-24: the client's own typing window sends no answer when it is closed with a right-click, and the vendor
+// waited for that answer. This window always answers. Returns the text typed, or 0.
+function AskOwner(who, question, max_length := 40)
+	var answer := Run_Script("::misc/asktext", {who, question, max_length, ASK_SECONDS});
+	if(!answer)
+		return 0;
+	endif
+	return answer;
+endfunction
 
+// 2026-12-24: an item in a bag in the pack counts, the pack itself does not.
+function OwnerCarries(byref who, byref item)
+	foreach thing in EnumerateItemsInContainer(who.backpack)
+		if(thing.serial == item.serial)
+			return 1;
+		endif
+	endforeach
+	return 0;
+endfunction
+
+// 2026-12-24: puts back on only what it took off itself; a piece that no longer fits goes to the owner's pack,
+// and only when that is full to the ground.
+function WearItem(byref item, byref mmaster)
+
+	var taken_off := {};
 	foreach thing in ListEquippedItems(me)
-		MoveItemToContainer(thing, inv_pb);
+		if(MoveItemToContainer(thing, inv_pb))
+			taken_off.append(thing);
+		endif
 	endforeach
 
 	EquipItem(me, item);
 
-	foreach thingie in ListRootItemsInContainer(inv_pb)
+	foreach thingie in taken_off
         	if(!EquipItem(me, thingie))
 			if(GetObjProperty(thingie, "mine"))
 				DestroyItem(thingie);
-			else
+			elseif(!MoveItemToContainer(thingie, mmaster.backpack))
 					MoveObjectToLocation(thingie, me.x, me.y, me.z, me.realm, MOVEOBJECT_FORCELOCATION );
 			endif
 		endif
@@ -1153,25 +1229,40 @@ endfunction
 		EquipItem(me, newbackpack);
 	endif
 
+	// 2026-12-24: everything goes straight to the owner's pack; what doesn't fit stays where it was, stock with its price
+	var not_moved := 0;
 	foreach thing in ListEquippedItems(me)
 		if((thing.objtype < STARTHAIR or thing.objtype > ENDHAIR) and thing != me.backpack )
 			if(!GetObjProperty(thing, "mine"))
-				MoveItemToContainer(thing, inv_pb);
+				if(!MoveItemToContainer(thing, mmaster.backpack))
+					not_moved := not_moved + 1;
+				endif
 			endif
 		endif
 	endforeach
 
 	foreach item in ListRootItemsInContainer(inv_fs)
-		MoveItemToContainer(item, inv_pb);
+		if(!MoveItemToContainer(item, mmaster.backpack))
+			not_moved := not_moved + 1;
+		endif
 	endforeach
 
 	foreach bpitem in ListRootItemsInContainer(me.backpack)
-		MoveItemToContainer(bpitem, inv_pb);
+		if(!MoveItemToContainer(bpitem, mmaster.backpack))
+			not_moved := not_moved + 1;
+		endif
 	endforeach
 
+	// what an earlier strip left behind
 	foreach thingie in ListRootItemsInContainer(inv_pb)
-		MoveItemToContainer(thingie, mmaster.backpack);
+		if(!MoveItemToContainer(thingie, mmaster.backpack))
+			not_moved := not_moved + 1;
+		endif
 	endforeach
+
+	if(not_moved)
+		Say("You can't carry it all, so I still have " + not_moved + " of your items.");
+	endif
 
 endfunction
 
@@ -1248,10 +1339,9 @@ function AddThingsToBuy()
 		return;
 	endif
 
-	var price := SendTextEntryGump(master, "How much shall I pay for this item?",
-			TE_CANCEL_ENABLE, TE_STYLE_NORMAL);
+	var price := AskOwner(SystemFindObjectBySerial(master), "How much shall I pay for this item?");
 	price := CINT(price);
-	if(!price)
+	if(price <= 0)	// 2026-12-24: a price is 1 or more
 		Say("OK, never mind then.");
 		return;
 	endif
@@ -1428,23 +1518,29 @@ function BuyItem(byref you, byref it)
 		return;
 	endif
 
+	// 2026-12-24: the stored price must be 1 or more and the total must fit a whole number, on vendors with an old
+	// price list too. The total is worked out as a double first.
+	var unitprice := CINT(buyprice[index]);
+	var theprice := CDbl(unitprice) * CDbl(it.amount);
+	if(unitprice <= 0 or theprice > 2000000000.0)
+		Say("Sorry, I can't buy that right now.");
+		NotifyMaster("I couldn't buy " + it.desc + " from " + you.name + ", please set its price again.");
+		MoveItemToContainer(it, you.backpack);
+		return;
+	endif
+	theprice := CINT(theprice);
+
 	var mygold := CINT(GetObjProperty(me, "g"));
-	if((mygold-250) <(buyprice[index]*it.amount))
+	if((mygold-250) < theprice)
 		Say("Sorry, I can't afford that right now.");
 		MoveItemToContainer(it,you.backpack);
 		return;
 	endif
 
-	var itamount := it.amount;
 	var itdesc := it.desc;
 	if( GrabItem(it, me.backpack) )
-		var goldamount := buyprice[index]*itamount;
-		Say("Thank you!  Here's your " + goldamount + " gold.");
-		while(goldamount > 60000)
-			CreateItemInBackpack(you, UOBJ_GOLD_COIN, 60000);
-			goldamount := goldamount - 60000;
-		endwhile
-		CreateItemInBackpack(you, UOBJ_GOLD_COIN, goldamount);
+		Say("Thank you!  Here's your " + theprice + " gold.");
+		HandOverGold(you, theprice);
 		NotifyMaster(you.name + " just sold me " + itdesc);
 	else
 		NotifyMaster("My backpack is full!");
@@ -1452,10 +1548,27 @@ function BuyItem(byref you, byref it)
 		return;
 	endif
 
-	var theprice := buyprice[index]*itamount;
 	mygold := mygold - theprice;
 	SetObjProperty(me, "g", mygold);
 	CollectDebtFromPool();
+endfunction
+
+// 2026-12-24: gold that doesn't fit in the seller's pack goes to the seller's feet.
+function HandOverGold(byref you, goldamount)
+	while(goldamount > 0)
+		var pile_amount := goldamount;
+		if(pile_amount > 60000)
+			pile_amount := 60000;
+		endif
+		if(!CreateItemInBackpack(you, UOBJ_GOLD_COIN, pile_amount))
+			if(CreateItemAtLocation(you.x, you.y, you.z, UOBJ_GOLD_COIN, pile_amount, you.realm))
+				SendSysMessage(you, "Your backpack can't hold all of it, " + pile_amount + " gold is at your feet.");
+			else
+				SysLog("Player vendor " + me.serial + " could not hand " + pile_amount + " gold to " + you.serial);
+			endif
+		endif
+		goldamount := goldamount - pile_amount;
+	endwhile
 endfunction
 
 ///////////////////

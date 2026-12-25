@@ -5,9 +5,19 @@ use util;
 program trash(item)
 	var count := 0;
 	while(item)
-		foreach trashitem in EnumerateItemsInContainer(item)
+		// 2026-12-24: only what lies in the can itself has a time; the contents of a bag go together with the bag
+		foreach trashitem in EnumerateItemsInContainer(item, ENUMERATE_ROOT_ONLY)
 			if(GetObjProperty(trashitem, "#DestroyAt") <= ReadGameClock())
 				count := count + 1;
+				// contents first and from the inside out, so the destroy script of each item still runs
+				if(trashitem.isa(POLCLASS_CONTAINER))
+					var inside := EnumerateItemsInContainer(trashitem, ENUMERATE_IGNORE_LOCKED);
+					var i := Len(inside);
+					while(i > 0)
+						DestroyItem(inside[i]);
+						i := i - 1;
+					endwhile
+				endif
 				DestroyItem(trashitem);
 			endif
 		endforeach

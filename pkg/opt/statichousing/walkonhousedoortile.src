@@ -16,22 +16,34 @@ program walkon_housetile(who, tile)
 	var sign := SystemFindObjectBySerial(houseserial);
 	case(facing)
 		0:
-			aY := 1; 
+			aY := 1;
 		2:
 			aX := -1;
 		4:
 			aY := -1;
 		6:
 			aX := 1;
+		// 2026-12-24: a diagonal step goes back the same way too
+		1:
+			aX := -1;
+			aY := 1;
+		3:
+			aX := -1;
+			aY := -1;
+		5:
+			aX := 1;
+			aY := -1;
+		7:
+			aX := 1;
+			aY := 1;
 	endcase
 	
 	var i := 1;
 	var bannedserial;
 	while( i <= MAX_BANNED)
 		bannedserial := GetobjProperty(sign, "Banned"+i);
-		if( !bannedserial)
-			return;
-		elseif( who.serial == bannedserial)
+		// 2026-12-24: the owner picks the slot, so an empty one says nothing about the ones after it
+		if( who.serial == bannedserial)
 			MoveObjectToLocation( who, who.x+aX, who.y+aY, who.z, who.realm ,MOVEOBJECT_FORCELOCATION );
 			who.frozen := 1;
 			SendsysMessage( who, "You are banned from this house and not allowed to enter.");

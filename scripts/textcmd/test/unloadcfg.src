@@ -4,6 +4,9 @@ use uo;
 
 program textcmd_unloadcfg( who, filename )
 
+	// 2026-12-24: the vanity shop keeps its item list; let it read the item configs again
+	EraseGlobalProperty( "#VanityShopList" );
+
 	var res := UnloadConfigFile( filename );
 	if (res == error)
 		SendSysMessage( who, "Error unloading config file: " + res.errortext );

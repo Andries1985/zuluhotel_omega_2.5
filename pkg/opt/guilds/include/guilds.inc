@@ -4,6 +4,38 @@ use guilds;
 include ":gumps:include/gumps";
 include "guildconstants";
 
+// 2026-12-24: asked again after every guild master gump, right before the click is carried out. False for a
+// disbanded guild too (its properties are errors then).
+function IsMasterOfGuild(who, guild)
+	if (!who.guild)
+		return 0;
+	elseif (who.guild.guildid != guild.guildid)
+		return 0;
+	elseif (guild.getprop("GuildMaster") != who.serial)
+		return 0;
+	endif
+	return 1;
+endfunction
+
+// 2026-12-24: 1 when the house is the guild house of a guild that exists. A tag left behind by a guild that is
+// gone, or that has moved to another house, is erased.
+function IsGuildHouseInUse(house)
+	var tag := GetObjProperty(house, "GuildHouse");
+	if (!tag)
+		return 0;
+	endif
+
+	var owners := FindGuild(CInt(tag));
+	if (owners)
+		if (CInt(owners.getprop("GuildHouse")) == house.serial)
+			return 1;
+		endif
+	endif
+
+	EraseObjProperty(house, "GuildHouse");
+	return 0;
+endfunction
+
 /////////////////////////////////////////////////////////////////////////////////////
 // Toadstool
 //
@@ -27,13 +59,13 @@ function FindSelectedHouse(who, data);
 
 	var i := 51;
 
-	// Loop from 51 to 56, 
+	// 2026-12-24: 51 to 65, the menus offer up to 15 houses
 	repeat
 		if (i in data.keys)
 			return SystemFindObjectBySerial(GetObjProperty(who, "Houses")[i-50]);
 		endif
 		i := i + 1;
-	until (i >= 55);
+	until (i >= 66);
 
 	return 0;
 
@@ -55,11 +87,16 @@ endfunction
 function DisbandGuild(guild)
 
 	// remove colour from guild house
-	var guildhouse := guild.getprop("GuildHouse");
+	// 2026-12-24: the property holds the serial of the house
+	var guildhouse := SystemFindObjectBySerial(CInt(guild.getprop("GuildHouse")));
 	//SetGuildHouseColour(guildhouse, 0);
 
 	// remove guild from the house
-	EraseObjProperty(guildhouse, "GuildHouse");
+	if (guildhouse)
+		if (CInt(GetObjProperty(guildhouse, "GuildHouse")) == guild.guildid)
+			EraseObjProperty(guildhouse, "GuildHouse");
+		endif
+	endif
 
 	// remove all players from guild. Remove players titles
 	foreach person in (guild.members)
@@ -67,13 +104,30 @@ function DisbandGuild(guild)
 		RemoveMember(person);
 	endforeach
 
+	// 2026-12-24: the applicants keep their own note of the request, erased here so they can apply elsewhere
+	var applicants := guild.getprop("JoinGuildRequest");
+	if (applicants)
+		foreach entry in applicants
+			var applicant := SystemFindObjectBySerial(CInt(entry), SYSFIND_SEARCH_OFFLINE_MOBILES);
+			if (applicant)
+				if (applicant.getprop("JoinGuildRequest") == guild.getprop("GuildName"))
+					applicant.eraseprop("JoinGuildRequest");
+				endif
+			endif
+		endforeach
+	endif
+
 	// remove applicants requests
 		guild.eraseprop("JoinGuildRequest");
 		guild.eraseprop("BanReq");
 
 	// remove ally/enemy guilds
 	foreach other in ListGuilds()
-		ClearAllRequests(guild, other);
+		// 2026-12-24: ClearAllRequests wants a player, these take the guild itself
+		CancelRequest(guild, other, "RequestWar");
+		CancelRequest(guild, other, "RequestAlly");
+		CancelRequest(guild, other, "RequestPeace");
+		CancelRequest(guild, other, "RequestBreakup");
 		guild.removeallyguild(other);
 		guild.removeenemyguild(other);
 		// This most likely isn't needed, just in case.
@@ -127,17 +181,35 @@ function ChangeGuildMaster(who)
 	var guild := who.guild;
 
 	if (!who.connected)
-		guild.setprop("GuildMaster", guild.members[1].serial);
+		// 2026-12-24: the successor is the first member who is not who
+		var successor := 0;
+		foreach candidate in (guild.members)
+			if (candidate.serial != who.serial)
+				successor := candidate;
+				break;
+			endif
+		endforeach
+		if (!successor)
+			return 0;
+		endif
+		guild.setprop("GuildMaster", successor.serial);
 
 		foreach member in (guild.members)
-			if (member.serial != who.serial)
-				SendSysMessage(member, member.name+" is now the Guild Master!", 3, 53);
-			else
+			if (member.serial == successor.serial)
 				SendSysMessage(member, "You are now the Guild Master!", 3, 53);
+			elseif (member.serial != who.serial)
+				SendSysMessage(member, successor.name+" is now the Guild Master!", 3, 53);
 			endif
 		endforeach
 		return 1;
 	else
+		// 2026-12-24: the list as shown, and there has to be somebody else in it
+		var listed := guild.members;
+		if (listed.size() < 2)
+			SendSysMessage(who, "There is nobody else in the guild to hand it over to.", 3, 43);
+			return 0;
+		endif
+
 		var gump := GFCreateGump(20, 20, 400, 350);
 		GFResizePic(gump, 20, 20, 9260, 400, 350);
 		GFResizePic(gump, 30, 30, 9350, 380, 290);
@@ -159,7 +231,7 @@ function ChangeGuildMaster(who)
 		var page := 2;
 		GFPage(gump, 1);
 		GFTextLine(gump, 200, 295, 53, "Page 1");
-		foreach person in (guild.members)
+		foreach person in listed
 			if (count >= maxpage)
 				GFAddButton(gump, 260, 296, 5601, 5605, 0, page);
 				GFPage(gump, page);
@@ -181,16 +253,35 @@ function ChangeGuildMaster(who)
 
 		if (data[0] == 1000)
 
+			// 2026-12-24: only the guild master of that moment can hand it over
+			if (!IsMasterOfGuild(who, guild))
+				SendSysMessage(who, "You are not the Guild Master.", 3, 43);
+				return 0;
+			endif
+
 			var newmaster;
 			// selected a member
 			if (data.keys[2] != 999)
-				newmaster := guild.members[data.keys[2]];
+				newmaster := listed[data.keys[2]];
 
 			// selected random member
-			elseif (data.keys[2] > 1)
-				repeat
-				newmaster := guild.members[RandomInt(guild.members.size())+1];
-				until (newmaster.serial != who.serial);			
+			// 2026-12-24: drawn from the other members only
+			else
+				var others := {};
+				foreach candidate in (guild.members)
+					if (candidate.serial != who.serial)
+						others.append(candidate);
+					endif
+				endforeach
+				if (others.size() > 0)
+					newmaster := others[RandomInt(others.size())+1];
+				endif
+			endif
+
+			// 2026-12-24: somebody else, who is still a member
+			if (!newmaster || newmaster.serial == who.serial || !guild.ismember(newmaster))
+				SendSysMessage(who, "That player is not in your guild.", 3, 43);
+				return 0;
 			endif
 
 			guild.setprop("GuildMaster", newmaster.serial);
@@ -297,8 +388,10 @@ endfunction
 //
 // UnEntwine() - does just that
 //
+// 2026-12-24: clicked is 1 when a player un-entwines by hand. A hidden uniform that is not in who's own
+// pack is never handed to who; on a click it is destroyed and only who is told.
 //////////////////////////////////////////////////////////////////////////////////////////////////////////
-function UnEntwine(who, uniform)
+function UnEntwine(who, uniform, clicked := 0)
 
 	var name := SplitWords(uniform.desc);
 	var newname, count := 0;
@@ -330,10 +423,29 @@ function UnEntwine(who, uniform)
 		return 0;
 	endif
 
+	var pack_serial := who.backpack.serial;
+	var own_uniform := 0;
+	var holder := uni.container;
+	while (holder)
+		if (holder.serial == pack_serial)
+			own_uniform := 1;
+			break;
+		endif
+		holder := holder.container;
+	endwhile
+
+	if (clicked && !own_uniform)
+		DestroyItem(uni);
+		SendSysMessage(who, "The guild uniform entwined with this belonged to someone else and has been destroyed.", 3, 33);
+		return 1;
+	endif
+
 	uni.movable := 1;
 	uni.invisible := 0;
 	uni.graphic := GetObjProperty(uni, "Graphic");
-	MoveItemToContainer( uni, who.backpack );
+	if (own_uniform)
+		MoveItemToContainer( uni, who.backpack );
+	endif
 	endfunction
 
 	function UpdateUniformColour(guild)
@@ -469,25 +581,25 @@ endfunction
 //////////////////////////////////////////////////////////////////////////////////////////////////////////
 function ClearJoinGuildRequest(who)
 
+	// 2026-12-24: looks for the player in every guild's list (a guild can have been renamed or disbanded
+	// since), and always erases the player's own note
 	foreach guild in ListGuilds()
-		if(guild.getprop("GuildName") == who.getprop("JoinGuildRequest"))
-			var relationlist := guild.getprop("JoinGuildRequest");
-			if(relationlist.size() <= 1)
-				guild.eraseprop("JoinGuildRequest");
-				who.eraseprop("JoinGuildRequest");
-				return 0;
-			endif
-
+		var relationlist := guild.getprop("JoinGuildRequest");
+		if(relationlist)
 			var newlist := {};
 			foreach member in relationlist
 				if(member != who.serial)
 					newlist.append(member);
 				endif
 			endforeach
-			guild.setprop("JoinGuildRequest", newlist);
-			who.eraseprop("JoinGuildRequest");
+			if(!newlist.size())
+				guild.eraseprop("JoinGuildRequest");
+			elseif(newlist.size() != relationlist.size())
+				guild.setprop("JoinGuildRequest", newlist);
+			endif
 		endif
 	endforeach
+	who.eraseprop("JoinGuildRequest");
 
 endfunction
 

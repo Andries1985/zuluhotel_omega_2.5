@@ -83,8 +83,9 @@ function look_around()
 	var targ;
 
 	foreach critter in ListMobilesInLineOfSight( me , HALT_THRESHOLD )
-		if( ( GetMana(critter) > max_mana ) and (!critter.script["humuc"]) and (!critter.script["merchant"]) )
-			max_mana := critter.mana;
+		// 2026-12-24: the most mana wins, but not somebody still protected after a resurrection
+		if( ( GetMana(critter) > max_mana ) and (!critter.script["humuc"]) and (!critter.script["merchant"]) and !IsResProtected(critter) )
+			max_mana := GetMana(critter);
 			targ := critter;
 		endif
 	endforeach

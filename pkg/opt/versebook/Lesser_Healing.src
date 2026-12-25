@@ -64,7 +64,7 @@ program Lesser_Healing(parms)
 		// Only play the sound effect every 7 seconds, as the song is 6.2 secs long. This is skipped the first time
 		if (ReadGameClock() >= last_played)
 			if (!PlayBardicMusic(who, diff, instrument))
-				return 0;
+				break;	// 2026-12-24: ends through EndVerse below
 			endif
 			last_played := ReadGameClock()+7;
 		endif
@@ -99,6 +99,8 @@ program Lesser_Healing(parms)
 		sleep(1);
 
 	until ( InterruptedPlaying(who, x, y, stamina, hp) );
+
+	EndVerse(who);	// 2026-12-24: every way out clears #Casting
 
 
 

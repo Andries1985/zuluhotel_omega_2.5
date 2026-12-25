@@ -11,10 +11,12 @@ function process_combat_event(ev)
 			if (Random(10) == 1)
 			    if ( (!cint(getobjproperty(me, "guardkill"))) and
 			       (!cint(GetObjProperty(me,"killme"))) )
-				var it := createnpcfromtemplate(me.npctemplate, me.x , me.y -1, me.z);
+				// 2026-12-24: the copy comes in its own realm, brings no loot and does not split again
+				var it := createnpcfromtemplate(me.npctemplate, me.x , me.y -1, me.z, 0, me.realm);
         			if (!it.errortext)
                 			printtextabove(me, me.name + " splits when struck!");
 					SetObjProperty(it,"killme",1);
+					SetObjProperty(it,"noloot",1);
         			endif
         		    endif
 			endif

@@ -4,6 +4,7 @@ use cfgfile;
 
 include ":gumps:yesno";
 include "include/itemutil";
+include "include/housetravel";	// 2026-12-24: FindHouseAtSpot, CanTravelIntoHouse
 include "alchemy";
 
 Const SOUND_EFFECT_POUR		:= 0x0241;
@@ -12,6 +13,12 @@ Const MAX_KEG_VOLUME		:= 100;
 program potionkeg (character, keg)
 	if (!ReserveItem (keg))
 		SendSysMessage (character, "You cannot use that keg.");
+		return;
+	endif
+
+	// 2026-12-24: a locked down keg serves the people of its house
+	if (!MayUseHouseItem (character, keg))
+		SendSysMessage (character, "That keg is locked down in somebody else's house.");
 		return;
 	endif
 
@@ -41,6 +48,12 @@ program potionkeg (character, keg)
 	// Toadstool - Removed subtype, was used for special potions that hadnt set a itemdesc
 	//else
 	//	potion_subtype := GetObjProperty (targetted, "itemtype");
+	endif
+
+	// 2026-12-24: only potions and bottles the character could take by hand
+	if (!MayTakeForKeg (character, targetted))
+		SendSysmessage (character, "You cannot use the keg on that.");
+		return;
 	endif
 
 	//save the objtype of the targetted item so that it can be found again later
@@ -90,6 +103,15 @@ program potionkeg (character, keg)
 	var charactery := character.y;
 
 	repeat
+		// 2026-12-24: the keg and the potion or bottle must still be in reach
+		if (!Accessible (character, keg))
+			SendSysMessage (character, "You can't reach the keg any more.");
+			return;
+		elseif (!MayTakeForKeg (character, targetted))
+			SendSysmessage (character, "You cannot use the keg on that.");
+			return;
+		endif
+
 		//if there's no potion keg type, then they can only target new potions to fill it up
 		if (!keg_potion_type)
 			if ( (targetted.objtype >= 0xdc01 and targetted.objtype <= 0xdc17) or targetted.objtype == 0xdce6 or targetted.objtype == 0x7059 || (targetted.objtype >= 0xff19 && targetted.objtype <=0xff90) || (targetted.objtype <= 0xff95 && targetted.objtype >= 0xff93))
@@ -98,21 +120,24 @@ program potionkeg (character, keg)
 				if (!temp_string)
 					SendSysMessage (character, "You cannot put that potion into this keg.");
 					return;
+				// 2026-12-24: the potion is taken before the keg is filled
+				elseif (!SubtractAmount(targetted, 1))
+					SendSysmessage (character, "You cannot use the keg on that.");
+					return;
 				else
 					keg.name := cstr ( temp_string + " [1]");
 				endif
 
 				//sound effect and set data for the keg
 				playsoundeffect (character, SOUND_EFFECT_POUR);
-				SetObjProperty (keg, "type", targetted.objtype);
+				SetObjProperty (keg, "type", targetted_objtype);
 				SetObjProperty (keg, "amount", 1);
 				if (potion_subtype)
 					SetObjProperty (keg, "subtype", potion_subtype);
 				endif
 
-				//destroy the potion and create an empty bottle
+				//create an empty bottle
 				CreateItemInBackpack (character, 0x0f0e, 1);
-				SubtractAmount(targetted, 1);
 
 			else
 				SendSysMessage (character, "You cannot fill the keg with that.");
@@ -121,17 +146,25 @@ program potionkeg (character, keg)
 
 		//check to see if they targetted an empty bottle
 		elseif (targetted.objtype == 0x0f0e)
-			SendSysMessage (character, "You fill the bottle from the keg.");
-			playsoundeffect (character, SOUND_EFFECT_POUR);
-
-			//destroy the bottle, create the potion and rename it
-			SubtractAmount (targetted, 1);
-
+			// 2026-12-24: the potion first, then the bottle and the charge
 			if (empty_bottle_container)
 				created_potion := CreateItemInContainer (empty_bottle_container, keg_potion_type, 1);
 			else
 				created_potion := CreateItemInBackpack (character, keg_potion_type, 1);
 			endif
+
+			if (!created_potion)
+				SendSysMessage (character, "There is no room for the potion.");
+				return;
+			elseif (!SubtractAmount (targetted, 1))
+				// one back only: the new potion can have joined a stack
+				SubtractAmount (created_potion, 1);
+				SendSysMessage (character, "You cannot use the keg on that.");
+				return;
+			endif
+
+			SendSysMessage (character, "You fill the bottle from the keg.");
+			playsoundeffect (character, SOUND_EFFECT_POUR);
 
 			/* Toadstool removed - Due to all the potion type changes, with stacking, mage power etc
 			This setting colour/names has been removed.
@@ -190,14 +223,17 @@ program potionkeg (character, keg)
 				temp_string := get_keg_name (targetted.objtype, keg_potion_subtype);
 				if (!temp_string)
 					return;
+				// 2026-12-24: the potion is taken before the keg is filled
+				elseif (!SubtractAmount(targetted, 1))
+					SendSysmessage (character, "You cannot use the keg on that.");
+					return;
 				else
 					keg.name := cstr ( temp_string + " [" + keg_fullness + "]");
 				endif
 				playsoundeffect (character, SOUND_EFFECT_POUR);
 				SetObjProperty (keg, "amount", keg_fullness);
 
-				//destroy the potion and create an empty bottle
-				SubtractAmount(targetted, 1);
+				//create an empty bottle
 				CreateItemInBackpack (character, 0x0f0e, 1);
 			endif
 
@@ -241,3 +277,31 @@ program potionkeg (character, keg)
 	until (characterx != character.x or charactery != character.y or !character);
 
 endprogram
+
+// 2026-12-24: 1 unless item is locked down in a house where who is neither owner, co-owner nor friend
+function MayUseHouseItem (who, item)
+
+	if (!GetObjProperty (item, "lockeddown") or who.cmdlevel >= 4)
+		return 1;
+	endif
+
+	// no privilege asked (0): any friend of the house will do; no house at all is fine too
+	return CanTravelIntoHouse (who, FindHouseAtSpot (item.x, item.y, item.z, item.realm), 0);
+
+endfunction
+
+// 2026-12-24: 1 when who can reach item and it is loose, or locked down in a house of who's
+function MayTakeForKeg (who, item)
+
+	if (!Accessible (who, item))
+		return 0;
+	elseif (!item.movable and !GetObjProperty (item, "lockeddown"))
+		return 0;
+	elseif (!item.container and item.multi and !who.multi)
+		// lying in a house and who stands outside: PickUpItem.src doesn't let that be lifted either
+		return 0;
+	endif
+
+	return MayUseHouseItem (who, item);
+
+endfunction

@@ -9,10 +9,12 @@ function process_combat_event(ev)
 	case (ev.type)
 		SYSEVENT_DAMAGED:
 			if ( (GetHP(me) < (GetStrength(me)/2)) and !(GetObjProperty( me , "Type" ) == "Undead" ) )
+			    if (MayHealItself(me)) // 2026-12-24: at most every 10 seconds
 				CastSpell(me,me,"gheal");
 				if( me.poisoned )
 					CastSpell(me,me,"cure");
 				endif
+			    endif
 			endif
                         if ((GetHP(me) * 100/GetMaxHP(me)) < flee_point)
 				EraseObjProperty(me,"#flees");

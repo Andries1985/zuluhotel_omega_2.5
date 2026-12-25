@@ -1,3 +1,5 @@
 use os;
 
 Start_Script(":townstone:townlistbootstrap");
+// 2026-12-24: running elections and polls are closed on time after a restart; it ends itself when there are none
+Start_Script(":townstone:electionwatch");

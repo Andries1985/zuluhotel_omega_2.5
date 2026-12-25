@@ -28,7 +28,11 @@ if (item.objtype >= 0x1f2d && item.objtype <= 0x1f6c)
 var amt := CInt(item.amount)-1;
 	// All we can do here is create scrolls in the players pack and delete extra in book
 	if (item.amount > 1)
-		CreateItemInBackpack( who, item.objtype, CInt(item.amount)-1 );
+		// 2026-12-24: the spare scrolls leave the stack only once they are in the backpack
+		if (!CreateItemInBackpack( who, item.objtype, amt ))
+			SendSysMessage(who, "Your backpack has no room for the spare scrolls.");
+			return 0;
+		endif
 		SubtractAmount( item, amt );
 	endif
 

@@ -305,24 +305,27 @@ function TryToMakeComplex( character , use_on , to_be_done_objtype , needed_objt
 
 	_Play_Sound( character , sfx );
 
+	// 2026-12-24: both parts are paid before anything is made; success and failure use one of each
+	var use_on_qual := use_on.quality;
+	var use_on_color := use_on.color;
+	if( !ConsumeTwoResources(character, firstRequest, 1, secondRequest, 1) )
+		return;
+	endif
+
 	sendDiff( character , skill );
 
 	if( CheckSkill( character , SKILLID_TINKERING , skill , points ) )
 
-		var theitem := CreateItemInBackpack( character , to_be_done_objtype );
+		var theitem := CreateInPackOrAtFeet( character , to_be_done_objtype );
 		if( !theitem )
 			SendSysMessage( character , "Error in creation process please report this bug on the msg board." );
-			ConsumeResource(character, firstRequest, 1);
-			if( secondRequest )
-				ConsumeResource(character, secondRequest, 1);
-			endif
 			return;
 		endif
 
 		theitem.movable := 1;
 		var item_cfg	:= ReadConfigFile( ":*:itemdesc" );
 
-		var result_qual := Cint( ( use_on.quality + have_it_qual ) / 2 );
+		var result_qual := Cint( ( use_on_qual + have_it_qual ) / 2 );
 		if( theitem.quality )
 			if( result_qual )
 				theitem.quality := result_qual;
@@ -381,8 +384,8 @@ function TryToMakeComplex( character , use_on , to_be_done_objtype , needed_objt
 			else
 				theitem.color := firstRequest.color;
 			endif
-		elseif( use_on and use_on.color )
-			theitem.color := use_on.color;
+		elseif( use_on_color )
+			theitem.color := use_on_color;
 		endif
 
 		SetObjProperty( theitem , "BaseName" , itemname );
@@ -391,11 +394,6 @@ function TryToMakeComplex( character , use_on , to_be_done_objtype , needed_objt
 	else
 		SendSysmessage( character , "You fail to create the item and destroy the material." );
 
-	endif
-
-	ConsumeResource(character, firstRequest, 1);
-	if( secondRequest )
-		ConsumeResource(character, secondRequest, 1);
 	endif
 
 endfunction
@@ -498,7 +496,7 @@ function CanMake( who , key , resourceRequest )
 		//Require half resources during Crafting PH
 		var material := tinker_cfg[key].Material;
 		if(GetGlobalProperty("PHC") || GetObjProperty(who, "#PPHC"))
-			material := CInt(Ceil(material/2));
+			material := CInt(Ceil(CDbl(material)/2));	// 2026-12-24: half is rounded up, never below 1
 		endif
 
 		if( GetAvailableResource(who, resourceRequest).total >= material )
@@ -544,7 +542,7 @@ function TryToMakeItem( character , resourceRequest , to_make_objtype , sfx )
 	endif
 	//Require half resources during Crafting PH
 	if(GetGlobalProperty("PHC") || GetObjProperty(character, "#PPHC"))
-		material := CInt(Ceil(material/2));
+		material := CInt(Ceil(CDbl(material)/2));	// 2026-12-24: half is rounded up, never below 1
 	endif
 
 	// Lease cache resources for the first iteration
@@ -557,6 +555,7 @@ function TryToMakeItem( character , resourceRequest , to_make_objtype , sfx )
 		itemname := element.Name;
 		skill 	 := element.Skill;
 		excep_ch := 0;
+		var gemRequest := 0;	// 2026-12-24: the gem is paid together with the metal, at the end of the attempt
 
 		if( to_make_objtype in { 0x1085 , 0x1086 , 0x1087 , 0x1088 , 0x1089 , 0x108a , 0x1535 } )
 			SendSysmessage( character , "Select a gem for this item." );
@@ -568,7 +567,7 @@ function TryToMakeItem( character , resourceRequest , to_make_objtype , sfx )
 			var item_cfg := ReadConfigFile( ":*:itemdesc" );
 			// Handle cache-sourced gems
 			if(thegem.objtype == OMEGACACHE_OBJTYPE)
-				var gemRequest := SelectMaterialFromCache(character);
+				gemRequest := SelectMaterialFromCache(character);
 				if(!gemRequest)
 					break;
 				endif
@@ -577,7 +576,6 @@ function TryToMakeItem( character , resourceRequest , to_make_objtype , sfx )
 					break;
 				endif
 				itemname := item_cfg[gemRequest.objtype].Name + " " + itemname;
-				ConsumeResource(character, gemRequest, 1);
 			else
 				if( !IsJewelryGemObjtype(thegem.objtype) )
 					SendSysmessage( character , "That is not a gem!" );
@@ -589,9 +587,14 @@ function TryToMakeItem( character , resourceRequest , to_make_objtype , sfx )
 					break;
 				endif
 
+				// 2026-12-24: the gem is taken from the player's own backpack, so it has to be in there
+				if( !IsInOwnPack( character , thegem ) )
+					SendSysmessage( character , "That item has to be in your backpack." );
+					break;
+				endif
+
 				itemname := item_cfg[thegem.objtype].Name + " " + itemname;
-				var gemRequest := MakeBackpackRequest(character, thegem);
-				ConsumeResource(character, gemRequest, 1);
+				gemRequest := MakeBackpackRequest(character, thegem);
 			endif
 		endif
 
@@ -617,7 +620,12 @@ function TryToMakeItem( character , resourceRequest , to_make_objtype , sfx )
 
 		if( CheckSkill( character , SKILLID_TINKERING , skill , points ) )
 
-			var theitem := CreateItemInBackpack( character , to_make_objtype );
+			// 2026-12-24: paid before the item is made, gem included; without payment nothing is made
+			if( !ConsumeTwoResources( character , resourceRequest , material , gemRequest , 1 ) )
+				break;
+			endif
+
+			var theitem := CreateInPackOrAtFeet( character , to_make_objtype );
 			if( theitem )
 
 				theitem.movable := 1;
@@ -700,7 +708,7 @@ function TryToMakeItem( character , resourceRequest , to_make_objtype , sfx )
 						SetObjProperty(theitem, "lockable", 1);
 						var lockid := AllocLockId();
 						theitem.locked := 1;
-						var thekey := CreateItemInBackpack( character, UOBJ_COPPER_KEY );
+						var thekey := CreateInPackOrAtFeet( character, UOBJ_COPPER_KEY );	// 2026-12-24: a locked box always comes with its key
 						SetObjProperty( thekey ,  "lockid" , lockid );
 						SetObjProperty( theitem , "lockid" , lockid );
 						var tinkering := GetEffectiveSkill( character , SKILLID_TINKERING );
@@ -714,7 +722,6 @@ function TryToMakeItem( character , resourceRequest , to_make_objtype , sfx )
 				endif
 				endif
 			endif
-			ConsumeResource( character , resourceRequest , material );
 		else
 			var tink := GetEffectiveSkill( character , SKILLID_TINKERING );
 			var destroy := 75 - Cint( tink / 2 );
@@ -731,7 +738,9 @@ function TryToMakeItem( character , resourceRequest , to_make_objtype , sfx )
 				destroy	:= 1;
 			endif
 
-			ConsumeResource( character , resourceRequest , destroy );
+			if( !ConsumeTwoResources( character , resourceRequest , destroy , gemRequest , 1 ) )
+				break;
+			endif
 			SendSysmessage( character , "You destroyed some resources." );
 		endif
 
@@ -821,6 +830,12 @@ function SetTrap( character , chest )
 			return;
 		endif
 
+		// 2026-12-24: the trap is paid from the player's own backpack, so the item has to be in there
+		if( !IsInOwnPack( character , trap_item ) )
+			SendSysmessage( character , "That item has to be in your backpack." );
+			return;
+		endif
+
 		if(trap_item.objtype != OMEGACACHE_OBJTYPE)
 			if( !ReserveItem( trap_item ) )
 				return;
@@ -859,7 +874,10 @@ function SetTrap( character , chest )
 	endif
 
 	var points := Cint( skill * POINTS_MULTIPLIER );
-	ConsumeResource(character, trapRequest, 1);
+	// 2026-12-24: one item is used per attempt, here; without it nothing is trapped
+	if( !ConsumeResource(character, trapRequest, 1) )
+		return;
+	endif
 
 	sendDiff( character , skill );
 
@@ -887,7 +905,6 @@ function SetTrap( character , chest )
 			strength := 1;
 		endif
 
-		ConsumeResource(character, trapRequest, 1);
 		SetObjProperty( chest , "trap_type" , cstr( trap_type ) );
 		SetObjProperty( chest , "trap_strength" , strength );
 		SetObjProperty( chest , "trapped_by" , character.serial );
@@ -929,7 +946,7 @@ function MakeTotem( me , it, totemRequest := 0 )
 	var material := 100;
 	//Require half resources during Crafting PH
 	if(GetGlobalProperty("PHC") || GetObjProperty(me, "#PPHC"))
-		material := CInt(Ceil(material/2));
+		material := CInt(Ceil(CDbl(material)/2));	// 2026-12-24: half is rounded up
 	endif
 
 	if(!totemRequest)
@@ -953,7 +970,10 @@ function MakeTotem( me , it, totemRequest := 0 )
 	endif
 
 	_Play_Sound( me , SFX_GLASSBREAK4 );
-	ConsumeResource( me , totemRequest , material );
+	// 2026-12-24: without payment nothing is made
+	if( !ConsumeResource( me , totemRequest , material ) )
+		return;
+	endif
 
 	sendDiff( me , 90);
 	sendSecDiff( me , 90);
@@ -963,9 +983,8 @@ function MakeTotem( me , it, totemRequest := 0 )
 		return;
 	endif
 
-	var totem := CreateItemInContainer( me.backpack , 0x20d7 );
+	var totem := CreateInPackOrAtFeet( me , 0x20d7 );	// 2026-12-24: already paid for, so a full backpack doesn't lose it
 	if( !totem )
-		SendSysMessage( me , "Your backpack is full!" );
 		return;
 	endif
 
@@ -1117,7 +1136,7 @@ function TryToMakePotionKeg( character , use_on, bottleRequest := 0 )
 
 	if( CheckSkill( character , SKILLID_TINKERING , skill , points ) )
 
-		var theitem := CreateItemInBackpack( character , UOBJ_POTION_KEG );
+		var theitem := CreateInPackOrAtFeet( character , UOBJ_POTION_KEG );	// 2026-12-24: already paid for
 		if( !theitem )
 			SendSysMessage( character , "Error in creation process please report this bug on the msg board." );
 			return;
@@ -1210,7 +1229,7 @@ function TryToMakeTalisman( character , use_on , to_be_done_objtype , needed_obj
 
 	//Require half resources during Crafting PH
 	if(GetGlobalProperty("PHC") || GetObjProperty(character, "#PPHC"))
-		material := CInt(Ceil(material/2));
+		material := CInt(Ceil(CDbl(material)/2));	// 2026-12-24: half is rounded up
 	endif
 
 	if(!baseRequest)
@@ -1296,12 +1315,8 @@ function TryToMakeTalisman( character , use_on , to_be_done_objtype , needed_obj
 
 	// Consume materials before the skill check — matches MakeTotem / TryToMakePotionKeg
 	// legacy pattern. Full loss on failure is intentional for single-craft tinkering.
-	if( !ConsumeResource(character, baseRequest, 1) )
-		SendSysMessage( character , "You are missing a required part." );
-		return;
-	endif
-	if( !ConsumeResource(character, ingotRequest, material) )
-		SendSysMessage( character , "You don't have enough ingots." );
+	// 2026-12-24: part and ingots are one payment, so the part isn't used up when the ingots are gone
+	if( !ConsumeTwoResources(character, baseRequest, 1, ingotRequest, material) )
 		return;
 	endif
 
@@ -1309,7 +1324,7 @@ function TryToMakeTalisman( character , use_on , to_be_done_objtype , needed_obj
 
     if( CheckSkill( character , SKILLID_TINKERING , skill , points ) )
 
-        var theitem := CreateItemInBackpack( character , to_be_done_objtype );
+        var theitem := CreateInPackOrAtFeet( character , to_be_done_objtype );	// 2026-12-24: already paid for
         if( !theitem )
             SendSysMessage( character , "Error in creation process please report this bug on Discord." );
             return;

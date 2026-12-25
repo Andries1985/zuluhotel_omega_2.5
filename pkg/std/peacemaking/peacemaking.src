@@ -102,8 +102,9 @@ program bard_peacemake( character )
 				points := 0;
 			endif
 		
-			if( CheckSkill( character, SKILLID_PEACEMAKING, difficulty, points ) )
-				if( CheckSkill( character, SKILLID_MUSICIANSHIP, difficulty, Cint(points / 3) ) )
+			// 2026-12-24: rolled against this creature's own difficulty
+			if( CheckSkill( character, SKILLID_PEACEMAKING, the_diff, points ) )
+				if( CheckSkill( character, SKILLID_MUSICIANSHIP, the_diff, Cint(points / 3) ) )
 					succeeded := succeeded + 1;
 					SendEvent( mobile, ev );
 					PrintTextAbove( mobile, mobile.name + " is dazzled by the beautiful music!" );

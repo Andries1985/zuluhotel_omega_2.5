@@ -12,6 +12,7 @@ use polsys;
 use datafile;
 
 include "include/time";
+include ":staff:include/staff";	// 2026-12-24: StaffLogFreeKey
 
 program ReceiveSpeechHook()
 	return 1;
@@ -85,6 +86,7 @@ endif
 
 var settingprop := "["+time+" - "+who.x+","+who.y+","+who.z+"]";
 
+settingprop := StaffLogFreeKey(currentelement, settingprop);
 currentelement.SetProp(settingprop, speech);
 
 UnloadDataFile(":staff:"+filename);

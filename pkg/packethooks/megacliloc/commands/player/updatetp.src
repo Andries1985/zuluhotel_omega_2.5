@@ -6,7 +6,7 @@ use polsys;
 program textcmd_updatetp(who)
 
     SendSysmessage( who , "Select an Item." );
-	var what :=  TargetCoordinates( who );
+	var what := Target( who );	// 2026-12-24: IncRevision needs the object itself
 	if( !what )
 		return;
 	endif

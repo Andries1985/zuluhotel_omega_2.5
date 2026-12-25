@@ -19,13 +19,21 @@ program drink_blue( character, potion )
 		var itemcfg  := ReadConfigFile( ":alchemy:itemdesc" );
 		var base_str := Cint( itemcfg[potion.objtype].Strength );
 		var btm      := Cint( GetObjProperty( potion, "ByTrueMage" ) );
-		EmptyBottle( character , potion );
+
+		// 2026-12-24: a potion that can't do anything now is kept, and the drinking delay goes again
+		if( !CanModNoConflict( character , "dex" ) )
+			SendSysMessage( character , "Already under the influence!" );
+			CanDrink( character );
+			return;
+		endif
+
+		if( !EmptyBottle( character , potion ) )	// 2026-12-24: no potion taken, no effect
+			return;
+		endif
 
 		SetObjProperty( character , "#potion" , ReadGameClock() + 2 );
 
-		if( !CanMod( character , "dex" ) )
-			SendSysMessage( character , "Already under the influence!" );
-		else
+		if( CanMod( character , "dex" ) )
 			PlayObjectCenteredEffect( character , FX_BLESS_EFFECT , SPEED_SPELL_BLESS , LOOP_SPELL_BLESS );
 			var rank;
 			if ( base_str == 1 )

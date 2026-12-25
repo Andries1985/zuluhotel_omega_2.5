@@ -8,10 +8,12 @@ program set_flow(house)
 //    syslog("Setting flow of house " + house.serial);
     var doordesc := ReadConfigFile("itemdesc");
 
-    var housetype := house.objtype;
+    // 2026-12-24: the numbers below are the old house types (0x40xx), the houses are 0x60xx now
+    var housetype := house.objtype - 0x2000;
 
     case (housetype)
        16486:
+       16488:
        16490:
        16492:
        16494:

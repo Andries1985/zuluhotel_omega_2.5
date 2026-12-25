@@ -12,6 +12,7 @@ Use uo;
 include ":gumps:include/gumps";
 include ":gumps:include/gumps_ex";
 include "include/attributes";
+include "include/jailcheck";
 
 //seconds
 var TELE_TIME := 5;
@@ -74,6 +75,7 @@ if (who.cmdlevel > 1)
 		var where := TargetCoordinates(who);
 		if (!where)
 			SendSysMessage(who, "Cancelled.");
+			return 0;	// 2026-12-24: the old destination stays
 		endif
 		SetObjProperty(stone, "Destination", {where.x, where.y, where.z});
 		SendSysMessage(who, "Stones destination updated.", 3, 53);
@@ -89,6 +91,12 @@ if (who.cmdlevel > 1)
 endif
 
 // Player using stone.
+
+// 2026-12-24: the stone does not work in jail (staff may use it anywhere)
+if (who.cmdlevel <= 1 and Jailcheck(who))
+	SendSysMessage(who, "The stone does not work here.", 3, 33);
+	return 0;
+endif
 
 if (!dest)
 	SendSysMessage(who, "This stone has not been set-up, page staff.", 3, 33);

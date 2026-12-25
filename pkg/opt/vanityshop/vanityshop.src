@@ -8,6 +8,7 @@ include ":gumps:include/gumps";
 
 
 const PROPID_MOBILE_BROWSING := "#browsingvanityshop";
+const PROPID_VANITY_LIST := "#VanityShopList";	// also cleared in scripts/textcmd/test/unloadcfg.src
 const GUILD_UNIFORM_PRICE := 666;
 const ICON_OMEGA_TOKEN := 0x3679;
 const OBJ_OMEGA_TOKEN := 0x8A20;
@@ -17,7 +18,14 @@ var gump;
 
 program VanityShop(who)
 
-	GetConfigItems(":*:itemdesc");
+	// 2026-12-24: the list is made once and kept until a restart or an unloadcfg command, which clears it
+	var known_items := GetGlobalProperty(PROPID_VANITY_LIST);
+	if (known_items)
+		vanitystuff := known_items;
+	else
+		GetConfigItems(":*:itemdesc");
+		SetGlobalProperty(PROPID_VANITY_LIST, vanitystuff);
+	endif
 	CreateGump();
 
 	if( GetObjProperty( who, PROPID_MOBILE_BROWSING) )
@@ -186,6 +194,23 @@ function CreateGump()
 
 endfunction
 
+// 2026-12-24: gives tokens back after a purchase that failed, at the player's feet when the backpack is full
+function RefundTokens(who, amount)
+
+	if (amount <= 0)
+		return;
+	endif
+
+	if (!CreateItemInBackpack( who, OBJ_OMEGA_TOKEN, amount ))
+		if (CreateItemAtLocation( who.x, who.y, who.z, OBJ_OMEGA_TOKEN, amount, who.realm ))
+			SendSysMessage(who, "Your Omega Tokens are at your feet.");
+		else
+			SysLog("Vanity shop could not return " + amount + " Omega Tokens to " + who.serial);
+		endif
+	endif
+
+endfunction
+
 function ConfirmItemPurchase(who, item)
 
 	var item_type := vanitystuff[item].Type;
@@ -225,10 +250,30 @@ function ConfirmItemPurchase(who, item)
 			return 0;
 		endif
 
+		// 2026-12-24: the tokens are taken first and only what was really taken counts. No item without the full
+		// price, and the tokens come back when the item can't be given.
+		var cost_left := item_cost;
+		foreach token_pile in EnumerateItemsInContainer( who.backpack )
+			if( token_pile.objtype == OBJ_OMEGA_TOKEN and cost_left > 0 )
+				var to_sub := Min(token_pile.amount, cost_left);
+				if (SubtractAmount(token_pile, to_sub))
+					cost_left := cost_left - to_sub;
+				endif
+			endif
+		endforeach
+
+		if (cost_left > 0)
+			RefundTokens(who, item_cost - cost_left);
+			SendSysMessage(who, "Some of your Omega Tokens are being used, try again later.");
+			EraseObjProperty( who, PROPID_MOBILE_BROWSING );
+			return 0;
+		endif
+
 		var requested_amount := vanitystuff[item].Amount;
 		if (requested_amount > 1)
 			var temp_bag := CreateItemAtLocation( who.x, who.y, who.z, 0x0E76, 1, who.realm );
 			if (!temp_bag)
+				RefundTokens(who, item_cost);
 				SendSysMessage(who, "You need more room in your backpack.");
 				EraseObjProperty( who, PROPID_MOBILE_BROWSING );
 				return 0;
@@ -239,6 +284,7 @@ function ConfirmItemPurchase(who, item)
 				var bundle_item := CreateItemInContainer( temp_bag, item_type, 1 );
 				if (!bundle_item)
 					DestroyItem(temp_bag);
+					RefundTokens(who, item_cost);
 					SendSysMessage(who, "You need more room in your backpack.");
 					EraseObjProperty( who, PROPID_MOBILE_BROWSING );
 					return 0;
@@ -248,6 +294,7 @@ function ConfirmItemPurchase(who, item)
 
 			if (!MoveItemToContainer( temp_bag, who.backpack ))
 				DestroyItem(temp_bag);
+				RefundTokens(who, item_cost);
 				SendSysMessage(who, "You need more room in your backpack.");
 				EraseObjProperty( who, PROPID_MOBILE_BROWSING );
 				return 0;
@@ -255,23 +302,13 @@ function ConfirmItemPurchase(who, item)
 		else
 			var single_item := CreateItemInBackpack( who, item_type, 1 );
 			if (!single_item)
+				RefundTokens(who, item_cost);
 				SendSysMessage(who, "You need more room in your backpack.");
 				EraseObjProperty( who, PROPID_MOBILE_BROWSING );
 				return 0;
 			endif
 		endif
 
-		var cost_left := item_cost;
-		foreach item in EnumerateItemsInContainer( who.backpack )
-			if( item.objtype == OBJ_OMEGA_TOKEN )
-				var to_sub := Min(item.amount, cost_left);
-				SubtractAmount(item, to_sub);
-				cost_left := cost_left - to_sub;
-				if (cost_left <= 0)
-					break;
-				endif
-			endif
-		endforeach
 		SendSysMessage(who, "The "+item_desc+" has been placed in your backpack, enjoy!", 3, 53);
 	else
 		SendSysMessage(who, "Purchase cancelled.");

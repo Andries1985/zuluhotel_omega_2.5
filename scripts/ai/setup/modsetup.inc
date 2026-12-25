@@ -16,10 +16,17 @@ if( !GetStrengthMod(modnpc) )
 	var strmod := GetObjProperty( modnpc , "BaseStrmod" );
 	if (strmod)
 		SetStrengthMod(modnpc, strmod);
-		if (GetObjProperty(modnpc, "CustomHitsLevel"))
-			SetHP(modnpc, GetMaxHP(modnpc));
-		else
-			SetHP(modnpc, GetStrength(modnpc));
+		// Fill the hit points once, not on every AI start. The core refuses a strength mod
+		// over 3000 (Rikktor and Nyx have 3050), so theirs always reads 0 here, and the
+		// restart at the end of flee() healed them to full. The "#" prop is not saved: a
+		// server restart clears it together with the mod.
+		if (!GetObjProperty(modnpc, "#ModHpFilled"))
+			SetObjProperty(modnpc, "#ModHpFilled", 1);
+			if (GetObjProperty(modnpc, "CustomHitsLevel"))
+				SetHP(modnpc, GetMaxHP(modnpc));
+			else
+				SetHP(modnpc, GetStrength(modnpc));
+			endif
 		endif
 	endif
 endif
@@ -29,7 +36,11 @@ if( !GetIntelligenceMod(modnpc) )
 	var intmod := GetObjProperty( modnpc , "BaseIntmod" );
 	if (intmod)
 		SetIntelligenceMod(modnpc,  intmod);
-		SetMana(modnpc, GetIntelligence(modnpc));
+		// 2026-12-24: fill the mana once, not on every AI start (same as the hit points above)
+		if (!GetObjProperty(modnpc, "#ModManaFilled"))
+			SetObjProperty(modnpc, "#ModManaFilled", 1);
+			SetMana(modnpc, GetIntelligence(modnpc));
+		endif
 	endif
 endif
 
@@ -64,9 +75,17 @@ if( modnpc.script != "tamed" and IsSpellCharmed( modnpc ) )
 	EraseObjProperty( modnpc, "master" );
 endif
 
+// 2026-12-24: a Wind's Breath hold (:combat:dualplanaronhit) ends with its script. When a restart
+// cut it short only the saved mark is left (the "#" one is not saved), so let the NPC go here.
+if( GetObjProperty( modnpc, "Windsbreath" ) and !GetObjProperty( modnpc, "#Windsbreath" ) )
+	modnpc.frozen := 0;
+	EraseObjProperty( modnpc, "Windsbreath" );
+endif
+
 // This runs on every AI start. A Warrior for Hire dresses itself once (SetMeUp) and keeps what its
 // master gives it, so re-equipping its template here would hand out free items on each restart.
-if( !GetObjProperty(modnpc, "WarriorForHire") )
+// 2026-12-24: nor does an archer get a new weapon while its own waits in its pack (StowWeapons in archersetup.inc).
+if( !GetObjProperty(modnpc, "WarriorForHire") and !GetObjProperty(modnpc, "StowedWeapons") )
 	var equip_cfg := ReadConfigFile(":*:equip");
 	if( equip_cfg )
 	var npccfg := readconfigfile("::npcdesc");
@@ -97,7 +116,13 @@ if( !GetObjProperty( modnpc , "AiSerial" ) or GetObjProperty( modnpc , "AiSerial
 endif
 
 
-if( GetProperty( "Anchor" ) )
+// 2026-12-24: the limit to its wandering. Spawnpoints write an array {x, y, range, psub, z, realm},
+// others a struct: read both. A pet keeps the property but follows its owner, so it is not held.
+if( GetProperty( "Anchor" ) and modnpc.script != "tamed" )
 	var anchor := GetProperty( "Anchor" );
-	SetAnchor( cint(anchor.x), cint(anchor.y), cint(anchor.range), cint(anchor.psub) );
+	if( anchor.x )
+		SetAnchor( cint(anchor.x), cint(anchor.y), cint(anchor.range), cint(anchor.psub) );
+	else
+		SetAnchor( cint(anchor[1]), cint(anchor[2]), cint(anchor[3]), cint(anchor[4]) );
+	endif
 endif

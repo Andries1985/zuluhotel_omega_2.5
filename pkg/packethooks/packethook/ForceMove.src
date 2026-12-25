@@ -5,8 +5,19 @@ program movethatshiet(parms)
 	var item := parms[1];
 	var char := parms[2];
 	var count := 0, move;
+	var lay_x, lay_y;
 	repeat
 		sleepMS(100);
+		// 2026-12-24: once it lies in a container again or was moved, it is left alone
+		if( !item or !char or item.container )
+			return;
+		endif
+		if( count == 0 )
+			lay_x := item.x;
+			lay_y := item.y;
+		elseif( item.x != lay_x or item.y != lay_y )
+			return;
+		endif
 		move := MoveItemToContainer( item, char.backpack );
 		count := count+1;
 	until(move || count > 500);

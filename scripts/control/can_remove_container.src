@@ -53,7 +53,8 @@ endif
 
 // Corpses function kept seperate, very long.
 if (container.isa(POLCLASS_CORPSE))
-	if (movetype == 1 && !GetGlobalProperty("GlobalNoLoot"))
+	// 2026-12-24: "GlobalNoLoot" holds the time it ends
+	if (movetype == 1 && CInt(GetGlobalProperty("GlobalNoLoot")) <= ReadGameClock())
 		return 1; // core move ignores everything
 	else
 		return antilooting( who, container, item );

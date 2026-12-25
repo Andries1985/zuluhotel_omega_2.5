@@ -8,6 +8,11 @@ include "include/objtype";
 
 program rune_conversion( runebook )
 
+	// 2026-12-24: a book that already has its rune list is never converted again
+	if( GetObjProperty( runebook, "RuneDefs" ) )
+		return;
+	endif
+
 	if( GetObjProperty( runebook, "runedefs" ) )
 		ProcessRacalacConversion( runebook );
 			
@@ -40,10 +45,10 @@ function ProcessRacalacConversion( runebook )
 	rune_data.+dtindex	:= 5;
 	
 	foreach def in defs
-		name	:= defs[1];
-		x	:= defs[2];
-		y	:= defs[3];
-		z	:= defs[4];
+		name	:= def[1];
+		x	:= def[2];
+		y	:= def[3];
+		z	:= def[4];
 	
 		if( x or y or z )
 			if( !name )

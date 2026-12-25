@@ -169,7 +169,7 @@ while (1)
     if (newpet)
       DestroyItem( item );
                 	SetObjProperty(newpet, "master", ev.source.serial);
-                	SetObjProperty(newpet, "prevtamed", 1);
+                	SetObjProperty(newpet, "PreviouslyTamed", 1);	// 2026-12-24: the name every reader uses
         newpet.script := "tamed";
                 	RestartScript (newpet);
     endif
@@ -251,13 +251,14 @@ function MerchantTrain( me , who , text )
             // Acquire skill attributes
             elem := FindConfigElem( skillcfg , i );
             // Test to see if this skill is the one the player is referring to.
-            if( lower(GetConfigString( elem , "Name" )) == skill )
+            if( lower(GetConfigString( elem , "Attribute" )) == skill )
                 // Acquire the NPC's value at this skill.
-                var NPC_level := (GetEffectiveSkill(me , i) / 3);
+                // 2026-12-24: base skill in tenths in all of the training code, the same as in ai/merchant.src
+                var NPC_level := (GetBaseSkillBaseValue(me , i) / 3);
                 // Test to see if there is a skill value <Redundant check>
                 if( NPC_level != 0 )
                     // Get PC's skill
-                    var PC_level := GetEffectiveSkill( who , i );
+                    var PC_level := GetBaseSkillBaseValue( who , i );
                     // if the pc's skill is greater then the NPC's we can do nothing
                     if( PC_level >= NPC_level )
                         say("I cannot teach you anymore.");
@@ -266,7 +267,7 @@ function MerchantTrain( me , who , text )
                         // Determine the cost for training the PC, and inform the PC of the cost
                         var skillid := i;
                         var trainmaxcost := GoldForSkillGain(NPC_level, PC_level, skillid);
-                        say( "I will train thee " + GetConfigString( elem , "Name" ) + " for " + trainmaxcost + " gold.");
+                        say( "I will train thee " + GetConfigString( elem , "Attribute" ) + " for " + trainmaxcost + " gold.");
                         // Mark the PC with the skill and The cost to train in the skill
                         SetObjProperty( who , "TrainMaxCost" , trainmaxcost );
                         SetObjProperty( who , "TrainSkillID" , skillid );
@@ -307,9 +308,10 @@ function TrainSkill( me , who , item )
      endif
 
      // If the NPC does have the skill
-     if( GetEffectiveSkill(me , TrainSkillID) )
-          NPC_level    := GetEffectiveSkill(me,  TrainSkillID) / 3; // Acquire NPC's training level
-          PC_level     := GetEffectiveSkill(who, TrainSkillID);     // Acquire PC's  level
+     // 2026-12-24: levels are base skill in tenths, and a tenth costs one gold
+     if( GetBaseSkillBaseValue(me , TrainSkillID) )
+          NPC_level    := GetBaseSkillBaseValue(me,  TrainSkillID) / 3; // Acquire NPC's training level
+          PC_level     := GetBaseSkillBaseValue(who, TrainSkillID);     // Acquire PC's  level
           GoldReceived := item.amount;                     // How much gold was received
           variance     := NPC_level - PC_level;            // How many skill points are there between the npc and player.
           CurrentNPCCost := GoldForSkillGain(NPC_level, PC_level, TrainSkillID);
@@ -342,20 +344,21 @@ function TrainSkill( me , who , item )
             // Determine what level the player will be trained to
             // if the PC gives the NPC the max cost or more. Train them to the fullest
             if( TrainMaxCost <= GoldReceived )
-              New_Level := (NPC_level * 10);
+              New_Level := NPC_level;
               EraseObjProperty( who , "TrainMaxCost" );  // Clear the trainmaxcost property on the PC.
               EraseObjProperty( who , "TrainSkillID" );  // Clear the skill flag
               // TODO: If the player gives a lot more then the training cost, grant a Reputation Bonus and/or a mini-quest clue.
             else
               // Train the PC to whatever percentage they can afford.
-              New_Level := ((PC_level + CInt((CDbl(variance) * (CDbl(GoldReceived) / CDbl(TrainMaxCost))))) * 10);
+              New_Level := PC_level + CInt((CDbl(variance) * (CDbl(GoldReceived) / CDbl(TrainMaxCost))));
               SetObjProperty( who , "TrainMaxCost" , TrainMaxCost-GoldReceived );
             endif
 
             say("Let me show you how it's done.");  // NPC informs player training was successful
 
             // Set the PC's skill
-            SetBaseSkill( who , TrainSkillID , New_Level);
+            SetBaseSkillBaseValue( who , TrainSkillID , New_Level);
+            RecalculateEquippedSkillBonus( who , TrainSkillID );
 
             DestroyItem( item );  // Destroy gold
 
@@ -386,7 +389,7 @@ endfunction
 function GoldForSkillGain( NPC_Skill, PC_Skill, skillid )
 	skillid := skillid;
   var maxskill := NPC_Skill - PC_Skill;
-  return maxskill*10; // Cost equals ten times the difference.
+  return maxskill; // Cost equals the difference in tenths.
 endfunction
 
 // Used to determine what the skill level of the PC will be for the amount of gold they gave
@@ -394,7 +397,33 @@ endfunction
 function SkillGainForGold(NPC_level, PC_level, TrainSkillID, GoldReceived)
 	TrainSkillID := TrainSkillID;
 	NPC_level := NPC_level;
-  return (GoldReceived/10) + PC_Level;
+  return GoldReceived + PC_Level;
+endfunction
+
+// 2026-12-24: 1 when the pet carries things for its owner: in its storage box (include/npcbackpacks) or,
+// for a pack horse or llama, in its own backpack. Any other creature's backpack holds only its own things.
+function PetCarriesItems(pet)
+
+	var pet_storage := FindStorageArea("Tamed Storage");
+	if (pet_storage)
+		var pet_box := FindRootItemInStorageArea(pet_storage, "Bankbox  " + Hex(pet.serial));
+		if (pet_box)
+			if (len(EnumerateItemsInContainer(pet_box)) > 0)
+				return 1;
+			endif
+		endif
+	endif
+
+	if (pet.graphic == 0x123 or pet.graphic == 0x124)
+		if (pet.backpack)
+			if (len(EnumerateItemsInContainer(pet.backpack)) > 0)
+				return 1;
+			endif
+		endif
+	endif
+
+	return 0;
+
 endfunction
 
 function sellanimal (who)
@@ -420,14 +449,24 @@ function sellanimal (who)
 
 	if ((pet.script == "tamed") and (tempdata == who.serial) and !summoned and !animated and !charmed)
 
+		// 2026-12-24: a pet is only bought with nothing in its pack
+		if (PetCarriesItems(pet))
+			Say(pet.name + " is still carrying something. Empty its pack, or tell it to drop that, first.");
+			return;
+		endif
+
 		var buyamount := GetStrength(pet);
+
+		// 2026-12-24: the gold is handed over first; without room for it the pet stays
+		if (!CreateItemInBackpack(who, UOBJ_GOLD_COIN, buyamount))
+			Say("Your backpack is too full to take the gold. Make some room first.");
+			return;
+		endif
 
 		Say(pet.name + " is worth " + buyamount);
 		SetObjProperty(pet, "guardkill", 1);
 		pet.graphic := 1000;
 		pet.kill();
-
-		CreateItemInBackpack(who, UOBJ_GOLD_COIN, buyamount);
 		return;
 	elseif ( (pet.graphic == CID_HUMAN_MALE) or (pet.graphic == CID_HUMAN_FEMALE) )
 		Say("Do I look like an Inn Keeper?!");
@@ -465,11 +504,17 @@ function Load_Ticket_Data (me, who, ticket)
     Sleep(1);
 
     tempdata := GetObjProperty(ticket, "pettemplate");
-    newpet := CreateNPCFromTemplate(tempdata, me.x, me.y, me.z);
+    newpet := CreateNPCFromTemplate(tempdata, me.x, me.y, me.z, 0, me.realm);
 
     if(!newpet)
       Say("I could not retrieve your pet right now. Please try again in a moment.");
       MoveItemToContainer(ticket, who.backpack);
+      // 2026-12-24: the fine goes back with the ticket, at the player's feet when the backpack is full
+      if(fine > 0)
+        if(!CreateItemInBackpack(who, UOBJ_GOLD_COIN, fine))
+          CreateItemAtLocation(who.x, who.y, who.z, UOBJ_GOLD_COIN, fine, who.realm);
+        endif
+      endif
       return;
     endif
 
@@ -478,12 +523,15 @@ function Load_Ticket_Data (me, who, ticket)
     newpet.color := GetObjProperty(ticket, "petcolor");
 
     SetObjProperty(newpet, "master", who.serial);
-    SetObjProperty(newpet, "prevtamed", 1);
+    SetObjProperty(newpet, "PreviouslyTamed", 1);	// 2026-12-24: the name every reader uses
     newpet.script := "tamed";
     RestartScript(newpet);
 
     SetObjProperty(newpet, "nocut", 1);
-    SetObjProperty(newpet, "noloot", 1);
+    // 2026-12-24: not a pack horse or llama, its corpse has to keep the load
+    if(newpet.graphic != 0x123 and newpet.graphic != 0x124)
+      SetObjProperty(newpet, "noloot", 1);
+    endif
 
     if(GetObjProperty(newpet, "PhysicalProtection") > 100)
       SetObjProperty(newpet, "PhysicalProtection", 1);
@@ -503,7 +551,7 @@ function Load_Ticket_Data (me, who, ticket)
     Sleep (1);
 
     tempdata := GetObjProperty(ticket, "pettemplate");
-    newpet := CreateNPCFromTemplate(tempdata, me.x, me.y, me.z);
+    newpet := CreateNPCFromTemplate(tempdata, me.x, me.y, me.z, 0, me.realm);
 
     if(!newpet)
       Say("I could not retrieve your pet right now. Please try again in a moment.");
@@ -518,12 +566,15 @@ function Load_Ticket_Data (me, who, ticket)
     newpet.color := GetObjProperty(ticket, "petcolor");
 
     SetObjProperty(newpet, "master", who.serial);
-    SetObjProperty(newpet, "prevtamed", 1);
+    SetObjProperty(newpet, "PreviouslyTamed", 1);	// 2026-12-24: the name every reader uses
     newpet.script := "tamed";
     RestartScript(newpet);
 
     SetObjProperty(newpet, "nocut", 1);
-    SetObjProperty(newpet, "noloot", 1);
+    // 2026-12-24: not a pack horse or llama, its corpse has to keep the load
+    if(newpet.graphic != 0x123 and newpet.graphic != 0x124)
+      SetObjProperty(newpet, "noloot", 1);
+    endif
 
     if(GetObjProperty(newpet, "PhysicalProtection") > 100)
       SetObjProperty(newpet, "PhysicalProtection", 1);
@@ -579,13 +630,28 @@ function stable(who)
 	  var charmed	:= GetObjProperty(pet, "charmed");
 
 	  if ((pet.script == "tamed") and (tempdata == who.serial) and !summoned and !animated and !charmed)
+		  // 2026-12-24: a pet is only stabled with nothing in its pack
+		  if (PetCarriesItems(pet))
+			  Say(pet.name + " is still carrying something. Empty its pack, or tell it to drop that, first.");
+			  return;
+		  endif
+
 		  var price := GetStrength(pet)*2;
 		  Say("I charge " + price + " to take care of " + pet.name + ".");
 
+		  // 2026-12-24: the ticket is made first; without room for it neither gold nor pet is taken
+		  var ticket := CreateItemInBackpack (who, 0x186E, 1);
+		  if (!ticket)
+			  Say("Your backpack is too full to take the claim ticket. Make some room first.");
+			  return;
+		  endif
+
 	    if (who.spendgold(price))
 		    Say("Keep this ticket and give it to me when you want " + pet.name + " back.");
-		    var ticket := CreateItemInBackpack (who, 0x186E, 1);
     		Save_Pet_Data(ticket, pet);
+	    else
+		    DestroyItem(ticket);
+		    Say("You do not have enough gold.");
 	    endif
 
 	  elseif ((pet.graphic == CID_HUMAN_MALE) or (pet.graphic == CID_HUMAN_FEMALE))

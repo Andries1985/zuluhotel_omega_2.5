@@ -30,7 +30,11 @@ program thiefpoisonhit(attacker, defender, weapon, armor, basedamage, rawdamage)
 		endif
 	endif
 
-	SetPoison( targ , poison , "You have been poisoned by " + attacker.name);
+	// 2026-12-24: no poison where a No-PK or safe area stops the hit itself. The wielder gets the kill
+	// (credit), not the caster's damage table, as in poisonhit.src.
+	if( !IsPvPBlockedByArea( attacker, defender ) )
+		SetPoison( targ , poison , "You have been poisoned by " + attacker.name, 0, 0, attacker);
+	endif
 	rawdamage := RecalcDmg( attacker , defender , weapon , armor , basedamage );
 	DealDamage( attacker , defender , weapon , armor , basedamage , rawdamage );
 	

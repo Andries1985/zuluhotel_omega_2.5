@@ -3,6 +3,7 @@ use uo;
 use util;
 
 include "include/client";
+include "util/bank";
 
 program cwprize (who)
 	Detach();
@@ -16,21 +17,43 @@ program cwprize (who)
 			DestroyItem(item);
 		endif
 	endforeach
-	var jackpot := GetObjProperty(who,"cwprize");
+	// 2026-12-24: the prize is paid by cheque. The mark is taken off first, so it is paid once, and what could not be
+	// handed out is put back.
+	var jackpot := CInt(GetObjProperty(who,"cwprize"));
+	EraseObjProperty(who,"cwprize");
 	if (jackpot)
-		CreateItemInBackpack( who, "goldcoin", jackpot );
+		var unpaid := PayByCheque(who, jackpot);
+		if (unpaid)
+			SetObjProperty(who,"cwprize",unpaid);
+			SendSysmessage( who, "Your backpack and bank box are full, page a GM for "+unpaid+" gold.", FONT_NORMAL, 2595 );
+			SysLog("Color Wars: could not pay "+unpaid+" gold to serial "+who.serial);
+		endif
 		var cwprize_type := GetObjProperty(who,"cwprize_type");
 		var cwprize_quantity := GetObjProperty(who,"cwprize_quantity");
+		var prize_given := 1;
 		if(cwprize_type)
 			var prize_item := CreateItemInBackpack( who, cwprize_type, cwprize_quantity );
-			start_script( ":itemid:itemid" , prize_item );
-			SendSysmessage( who, "Congratulations! You won "+jackpot+" gold and "+cwprize_quantity+" "+prize_item.desc, FONT_NORMAL, 2567);
+			if (!prize_item)
+				prize_item := CreateItemInContainer( FindBankBox(who), cwprize_type, cwprize_quantity );
+				if (prize_item)
+					SendSysmessage( who, "Your prize was put in your bank box.", FONT_NORMAL, 2567);
+				endif
+			endif
+			if (prize_item)
+				start_script( ":itemid:itemid" , prize_item );
+				SendSysmessage( who, "Congratulations! You won "+jackpot+" gold and "+prize_item.desc, FONT_NORMAL, 2567);
+			else
+				prize_given := 0;
+				SendSysmessage( who, "There is no room for your prize item, page a GM.", FONT_NORMAL, 2595 );
+				SysLog("Color Wars: could not give "+cwprize_quantity+" "+cwprize_type+" to serial "+who.serial);
+			endif
 		else
 			SendSysmessage( who, "Congratulations! You won "+jackpot+" gold!", FONT_NORMAL, 2567);
 		endif
-		EraseObjProperty(who,"cwprize");
-		EraseObjProperty(who,"cwprize_type");
-		EraseObjProperty(who,"cwprize_quantity");
+		if (prize_given)
+			EraseObjProperty(who,"cwprize_type");
+			EraseObjProperty(who,"cwprize_quantity");
+		endif
 	else
 		SendSysmessage( who, "Sorry, you can't claim a prize.", FONT_NORMAL, 2595 ); 
 	endif
@@ -39,4 +62,32 @@ program cwprize (who)
 
 	MoveObjectToLocation( who, 3679+RandomInt(5), 2516+RandomInt(5), 0, "britannia", MOVEOBJECT_FORCELOCATION);
 endprogram
+
+// 2026-12-24: same as in cwars.src. Into the bank box when the backpack is full, returns what could not be paid.
+function PayByCheque(who, total)
+	var remaining := CInt(total);
+	while (remaining > 0)
+		var chunk := remaining;
+		if (chunk > 5000000)
+			chunk := 5000000;
+		endif
+		var cheque := CreateItemInBackpack(who, CInt(0x14000), 1);
+		if (!cheque)
+			cheque := CreateItemInContainer(FindBankBox(who), CInt(0x14000), 1);
+			if (cheque)
+				SendSysMessage(who, "Your cheque was put in your bank box.");
+			endif
+		endif
+		if (!cheque)
+			return remaining;
+		endif
+		SetObjProperty(cheque, "Amount", chunk);
+		SetObjProperty(cheque, "checkamount", chunk);
+		SetObjProperty(cheque, "CreatedBy", "Color Wars");
+		cheque.color := 51;
+		cheque.name := "A Cheque for "+chunk+" Gold by Color Wars.";
+		remaining := remaining - chunk;
+	endwhile
+	return 0;
+endfunction
 	

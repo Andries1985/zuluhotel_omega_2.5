@@ -65,10 +65,16 @@ program cast_mark( caster, spell_id )
 	if (cast_on.container)
 		cast_on2 := CreateItemInContainer(cast_on.container, 0x1f14, 1);
 	else
-		cast_on2 := CreateItemAtLocation(cast_on.x, cast_on.y, cast_on.z, 0x1f14, 1);
+		cast_on2 := CreateItemAtLocation(cast_on.x, cast_on.y, cast_on.z, 0x1f14, 1, cast_on.realm);
 	endif
 
-	SubtractAmount(cast_on, 1);	
+	// 2026-12-24: the blank rune is only used up once the marked one exists
+	if( !cast_on2 )
+		SendSysMessage( caster, "There is no room for the marked rune there." );
+		return 0;
+	endif
+
+	SubtractAmount(cast_on, 1);
 		
 	SetObjProperty(cast_on2, "x", caster.x);
 	SetObjProperty(cast_on2, "y", caster.y);
@@ -77,6 +83,7 @@ program cast_mark( caster, spell_id )
 	SetName(cast_on2, "a marked recall rune");
 
 	if (caster.cmdlevel > 1)
-		SetObjProperty(cast_on,"LFucker",caster.name);
+		// 2026-12-24: the staff mark goes on the marked rune, not on the blank ones that are left
+		SetObjProperty(cast_on2,"LFucker",caster.name);
 	endif
  endprogram

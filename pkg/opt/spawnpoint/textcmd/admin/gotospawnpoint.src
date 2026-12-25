@@ -93,10 +93,7 @@ program goto_spawnpoint( who, text )
 				elseif (!mintime)
 					found.append(point);
 				endif
-				if (mintime == 27347)
-					DestroyItem(point);
-					SendSysMessage(who, "Destroyed a point!");
-				endif
+				// 2026-12-24: this command only finds points, it never removes one
 			endif
 			SleepMs(2);
 		endif

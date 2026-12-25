@@ -185,6 +185,9 @@ function grantCommands(who, data, commandList, me, time := 30)
 				".makegate":
 					sendMSG(who, me, wCommand, time);
 					break;
+				".mazegate":	// 2026-12-24: is in the list, so it can be granted
+					sendMSG(who, me, wCommand, time);
+					break;
 				"bomberman":
 					sendMSG(who, me, wCommand, time);
 					break;
@@ -192,7 +195,8 @@ function grantCommands(who, data, commandList, me, time := 30)
 					sendMSG(who, me, wCommand, time);
 					break;
 				Default:
-					SendSysMessage(who, "Something went wrong, call Dreams now at +4676 062 95 30!");
+					// 2026-12-24: goes to the person granting
+					SendSysMessage(me, wCommand+" could not be granted.");
 					break;
 			endcase
 		endif

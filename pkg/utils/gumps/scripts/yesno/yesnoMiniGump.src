@@ -24,8 +24,8 @@ program Gump_YesNo( params )
         GFAddButton( gump, 400, 375, 2119, 2120, GF_CLOSE_BTN, 0xA01 ); //No
 
         if( delay )
-                var close_gump := GetObjProperty( mobile, "#YesNoGumpPID" );
-                GFCloseGumpTimed( mobile, close_gump, CInt( delay ), 0 );
+                // 2026-12-24: this script's own pid, so the time limit really closes the window
+                GFCloseGumpTimed( mobile, GetPid(), CInt( delay ), 0 );
         endif
 
         var input := GFSendGump( mobile, gump );

@@ -88,23 +88,43 @@ program BookOfEarth( who, book )
 		return 0;
 	endif
 
-	var spell := GetScript( BASE_SPELLID+spellid );
-	
-	if( GetObjProperty( book , "CastingOpts" ) )
-		SetObjProperty( who , "CastingOpts" , GetObjProperty( book, "CastingOpts" ) );
+	// 2026-12-24: only a spell that is written in this book
+	spellid := CInt( spellid );
+	var inbook := 0;
+	if( spellid >= 1 && spellid <= 8 )
+		inbook := lesser & bits[spellid];
+	elseif( spellid >= 9 && spellid <= 16 )
+		inbook := greater & bits[spellid-8];
 	endif
-	
+	if( !inbook )
+		SendSysMessage( who, "That spell is not in this book." );
+		return 0;
+	endif
+
+	var spell := GetScript( BASE_SPELLID+spellid );
+
+	// 2026-12-24: asked before the book's casting options are given
 	if(!GetObjProperty(who, "#Casting"))
 		SetObjProperty( who , "#Casting" , 1 );
 	else
 		SendSysMessage(who,"You are already casting something!");
 		return;
 	endif
-	
-	Start_Script( spell , who );
-		
+
+	if( GetObjProperty( book , "CastingOpts" ) )
+		SetObjProperty( who , "CastingOpts" , GetObjProperty( book, "CastingOpts" ) );
+	endif
+
+	// 2026-12-24: a spell that didn't start leaves neither the flag nor the options behind
+	var spell_process := Start_Script( spell , who );
+	if( spell_process.errortext )
+		EraseObjProperty( who , "#Casting" );
+	endif
+
 	while( GetObjProperty( who , "#Casting" ) )
 		Sleepms( 500 );
 	endwhile
+
+	EraseObjProperty( who , "CastingOpts" );
 
 endprogram

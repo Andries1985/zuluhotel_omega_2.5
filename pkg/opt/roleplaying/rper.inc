@@ -14,7 +14,7 @@ function createRPerRangerBag(backpack)
     
     //Misc
     CreateItemInContainer(backpack, "arrow", 500);
-    CreateItemInContainer(backpack, "fishsteak", 20);
+    CreateItemInContainer(backpack, "CookedFishSteak", 20);	// 2026-12-24: the itemdesc name, here and below
     CreateItemInContainer(backpack, "rawfishsteak", 100);
     CreateItemInContainer(backpack, "fishingpole", 1);
     CreateItemInContainer(backpack, "kindling", 100);
@@ -61,7 +61,7 @@ function createRPerWarriorBag(backpack)
 
     //Misc
     CreateItemInContainer(backpack, "bandages", 200);
-    CreateItemInContainer(backpack, "fishsteak", 20);
+    CreateItemInContainer(backpack, "CookedFishSteak", 20);
     CreateItemInContainer(backpack, "greaterhealpotion", 10);
     CreateItemInContainer(backpack, "greatercurepotion", 5);
     CreateItemInContainer(backpack, "goldcoin", 2000);
@@ -95,7 +95,7 @@ function createRPerMageBag(backpack)
     armor[len(armor)+1] := CreateItemInContainer(backpack, "wizardhat");
     
     //Misc
-    CreateItemInContainer(backpack, "fishsteak", 20);
+    CreateItemInContainer(backpack, "CookedFishSteak", 20);
     CreateItemInContainer(backpack, "greaterhealpotion", 10);
     CreateItemInContainer(backpack, "blankscroll", 100);
     CreateItemInContainer(backpack, "emptybottle", 100);
@@ -130,7 +130,7 @@ function createRPerThiefBag(backpack)
     
     //Misc
     CreateItemInContainer(backpack, "arrow", 200);
-    CreateItemInContainer(backpack, "fishsteak", 20);
+    CreateItemInContainer(backpack, "CookedFishSteak", 20);
     CreateItemInContainer(backpack, "bandages", 100);
     CreateItemInContainer(backpack, "poisonpotion", 50);
     CreateItemInContainer(backpack, "greaterpoisonpotion", 20);
@@ -161,7 +161,7 @@ function createRPerBardBag(backpack)
     SetNameByEnchant(crook);
     
     //Misc
-    CreateItemInContainer(backpack, "fishsteak", 20);
+    CreateItemInContainer(backpack, "CookedFishSteak", 20);
     CreateItemInContainer(backpack, "greaterhealpotion", 20);
     CreateItemInContainer(backpack, "lute", 1);
     CreateItemInContainer(backpack, "goldcoin", 4000);
@@ -193,7 +193,7 @@ function createRPerPaladinBag(backpack)
 
     //Misc
     CreateItemInContainer(backpack, "bandages", 200);
-    CreateItemInContainer(backpack, "fishsteak", 20);
+    CreateItemInContainer(backpack, "CookedFishSteak", 20);
     CreateItemInContainer(backpack, "greaterhealpotion", 10);
     CreateItemInContainer(backpack, "greatercurepotion", 5);
     CreateItemInContainer(backpack, "goldcoin", 2000);
@@ -221,7 +221,7 @@ function createRPerMysticArcherBag(backpack)
 
     //Misc
     CreateItemInContainer(backpack, "arrow", 500);
-    CreateItemInContainer(backpack, "fishsteak", 20);
+    CreateItemInContainer(backpack, "CookedFishSteak", 20);
     CreateItemInContainer(backpack, "rawfishsteak", 100);
     CreateItemInContainer(backpack, "fishingpole", 1);
     CreateItemInContainer(backpack, "kindling", 100);
@@ -262,7 +262,7 @@ function createRPerBladesingerBag(backpack)
     SetNameByEnchant(daisho);
 
     //Misc
-    CreateItemInContainer(backpack, "fishsteak", 20);
+    CreateItemInContainer(backpack, "CookedFishSteak", 20);
     CreateItemInContainer(backpack, "greaterhealpotion", 20);
     CreateItemInContainer(backpack, "lute", 1);
     CreateItemInContainer(backpack, "goldcoin", 4000);
@@ -282,9 +282,9 @@ endfunction
 
 function createRPerCrafterBag(backpack)
     var smithyhammer := CreateItemInContainer(backpack, "smithyhammer");
-    smithyhammer.SpecMult := 3;
-    smithyhammer.skilladv := 7;
-    smithyhammer.skilladvamount := 3;
+    // 2026-12-24: skill bonuses are CProps; SpecMult 3 comes with the hammer's itemdesc
+    SetObjProperty(smithyhammer, "skilladv", 7);
+    SetObjProperty(smithyhammer, "skilladvamount", 3);
     SetObjProperty(smithyhammer, "IsRPer", 1);
     SetNameByEnchant(smithyhammer);
     
@@ -294,7 +294,7 @@ function createRPerCrafterBag(backpack)
     CreateItemInContainer(backpack, "saw", 1);
     CreateItemInContainer(backpack, "tinkerstools", 1);
     CreateItemInContainer(backpack, "axe", 2);
-    CreateItemInContainer(backpack, "fishsteak", 20);
+    CreateItemInContainer(backpack, "CookedFishSteak", 20);
     CreateItemInContainer(backpack, "goldcoin", 3000);
 
     //Leather Armor

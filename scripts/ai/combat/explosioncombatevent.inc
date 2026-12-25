@@ -51,13 +51,35 @@ function ThrowPotion(you)
 
 	SetObjProperty(me,"#lastbreath",ReadGameClock() + 5);
 
-	if ( (distance(me,you)>2) and Random(2) )
+	// 2026-12-24: throws a real explosion potion (:alchemy:exploder: 3 seconds, then fire around the spot)
+	if ( you and (distance(me,you)>2) and Random(2) and CheckLineOfSight(me,you) )
+
+		// The potion never lies within reach: it is made at the hidden creation spot, cannot be
+		// picked up or saved, and exploder.src uses it up as its first act.
+		var potion := CreateItemAtLocation( 5288, 1176, 0, 0xdc09, 1, "britannia" );
+		if (!potion)
+			return;
+		endif
+		potion.movable := 0;
+		potion.saveonexit := 0;
+		SetObjProperty( potion, "noloot", 1 );
+
+		var where := struct;
+		where.+x := you.x;
+		where.+y := you.y;
+		where.+z := you.z;
+		where.+realm := you.realm;
+
+		PlayMovingEffectXYZ( me.x, me.y, me.z+15, where.x, where.y, where.z, 0x0f0d, 8, 0, 0, where.realm );
 
 		var parms := {};
 		parms[1] := me;
-		parms[2] := you;
+		parms[2] := potion;
+		parms[3] := where;
 
-		start_script( ":alchemy:explosion", parms ); 
+		if (!start_script( ":alchemy:exploder", parms ))
+			DestroyItem( potion );
+		endif
 
 	endif
 

@@ -9,7 +9,7 @@ use uo;
 program textcmd_hungry( who )
 
 var fame := "azzo!!!";
-var hunger := GetObjProperty( who, "hunger" );
+var hunger := CInt( GetObjProperty( who, "hunger" ) ); // 2026-12-24: no property yet means not hungry
 
 	if     (hunger == 0)
 		fame := "You are absolutely stuffed!";

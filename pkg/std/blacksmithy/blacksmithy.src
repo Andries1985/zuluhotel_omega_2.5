@@ -3,6 +3,7 @@ use uo;
 include "include/client";
 include "include/objtype";
 include "include/attributes";
+include "include/itemutil";
 
 const TARGET_ITEM 		:= "I";
 const TARGET_TOUCHABLE 		:= "T";
@@ -77,7 +78,7 @@ function MakeGlass( character , ore )
 		if(!destroy)
 			return;
 		else
-		CreateItemInBackpack( character , what , amount );
+		CreateInPackOrAtFeet( character , what , amount );	// 2026-12-24: the sand is already used up
 		SendSysmessage( character, "You create some glass and place it in your pack." );
 		endif
 
@@ -115,7 +116,7 @@ function MakeIngots( character , ore )
 		if(!destroy)
 			return;
 		else
-			CreateItemInBackpack( character , UOBJECT_INGOTS , amount );
+			CreateInPackOrAtFeet( character , UOBJECT_INGOTS , amount );	// 2026-12-24: the ore is already used up
 			SendSysmessage( character, "You create some ingots and place them in your pack." );
 		endif
 

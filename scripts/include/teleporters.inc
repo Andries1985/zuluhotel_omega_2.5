@@ -491,7 +491,8 @@ function CreateTeleporters()
             teleporter := CreateItemAtLocation( fromX, fromY, fromZ, "systemteleporter", 1 );
             if(!teleporter)
                 var count := 0;
-                while(!teleporter || count >= 100)
+                // 2026-12-24: at most 100 tries, then the error is logged below
+                while(!teleporter && count < 100)
                     if(count % 2 == 0)
                         fromZ := GetWorldHeight( fromX, fromY );
                     else
@@ -511,7 +512,7 @@ function CreateTeleporters()
                 nbrOfTeleporters := nbrOfTeleporters + 1;
                 teleporter.decayat := 0;
                 var count := 0;
-                while(teleporter.decayat != 0 || count >= 100)
+                while(teleporter.decayat != 0 && count < 100)
                     teleporter.decayat := 0;
                     count := count + 1;
                     sleepms(10);

@@ -22,6 +22,7 @@ program thaw( gm )
 	LogCommand(gm, GetProcess(GetPid()).name, res.name+"/"+res.serial);
 		res.frozen := 0;
 		res.paralyzed := 0;
+		EraseObjProperty( res , "frozen" );	// 2026-12-24: the AI freezes itself again at its next start while this is set
         endif
 
     endif

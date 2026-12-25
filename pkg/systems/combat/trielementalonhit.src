@@ -48,7 +48,7 @@ program trielementalonhit( parms )
         endif
 		//Print("Spell damage after class nerf in TriOnHit: " + spelldmg);
 
-		var whatspell := Random(2);
+		var whatspell := Random(3);	// 2026-12-24: all three, water included
 		//Print("What spell will be casted? 0-Fire, 1-Lightning, 2-Water: " + whatspell);
 
 		if(whatspell == 0)

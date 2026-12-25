@@ -243,8 +243,17 @@ program textcmd_sign( who , sign )
 
 	var result := SendDialogGump( who, layout, data );
 
+	// 2026-12-24: the owner is read again after the window, the house can be gone or have changed hands meanwhile
+	if( !house )
+		return;
+	endif
+	oserial := GetObjProperty( house , "ownerserial" );
+
 	// Added IsCowner
 	if(( oserial == who.serial ) || IsCowner(who, house) || who.cmdlevel >= 4)
+		if( result[0] )
+			WithdrawHouseOffer(who, house);
+		endif
 		RefreshHouseItems( house );
 		SetObjProperty(sign, "decay", ReadGameClock() + HOUSE_DECAY_PERIOD);
 
@@ -253,6 +262,8 @@ program textcmd_sign( who , sign )
 				var newname := RequestInput( who, sign, "Enter a name for this house. (esc to exit)" );
 				if (!newname)
 					SendSysmessage( who, "Canceled!" );
+				elseif( !StillManagesHouse(who, house) )	// 2026-12-24: asked again after the text box
+					return;
 				elseif( (len(newname) > 20) )
 					SendSysmessage( who , "House sign names may not be longer than 20 characters." );
 				elseif( len(SplitWords( newname )) > 5)
@@ -274,9 +285,10 @@ program textcmd_sign( who , sign )
 				DeleteBan( house, who );
 			13:
 				if( oserial == who.serial || who.cmdlevel >= 4 ) // must be owner
-					var Targetow := Target( who );
 					Sendsysmessage( who , "Transfer the house to who?" );
-					if (ChangeHouseOwner(Targetow,house)==1)
+					var Targetow := Target( who );
+					// 2026-12-24: the new owner is asked first, see TransferHouse in utility.inc
+					if (TransferHouse(who, Targetow, house))
 						Sendsysmessage( who , "House transfer was successful." );
 					else
 						Sendsysmessage( who , "House transfer was NOT successful." );
@@ -307,52 +319,31 @@ program textcmd_sign( who , sign )
 								return;
 							endif
 						endif
-						case (house.objtype)
-							0x6064: CreateItemInBackpack( who, 0x6019, 1 );
-							0x6066: CreateItemInBackpack( who, 0x601A, 1 );
-							0x6068: CreateItemInBackpack( who, 0x6231, 1 );
-							0x606A: CreateItemInBackpack( who, 0x601B, 1 );
-							0x606C: CreateItemInBackpack( who, 0x601C, 1 );
-							0x606E: CreateItemInBackpack( who, 0x601D, 1 );
-							0x6070: CreateItemInBackpack( who, 0x601E, 1 );
-							0x6072: CreateItemInBackpack( who, 0x601F, 1 );
-							0x6074: CreateItemInBackpack( who, 0x6020, 1 );
-							0x6076: CreateItemInBackpack( who, 0x6021, 1 );
-							0x6078: CreateItemInBackpack( who, 0x6022, 1 );
-							0x607A: CreateItemInBackpack( who, 0x6023, 1 );
-							0x607C: CreateItemInBackpack( who, 0x6024, 1 );
-							0x607E: CreateItemInBackpack( who, 0x6025, 1 );
-							0x608C: CreateItemInBackpack( who, 0x6026, 1 );
-							0x608D: CreateItemInBackpack( who, 0x6230, 1 );
-							0x60A0: CreateItemInBackpack( who, 0x6227, 1 );
-							0x60A2: CreateItemInBackpack( who, 0x6228, 1 );
-							0x6098: CreateItemInBackpack( who, 0x6229, 1 );
-							0x609C: CreateItemInBackpack( who, 0x622A, 1 );
-							0x609A: CreateItemInBackpack( who, 0x622B, 1 );
-							0x609E: CreateItemInBackpack( who, 0x622C, 1 );
-							0x6096: CreateItemInBackpack( who, 0x622D, 1 );
-							0x6388: CreateItemInBackpack( who, 0x622E, 1 );
-							0x6BB8: CreateItemInBackpack( who, 0x622F, 1 );
-							0xA3E0: CreateItemInBackpack( who, 0x6233, 1 );
-							0xA3E1: CreateItemInBackpack( who, 0x6234, 1 );
-							0xA3E2: CreateItemInBackpack( who, 0x6235, 1 );
-							0xA3E3: CreateItemInBackpack( who, 0x6236, 1 );
-							0xA3E4: CreateItemInBackpack( who, 0x6237, 1 );
-							0xA3E5: CreateItemInBackpack( who, 0x6238, 1 );
-							0xA3E6: CreateItemInBackpack( who, 0x6239, 1 );
-							0xA3E7: CreateItemInBackpack( who, 0x623D, 1 );
-							0xA3E8: CreateItemInBackpack( who, 0x623E, 1 );
-							0xA3E9: CreateItemInBackpack( who, 0x623F, 1 );
-							0xA3EA: CreateItemInBackpack( who, 0x6240, 1 );
-							0xA3EB: CreateItemInBackpack( who, 0x6241, 1 );
-							0xA3EC: CreateItemInBackpack( who, 0x6243, 1 );
-							0xA3ED: CreateItemInBackpack( who, 0x6244, 1 );
-							0xA3EE: CreateItemInBackpack( who, 0x6245, 1 );
-							0xA3EF: CreateItemInBackpack( who, 0x6246, 1 );
-							0xA3F0: CreateItemInBackpack( who, 0x6247, 1 );
-							0xA3F1: CreateItemInBackpack( who, 0x6248, 1 );
-							0xA3F2: CreateItemInBackpack( who, 0x6249, 1 );
-						endcase
+						// 2026-12-24: the owner is asked again after the questions, and the deed comes first: nothing is
+						// demolished before it lies in the backpack
+						if( !StillManagesHouse(who, house, 1) )
+							return;
+						endif
+						var deedtype := CreateHouseDeedForType(house.objtype);
+						if( !deedtype )
+							SendSysMessage(who, "There is no deed for this kind of house, page staff!");
+							return;
+						endif
+						Set_Critical(1);
+						if( GetObjProperty(house, "#Demolishing") )
+							Set_Critical(0);
+							SendSysMessage(who, "This house is being demolished already.");
+							return;
+						endif
+						var newdeed := CreateItemInBackpack( who, deedtype, 1 );
+						if( !newdeed )
+							Set_Critical(0);
+							SendSysMessage(who, "Your backpack has no room for the house deed. Nothing was demolished.");
+							return;
+						endif
+						SetObjProperty(house, "#Demolishing", 1);
+						Set_Critical(0);
+
 						addonitem := CInt(GetObjProperty( house, "component1" ));
 						if (addonitem) destroyitem(systemfindobjectbyserial(addonitem)); endif
 							addonitem := CInt(GetObjProperty( house, "component2" ));
@@ -410,7 +401,13 @@ program textcmd_sign( who , sign )
 						// Destroy any teleporters this house placed
 						CleanupHouseTeleporters(house);
 
-						DestroyMulti( house );
+						// 2026-12-24: a house that stays standing keeps its owner, and there is no deed for it then
+						if( !DestroyMulti( house ) )
+							DestroyItem(newdeed);
+							AddHouseToCharacter(SystemFindObjectBySerial(CInt(GetObjProperty(house, "ownerserial")), SYSFIND_SEARCH_OFFLINE_MOBILES), house.serial);
+							EraseObjProperty(house, "#Demolishing");
+							SendSysMessage(who, "The house could not be demolished, page staff!");
+						endif
 					endif
 				else
 					SendSysMessage(who, "Cancelled.");
@@ -446,6 +443,16 @@ program textcmd_sign( who , sign )
 						endif
 					endif
 
+					// 2026-12-24: one demolition at a time, and no transfer while it runs
+					if(!house)
+						SendSysMessage(who, "That house is gone.");
+						return;
+					elseif(GetObjProperty(house, "#Demolishing"))
+						SendSysMessage(who, "This house is being demolished already.");
+						return;
+					endif
+					SetObjProperty(house, "#Demolishing", 1);
+
 					var escrow_result := DemolishAndEscrowHouse(who, house, sign);
 					if(escrow_result.ok)
 						SendSysMessage(who, "House demolished. " + escrow_result.escrowed_pack_count + " pack(s) placed in escrow for " + escrow_result.owner_name + ". They can claim them with .houseescrow.");
@@ -456,6 +463,7 @@ program textcmd_sign( who , sign )
 							SendSysMessage(who, "WARNING: " + escrow_result.items_left_behind + " item(s) could NOT be escrowed and were left un-escrowed. Check log/houseescrow.log ([ERROR] MoveItemToHouseEscrowPacks lines) for which items and why.", 3, 43);
 						endif
 					else
+						EraseObjProperty(house, "#Demolishing");
 						SendSysMessage(who, "Demolish and Escrow failed: " + escrow_result.errmsg);
 					endif
 				else
@@ -501,19 +509,27 @@ function ChangeLocks( who , house )
 
 	var addonitem, newkey := Target( who );
 
+	// 2026-12-24: the owner is asked again after the target. Changing the locks is for the owner, not for staff.
+	if( !house or CInt(GetObjProperty(house, "ownerserial")) != who.serial )
+		SendSysmessage( who , "You can't manage this house any more." );
+		return;
+	endif
+
 	if( (newkey.objtype >= KEYSTART) and (newkey.objtype <= KEYEND) and (newkey.objtype != KEYRING) )
 		var lockid := AllocLockId();
 
 		SetObjProperty( newkey , "lockid" , lockid );
 
 		foreach item in (house.components)
-			if( ((item.objtype >= UOBJECT_DOORS_START) and (item.objtype <= UOBJECT_DOORS_END)) )
+			// 2026-12-24: 0x0E43 is the chest of a tent, it has the house key as well
+			if( ((item.objtype >= UOBJECT_DOORS_START) and (item.objtype <= UOBJECT_DOORS_END)) or (item.objtype == 0x0E43) )
 				item.locked := 1;
         SetObjProperty( item , "lockid" , lockid );
 			endif
 		endforeach
 
-		addonitem := CInt(GetObjProperty( house, "component2" ));
+		// 2026-12-24: the property holds a serial, the lock belongs on the item (the door of a log cabin)
+		addonitem := SystemFindObjectBySerial(CInt(GetObjProperty( house, "component2" )));
 		if (addonitem)
 			addonitem.locked := 1;
 			SetObjProperty( addonitem , "lockid" , lockid );
@@ -538,15 +554,16 @@ function RefreshHouseItems( house )
 	//	endif
 	//endforeach
 
-	addonitem := CInt(GetObjProperty( house, "component1" ));
+	// 2026-12-24: the properties hold serials, the decay time belongs on the items
+	addonitem := SystemFindObjectBySerial(CInt(GetObjProperty( house, "component1" )));
 	if (addonitem)
 		addonitem.decayat := ReadGameClock() + 5184000;
 	endif
-	addonitem := CInt(GetObjProperty( house, "component2" ));
+	addonitem := SystemFindObjectBySerial(CInt(GetObjProperty( house, "component2" )));
 	if (addonitem)
 		addonitem.decayat := ReadGameClock() + 5184000;
 	endif
-	addonitem := CInt(GetObjProperty( house, "component3" ));
+	addonitem := SystemFindObjectBySerial(CInt(GetObjProperty( house, "component3" )));
 	if (addonitem)
 		addonitem.decayat := ReadGameClock() + 5184000;
 	endif
@@ -573,7 +590,9 @@ function RecountHouseStorageUsage(house)
 	var used_secures := 0;
 	var used_omegacaches := 0;
 
+	var counted := dictionary;
 	foreach item in (house.items)
+		counted[item.serial] := 1;
 		if(GetObjProperty(item, "lockeddown"))
 			used_lockdowns := used_lockdowns + 1;
 		endif
@@ -582,6 +601,26 @@ function RecountHouseStorageUsage(house)
 		endif
 		if(item.objtype == OMEGACACHE_OBJTYPE)
 			used_omegacaches := used_omegacaches + 1;
+		endif
+	endforeach
+
+	// 2026-12-24: what stands on the bare ground of a tent is not in house.items. Lock down and secure accept it through
+	// InsideTent, so it counts here as well.
+	foreach item in ListItemsNearLocation(house.x, house.y, LIST_IGNORE_Z, 3, house.realm)
+		if(!counted.exists(item.serial))
+			if(InsideTent(item, house))
+				if(GetObjProperty(item, "lockeddown"))
+					used_lockdowns := used_lockdowns + 1;
+				endif
+				if(CInt(GetObjProperty(item, "houseserial")) == house.serial)
+					if(item.usescript == USESCRIPTID_SECURE_CONTAINER)
+						used_secures := used_secures + 1;
+					endif
+					if(item.objtype == OMEGACACHE_OBJTYPE)
+						used_omegacaches := used_omegacaches + 1;
+					endif
+				endif
+			endif
 		endif
 	endforeach
 
@@ -820,6 +859,9 @@ function AddBan( house, who, sign )
 	SendSysmessage( who, "Select character." );
 	var targetchr := Target( who );
 
+	// 2026-12-24: the rights are asked again after the number and the target
+	if (!StillManagesHouse(who, house)) return; endif
+
 	if ((!targetchr.multi) and (Distance(who,sign) > 20)) return; endif
 
 	if(!targetchr)
@@ -839,7 +881,7 @@ function AddBan( house, who, sign )
 	if(targetchr.cmdlevel < 1)
 		SetObjProperty( house , "Banned" + numb, targetchr.serial);
 		SendSysmessage( who, "Ban " + numb +" added." );
-		SendSysmessage( targetchr, "You are now banned from " + who +"'s house, remove yourself or you will be killed within 5 minutes." );
+		SendSysmessage( targetchr, "You are now banned from " + who.name +"'s house, remove yourself or you will be killed within 5 minutes." );
 	endif
 endfunction
 
@@ -851,6 +893,9 @@ function DeleteBan( house, who )
 	return;
 	endif
 
+	// 2026-12-24: the rights are asked again after the number
+	if (!StillManagesHouse(who, house)) return; endif
+
 	EraseObjProperty(house , "Banned" + numb);
 	SendSysmessage( who, "Ban " + numb + " deleted." );
 
@@ -860,7 +905,8 @@ function ListBan( house, who )
 
 	var i, nothing:=0, Banwho;
 	for(i := 1; i <= MAX_BANNED; i := i + 1)
-		Banwho := SystemFindObjectBySerial( cint(GetObjProperty( house , "Banned" + i )) );
+		// 2026-12-24: players who are offline are listed too
+		Banwho := SystemFindObjectBySerial( cint(GetObjProperty( house , "Banned" + i )), SYSFIND_SEARCH_OFFLINE_MOBILES );
 		if (Banwho)
 			SendSysmessage( who, "Banned " + i + " - " + Banwho.name );
 			nothing :=1;
@@ -879,7 +925,11 @@ function Eject( house, who,sign )
 		return; 
 	endif
 
-	if(targetchr.multi != house.multi)
+	// 2026-12-24: the rights are asked again after the target, and the house itself is compared: house.multi is empty
+	// where the middle of a house has no floor
+	if(!StillManagesHouse(who, house)) return; endif
+
+	if(targetchr.multi.serial != house.serial)
 		SendSysmessage( who, "Canceled." );
 		return;
 	endif
@@ -957,37 +1007,6 @@ function ListCoowner( house, who )
 	endfor
 
 	if (nothing == 0) SendSysmessage( who, "The list is empty." ); endif
-
-endfunction
-
-function ChangeHouseOwner( who , house )
-
-	var oldownerserial := GetObjProperty( house , "ownerserial");
-
-	if( oldownerserial == who.serial )
-		return 0;
- 	elseif(who.acctname)
-		if( IsAccountAtHouseLimit(who) )
-			Print("[houselimit][debug] sign.ChangeHouseOwner blocked - account at house limit");
-			SendSysmessage( who , "You already own the maximum of " + CStr(MAX_HOUSES_PER_ACCOUNT) + " houses on this account." );
-			return 0;
-		endif
-		SetObjProperty( house , "ownerserial" , who.serial );
-		SetObjProperty( house , "owneracct" , who.acctname );
-		SendSysmessage( who , "House transfer was successful." );
-		SendSysmessage( who , "It would be wise to change the locks soon." );
-		
-		// Remove new owner from friends list, if he was there
-		RemoveSpecificFriendNew(who, house);
-
-		// Add house to new owner
-		AddHouseToCharacter(who, house.serial);	
-		// Remove house from old owner
-		RemoveHouseFromCharacter(SystemFindObjectBySerial(oldownerserial, SYSFIND_SEARCH_OFFLINE_MOBILES), house.serial);	
-		return 1;
- 	endif
-	Sendsysmessage( who , "House transfer was NOT successful." );
-	return 0;
 
 endfunction
 
@@ -1105,7 +1124,11 @@ if(who.cmdlevel < 4)
         while (ok)
                 result := SendDialogGump(who, layout1, data1);
 
-		if (result[0] < 1 && result[0] > 5) return; endif
+		// 2026-12-24: a closed window or a lost connection ends it, and so does losing the rights to the house
+		if (!result) return; endif
+		if (!result[0]) return; endif
+		if (!StillManagesHouse(who, house)) return; endif
+		WithdrawHouseOffer(who, house);
 
                 case (result[0])
                         1:HouseFunctionLock (who, house, 1);
@@ -1122,6 +1145,7 @@ if(who.cmdlevel < 4)
 						12:GrantTeleporter (who, house, 2);
 						14:RecountOmegaCaches (who, house);
                         13:ok := 0;
+                        default:ok := 0;
                 endcase
                 sleepms(400);
         endwhile
@@ -1139,6 +1163,11 @@ function HouseFunctionRemoveOmegaCache(who, house)
 	var itemt := Target(who);
 	if(!itemt)
 		SendSysMessage(who, "Cancelled.");
+		return;
+	endif
+
+	// 2026-12-24: the rights are asked again after the target
+	if(!StillManagesHouse(who, house))
 		return;
 	endif
 
@@ -1248,6 +1277,11 @@ function HouseFunctionLock(who, house, num )
 		return;
 	endif
 
+	// 2026-12-24: the rights are asked again after the target
+	if(!StillManagesHouse(who, house))
+		return;
+	endif
+
 	var inside := 0;
 	var parent_locked :=0;
 
@@ -1316,19 +1350,33 @@ function HouseFunctionSecure( who, house, num )
 			SendSysmessage( who, "Canceled." );
 			return;
 		endif
-		if(GetObjProperty( itemt , "houseserial" ) == house.serial)
-			DestroyItem(itemt);
-			SetObjProperty( house, "numsecure" , CInt(GetObjProperty( house, "numsecure") + 1) );
-			SendSysmessage( who , "Secure Off." );
+		// 2026-12-24: only a secure container of this house, and only when it is empty. The rights are asked again here.
+		if(!StillManagesHouse(who, house))
+			return;
+		endif
+		if(CInt(GetObjProperty( itemt , "houseserial" )) == house.serial and itemt.usescript == USESCRIPTID_SECURE_CONTAINER)
+			if(len(EnumerateItemsInContainer(itemt, ENUMERATE_IGNORE_LOCKED)))
+				SendSysmessage( who , "Empty the secure container first." );
+			elseif(DestroyItem(itemt))
+				SetObjProperty( house, "numsecure" , CInt(GetObjProperty( house, "numsecure") + 1) );
+				SendSysmessage( who , "Secure Off." );
+			else
+				SendSysmessage( who , "That secure container can't be removed right now." );
+			endif
 			return;
 		else
-			SendSysmessage( who , "This is a secure container." );
+			SendSysmessage( who , "This is not a secure container of this house." );
 			return;
 		endif
 	else // num = 1, 2 (add secure east, south)
                 itemt := TargetCoordinates( who );
 		if( !itemt )
 			SendSysmessage( who, "Canceled." );
+			return;
+		endif
+
+		// 2026-12-24: the rights are asked again after the target
+		if(!StillManagesHouse(who, house))
 			return;
 		endif
 
@@ -1402,6 +1450,11 @@ function AddTeleporter( who, house, num )
 			return;
 		endif
 
+		// 2026-12-24: the rights are asked again after the target
+		if(!StillManagesHouse(who, house))
+			return;
+		endif
+
 		if(GetObjProperty( itemt , "teleportserial" ) == house.serial)
 			var teleNr := GetObjProperty( itemt, "teleNum" );
 			var teleserials := GetObjProperty( house, "TeleporterSerials" );
@@ -1439,6 +1492,10 @@ function AddTeleporter( who, house, num )
 				SendSysmessage( who, "Canceled." );
 				return;
 			endif
+			// 2026-12-24: the rights are asked again after each target and after the name
+			if(!StillManagesHouse(who, house))
+				return;
+			endif
 			var tele := CreateItemAtLocation( itemt.x, itemt.y, itemt.z, 0xa3ce, 1 );
 			if (IsLocationInThisHouse(house, itemt.x, itemt.y, itemt.z, house.realm))
 				tele.movable := 0;
@@ -1451,11 +1508,27 @@ function AddTeleporter( who, house, num )
 					SendSysmessage( who, "Canceled." );
 					return;
 				endif
+				if(!StillManagesHouse(who, house))
+					DestroyItem(tele);
+					return;
+				endif
 				var tele2 := CreateItemAtLocation( itemt2.x, itemt2.y, itemt2.z, 0xa3ce, 1 );
 				if (IsLocationInThisHouse(house, itemt2.x, itemt2.y, itemt2.z, house.realm))
 					tele2.movable := 0;
 					SetObjProperty( tele2, "teleportserial" , CInt( house.serial ) );
 					nameTeleporter(who, tele, tele2);
+					if(!StillManagesHouse(who, house))
+						DestroyItem(tele);
+						DestroyItem(tele2);
+						return;
+					endif
+					// 2026-12-24: read again, the last allotment can be used up while the targets and the name were asked
+					if( CInt( GetObjProperty( house, "numtele" ) ) <= 0 )
+						DestroyItem(tele);
+						DestroyItem(tele2);
+						SendSysmessage( who , "The house has no more teleporters remaining." );
+						return;
+					endif
 					var teleSerial := Random(1000000);
 					SetObjProperty( tele, "teleNum", teleSerial);
 					SetObjProperty( tele2, "teleNum", teleSerial);
@@ -1561,7 +1634,8 @@ function Setuphouse( house )
 	if(house.objtype == 0x607A || house.objtype == 0x607C || house.objtype == 0x607E 
 		|| house.objtype == 0xA3E2 || house.objtype == 0xA3E3 || house.objtype == 0xA3E4 
 		|| house.objtype == 0xA3E5 || house.objtype == 0xA3E7 || house.objtype == 0xA3E9 
-		|| house.objtype == 0xA3EB || house.objtype == 0xA3EC || house.objtype == 0xA3ED || house.objtype == 0xA3EE)
+		|| house.objtype == 0xA3EB || house.objtype == 0xA3EC || house.objtype == 0xA3ED || house.objtype == 0xA3EE
+		|| house.objtype == 0xA3F0)
 		
 		// Assign teles based on numtele in cfg.
 		if(house.objtype == 0x607A)
@@ -1588,7 +1662,10 @@ function Setuphouse( house )
 			SetObjProperty( house, "numtele", 6);
 		elseif(house.objtype == 0xA3ED)
 			SetObjProperty( house, "numtele", 4);
-		elseif(house.objtype == 0x607E)
+		// 2026-12-24: the Three-Story Oriental House and the Square Plaster House have two pairs
+		elseif(house.objtype == 0xA3EE)
+			SetObjProperty( house, "numtele", 2);
+		elseif(house.objtype == 0xA3F0)
 			SetObjProperty( house, "numtele", 2);
 		endif
 	endif
@@ -1736,7 +1813,12 @@ foreach person in friends
 	ch := (i*100);
 	// Name select, returns index number of array
 	GFRadioButton( 47, y, 210, 211, 0, i);
-	GFTextCrop( 70, y, 180, 20, namecolour, SystemFindObjectBySerial(person[1], SYSFIND_SEARCH_OFFLINE_MOBILES).name);
+	var friend_char := SystemFindObjectBySerial(person[1], SYSFIND_SEARCH_OFFLINE_MOBILES);
+	if (friend_char)
+		GFTextCrop( 70, y, 180, 20, namecolour, friend_char.name);
+	else
+		GFTextCrop( 70, y, 180, 20, namecolour, "(deleted character)");	// 2026-12-25
+	endif
 
 	// co-owner
 	GFCheckBox( 667, y, 210, 211, person[8], ch+8);
@@ -1771,6 +1853,14 @@ if (i > 11)
 endif
 
 var data := GFSendGump( who );
+
+// 2026-12-24: the rights are asked again after the window
+if (!data[0])
+	return 0;
+endif
+if (!StillManagesHouse(who, house))
+	return 0;
+endif
 
 case (data[0])
 

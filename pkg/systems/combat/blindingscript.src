@@ -29,6 +29,10 @@ program blindingscript( attacker, defender, weapon, armor, basedamage, rawdamage
 		endif
 		
         var chance := GetObjProperty(weapon, "ChanceOfEffect");
+        // 2026-12-24: no blinding where a No-PK or safe area stops the hit itself
+        if( IsPvPBlockedByArea( attacker, defender ) )
+            chance := 0;
+        endif
         if(RandomDiceStr("1d100") <= chance)
 
             var targ;

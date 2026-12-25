@@ -38,6 +38,15 @@ program KillPlayers()
 	endif
 	graphics := GetConfigStringArray( speechelem, "graphics" );
 
+	// 2026-12-24: an AI restart keeps the shape it had already changed into
+	if ( num_changes > 0 and num_changes <= len(graphics) )
+		var parm := splitwords(graphics[num_changes]);
+		me.graphic := cint(parm[1]);
+		me.color := cint(parm[2]);
+		will_breathe := cint(parm[3]);
+		will_cast := cint(parm[4]);
+	endif
+
 	SetWarMode( 0 );
 	main_AI_loop();
 

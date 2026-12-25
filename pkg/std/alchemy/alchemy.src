@@ -87,7 +87,13 @@ program use_mortar( user, mortar )
 		endif
 		var menu := CreateMenu("Select a potion to make");
 		var num_possibilities;
-		var mage := GetObjProperty(user, CLASSEID_MAGE);
+		// 2026-12-24: same class lookup as for reagents in the backpack, thieves count too
+		var mage := 0;
+		if(IsMage(user))
+			mage := GetObjProperty(user, CLASSEID_MAGE);
+		elseif(IsThief(user))
+			mage := GetObjProperty(user, CLASSEID_THIEF);
+		endif
 		foreach potion_type in possibles
 			if(CanMake(user, potion_type, 0, mage, usereg := 0, regRequest := cacheRequest))
 				AddMenuItem(menu, conf[potion_type].objtype, potion_type);
@@ -202,12 +208,13 @@ function TryToMakePotion( user, mortar, potion := 0, reg := 0, mage := 0, regReq
 		var amount_needed := conf[potion].reagent_amount;
 		if(mage)
 			amount_needed := CInt(ceil(amount_needed / ClasseBonus(user, CLASSEID_MAGE)));
-			if(GetGlobalProperty("PHC") || GetObjProperty(user, "#PPHC"))
-				amount_needed := CInt(ceil(amount_needed / 2));
-			endif
-			if(amount_needed < 1)
-				amount_needed := 1;
-			endif
+		endif
+		// 2026-12-24: the half cost hour is for everybody, with or without a class, and half is rounded up
+		if(GetGlobalProperty("PHC") || GetObjProperty(user, "#PPHC"))
+			amount_needed := CInt(ceil(CDbl(amount_needed) / 2));
+		endif
+		if(amount_needed < 1)
+			amount_needed := 1;
 		endif
 
 		LeaseResource(user, regRequest, amount_needed);
@@ -232,7 +239,7 @@ function TryToMakePotion( user, mortar, potion := 0, reg := 0, mage := 0, regReq
 
 				if( CheckSkill( user, SKILLID_ALCHEMY, difficulty, difficulty * POINT_MULTIPLIER ) )
 					if( GetBottle( user.backpack, user, regRequest ) )
-						CreateItemInContainer( mortar.container, product, 1 );
+						GivePotion( user, mortar, product );
 						PlaySoundEffect( user, SFX_POUR );
 					else
 						SendSysMessage( user, "With no bottles, you are forced to store the mixture in your mortar" );
@@ -277,7 +284,7 @@ function TryToMakePotion( user, mortar, potion := 0, reg := 0, mage := 0, regReq
 				product := ReturnTruePotion(product, bonus);
 			endif
 
-			CreateItemInContainer( mortar.container, product, 1 );
+			GivePotion( user, mortar, product );
 			PlaySoundEffect( user, SFX_POUR );
 			SendSysMessage( user, "You pour the content of your mortar in a bottle." );
 			EraseObjProperty( mortar, "contents" );
@@ -291,6 +298,16 @@ function TryToMakePotion( user, mortar, potion := 0, reg := 0, mage := 0, regReq
 endfunction
 
 
+// 2026-12-24: the potion goes beside the mortar; when that container is full, into the backpack or at the player's feet
+function GivePotion( user, mortar, product )
+
+	if( !CreateItemInContainer( mortar.container, product, 1 ) )
+		CreateInPackOrAtFeet( user, product );
+	endif
+
+endfunction
+
+
 function CanMake( user, potion, reg, mage, usereg := 0, regRequest := 0 )
 
 	var skillneeded:= conf[potion].skill;
@@ -298,13 +315,14 @@ function CanMake( user, potion, reg, mage, usereg := 0, regRequest := 0 )
 
 	if( mage )
 		amount_needed := CInt(ceil( amount_needed / ClasseBonus( user, CLASSEID_MAGE ) ));
-		//Require half resources during Crafting PH
-		if(GetGlobalProperty("PHC") || GetObjProperty(user, "#PPHC"))
-			amount_needed := CInt(ceil(amount_needed/2));
-		endif
-		if( amount_needed < 1 )
-			amount_needed := 1;
-		endif
+	endif
+	//Require half resources during Crafting PH
+	// 2026-12-24: for everybody, with or without a class, and half is rounded up
+	if(GetGlobalProperty("PHC") || GetObjProperty(user, "#PPHC"))
+		amount_needed := CInt(ceil(CDbl(amount_needed)/2));
+	endif
+	if( amount_needed < 1 )
+		amount_needed := 1;
 	endif
 
 	if( GetEffectiveSkill( user, SKILLID_ALCHEMY ) >= ( skillneeded + APPEAR_AT ) )
@@ -316,10 +334,13 @@ function CanMake( user, potion, reg, mage, usereg := 0, regRequest := 0 )
 		endif
 		if( avail >= amount_needed )
 			if( usereg > 0 )
+				// 2026-12-24: without payment no potion is made
 				if(regRequest)
-					ConsumeResource(user, regRequest, amount_needed);
-				else
-					SubtractAmount( reg, amount_needed );
+					if( !ConsumeResource(user, regRequest, amount_needed) )
+						return 0;
+					endif
+				elseif( !SubtractAmount( reg, amount_needed ) )
+					return 0;
 				endif
 			endif
 			return 1;
@@ -349,8 +370,10 @@ function GetBottle( conts, user, parentRequest := 0 )
 			return 0;
 		endif
 		if(ReserveItem(bottle))
-			SubtractAmount( bottle, 1 );
-			return 1;
+			// 2026-12-24: only a bottle that was really taken counts
+			if( SubtractAmount( bottle, 1 ) )
+				return 1;
+			endif
 		endif
 	endif
 	// Inherit cache context from parent request when available; otherwise resolve fresh.

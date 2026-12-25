@@ -30,14 +30,27 @@ function CanDrink( character )
 endfunction
 
 
+// 2026-12-24: returns 1 only when the potion was really taken, so ask it before any effect. 0 = it is in use elsewhere
+// or gone; the player is told and the caller stops.
 function EmptyBottle( character, potion )
 
-	ReserveItem( potion );
+	if( !ReserveItem( potion ) )
+		SendSysmessage( character , "That potion is in use right now." );
+		return 0;
+	endif
+
+	if( !SubtractAmount(potion, 1) )
+		ReleaseItem( potion );
+		SendSysmessage( character , "That potion is in use right now." );
+		return 0;
+	endif
+
 	PlaySoundEffect( character , DRINK_SOUND );
 	CreateItemInBackpack( character , UOBJ_EMPTY_BOTTLE , 1 );
-	SubtractAmount(potion, 1); 
 	ReleaseItem( potion );
-	
+
+	return 1;
+
 endfunction
 
 
@@ -79,7 +92,9 @@ function DoPoison( character , potion )
 		return;
 	endif
 
-	EmptyBottle( character , potion );
+	if( !EmptyBottle( character , potion ) )
+		return;
+	endif
 
 	SetPoison( character , plvl , "You've been poisoned!" );
 

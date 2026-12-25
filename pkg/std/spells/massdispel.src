@@ -31,14 +31,16 @@ program mass_dispel ( parms, spell_id )
 		endif
 	else
         caster := parms;
-		if (IsPaladin(caster))
-			SendSysMessage(caster, "Paladins may not cast this spell!");
-			return 0;
-		endif
 		// For scrolls, StartSpellScript isn't working >:(
 		if (TypeOf(parms) == "Array")
 			caster := parms[1];
 			spell_id := parms[2];
+		endif
+		// 2026-12-24: after the unpack, so the rule holds for scrolls too
+		if (IsPaladin(caster))
+			SendSysMessage(caster, "Paladins may not cast this spell!");
+			EraseObjProperty(caster, CASTINGOPT_PROP_NAME);
+			return 0;
 		endif
 		if (TryToCast( caster, spell_id ) != SUCCESS);
 			EraseObjProperty(caster, "#Casting");
@@ -73,7 +75,7 @@ program mass_dispel ( parms, spell_id )
 		range := 10;
 	endif
 	//Print("Range after cap: " + range);
-	var victims	:= ListMobilesNearLocation( cint(cast_on.x), cint(cast_on.y) , cint(cast_on.z) , range );
+	var victims	:= ListMobilesNearLocation( cint(cast_on.x), cint(cast_on.y) , cint(cast_on.z) , range, cast_on.realm );	// 2026-12-24: realm, or nobody was found off britannia
 
 	//victims := SmartAoE( caster, victims);SmartAoEPartyAgnostic
 	victims := SmartAoEPartyAgnostic( caster, victims);
@@ -90,42 +92,38 @@ program mass_dispel ( parms, spell_id )
                                          SPELL_EFFECT_LOOP);
 		
 			if( summoned )
+				// 2026-12-24: each creature gets its own difficulty and roll, and an immune one no longer ends the
+				// spell for the others; a Mage's class bonus is already in ModifyWithMagicEfficiency
 				var immunity := IsProtected( caster, mobile, circle );
+				var dispel_power := magery;
 				if( immunity == IMMUNED )
-					return;
+					continue;
 				endif
-				
+
 				if( immunity == CURSED )
-					magery := magery * 2;
+					dispel_power := dispel_power * 2;
 				endif
-				
-				if( GetObjProperty( caster, CLASSEID_MAGE ) )
-					magery := Cint( magery * ClasseBonus( caster, CLASSEID_MAGE ) );
-				endif
-		
-				if( !CheckSkill( mobile, SKILLID_MAGICRESISTANCE, magery, 50 ))
+
+				if( !MagicResistRoll( mobile, dispel_power, 50 ) )
 					PlaySoundEffect( mobile, SFX_SPELL_DISPEL );
-					MoveObjectToLocation(mobile,0,0,0,MOVEOBJECT_FORCELOCATION);
-					ApplyTheDamage( mobile, caster, GetMaxHP(mobile)+3, DMGID_MAGIC );
+					ApplyTheDamage( mobile, caster, GetMaxHP(mobile)+3, DMGID_MAGIC + DMGID_NO_RESIST );
 				endif
 
 			elseif( animated )
+				// 2026-12-24: as above
 				var immunity := IsProtected( caster, mobile, circle );
+				var dispel_power := magery;
 				if( immunity == IMMUNED )
-					return;
+					continue;
 				endif
-				
+
 				if( immunity == CURSED )
-					magery := magery * 2;
+					dispel_power := dispel_power * 2;
 				endif
-		
-				if( GetObjProperty( caster, CLASSEID_MAGE ) )
-					magery := Cint( magery * ClasseBonus( caster, CLASSEID_MAGE ) );
-				endif
-		
-				if( !CheckSkill( mobile, SKILLID_MAGICRESISTANCE, magery, 50 ))
+
+				if( !MagicResistRoll( mobile, dispel_power, 50 ) )
 					PlaySoundEffect( mobile, SFX_SPELL_DISPEL );
-					ApplyTheDamage( mobile, caster, GetMaxHP(mobile)+3, DMGID_MAGIC );
+					ApplyTheDamage( mobile, caster, GetMaxHP(mobile)+3, DMGID_MAGIC + DMGID_NO_RESIST );
 				endif
 			else
 				if( mobile.script == "tamed" && IsInGuardedArea(mobile))

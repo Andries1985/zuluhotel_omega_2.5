@@ -1,4 +1,4 @@
-// Synopsis: Print the Z coordinate of a targeted object to console
+// Synopsis: Move a targeted object N tiles up or down (default 1, negative allowed)
 use uo;
 
 program  z(who, howfar)
@@ -17,6 +17,6 @@ else
         tdist := cint(howfar);
 endif
 
-moveobjecttolocation(what, what.x, what.y, what.z + tdist, who.realm);
+moveobjecttolocation(what, what.x, what.y, what.z + tdist, what.realm, MOVEOBJECT_FORCELOCATION);	// 2026-12-24: the object's map
 
 endprogram

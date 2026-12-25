@@ -103,7 +103,9 @@ program cast_songofcloaking( parms )
 			PrintTextAbove(player,"Velo Ipse Attritus Iniquus");
 		endif
 
-		var bardhid := 0;
+		// 2026-12-24: who this song hides, marked with its pid as Invisibility does (invisibility.src)
+		var cloaked := {};
+		var my_pid := GetPid();
 		dmod := (peace/10) + spec*2;
 		duration := dmod*10;
 		//sleep(1);
@@ -119,18 +121,35 @@ program cast_songofcloaking( parms )
 			PlaySoundEffect(cast_near, SFX_SPELL_INVISIBILITY);	
 			SetObjProperty(cast_near, "StealthCD", ReadGameClock()+10);
 			cast_near.hidden := 1;
-			SetObjProperty(cast_near,"cloaked",1);
-			bardhid := 1;
+			SetObjProperty(cast_near,"#InvisPid",my_pid);
+			cloaked.append(cast_near);
 		endforeach
 	
     	EraseObjProperty( player , "#Casting" );
 		
 		detach();
-		sleep(duration);
-		foreach cast_near in affected
-			if (bardhid == 1)
+		// 2026-12-24: whoever is revealed loses the mark, so a later hide of theirs isn't ended by this song
+		while( duration > 0 and cloaked.size() )
+			sleep(1);
+			duration := duration - 1;
+			var still_cloaked := {};
+			foreach cast_near in cloaked
+				if( !cast_near )
+					still_cloaked.append(cast_near);	// logged off
+				elseif( GetObjProperty(cast_near,"#InvisPid") == my_pid )
+					if( cast_near.hidden )
+						still_cloaked.append(cast_near);
+					else
+						EraseObjProperty(cast_near,"#InvisPid");
+					endif
+				endif
+			endforeach
+			cloaked := still_cloaked;
+		endwhile
+		foreach cast_near in cloaked
+			if( GetObjProperty(cast_near,"#InvisPid") == my_pid )
+				EraseObjProperty(cast_near,"#InvisPid");
 				cast_near.hidden := 0;
-				SetObjProperty(cast_near,"cloaked",0);
 			endif
 		endforeach
 	endif

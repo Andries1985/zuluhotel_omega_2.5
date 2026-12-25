@@ -17,7 +17,8 @@ program open_trapped_item( character , item )
 
 	foreach thing in EnumerateItemsInContainer( character.backpack )
 		if( thing.objtype in key_types )
-			if (GetObjProperty( thing ,"lockid" ) == thelock )
+			// 2026-12-24: only a real lock has a key; two missing lock ids are not a match
+			if ( thelock and (GetObjProperty( thing ,"lockid" ) == thelock) )
 				has_key := 1;
 				break;
 			endif

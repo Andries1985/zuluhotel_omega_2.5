@@ -1,12 +1,29 @@
 use uo;
 
 include "include/client";
+include "include/itemutil";
 
 const WORLD_GEM_FONT_COLOR := 43;
 
 program worldgem(who, item)
 
 	if(!ReserveItem(item))
+		return 0;
+	endif
+
+	// 2026-12-24: only a gem you carry can be used.
+	if(!IsOnPlayer(who.backpack, item))
+		SendSysMessage(who, "The World Gem must be in your backpack to use it.", FONT_NORMAL, WORLD_GEM_FONT_COLOR);
+		ReleaseItem(item);
+		return 0;
+	endif
+
+	// 2026-12-24: past its date it goes back to the artifact box.
+	var expire_at := CInt(GetObjProperty(item, "ArtifactExpireAt"));
+	if(expire_at && expire_at <= ReadGameClock())
+		SendSysMessage(who, "The World Gem has expired and vanishes.", FONT_NORMAL, WORLD_GEM_FONT_COLOR);
+		ReleaseItem(item);
+		DestroyItem(item);
 		return 0;
 	endif
 
@@ -21,6 +38,19 @@ program worldgem(who, item)
 
 	if(!target_item.isa(POLCLASS_ITEM))
 		SendSysMessage(who, "You can only target items.", FONT_NORMAL, 2595);
+		ReleaseItem(item);
+		return 0;
+	endif
+
+	// 2026-12-24: only what the user carries or wears can be blessed, and the gem must still be there.
+	if(!IsOnPlayer(who.backpack, item))
+		SendSysMessage(who, "The World Gem must be in your backpack to use it.", FONT_NORMAL, WORLD_GEM_FONT_COLOR);
+		ReleaseItem(item);
+		return 0;
+	endif
+
+	if(!IsOnPlayer(who.backpack, target_item) && target_item.container.serial != who.serial)
+		SendSysMessage(who, "You can only bless an item that you carry or wear.", FONT_NORMAL, WORLD_GEM_FONT_COLOR);
 		ReleaseItem(item);
 		return 0;
 	endif

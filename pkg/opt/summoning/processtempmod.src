@@ -107,8 +107,9 @@ program processtempmods( parms )
 					who.ar_mod := who.ar_mod + cint(mmod[2] / 2 );
 				else
 					SetStrengthMod( who, GetStrengthMod(who)+ mmod[2]);
-					SetDexterityMod( who, GetDexterityMod(who)+ mmod[2]);
-					SetIntelligenceMod( who, GetIntelligenceMod(who)+ mmod[4]);
+					// 2026-12-24: Liche hands over { Intelligence, Dexterity }; Dexterity used to change by the Strength amount
+					SetDexterityMod( who, GetDexterityMod(who)+ mmod[4][2]);
+					SetIntelligenceMod( who, GetIntelligenceMod(who)+ mmod[4][1]);
 				endif
 				BuffOn(who, "polymorph", amt, duration);
 	endcase

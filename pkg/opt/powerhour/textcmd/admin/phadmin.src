@@ -9,7 +9,7 @@ include ":gumps:include/gumps_ex";
 include ":powerhour:include/powerhour";
 include "include/client";
 
-const BTN_START         := 1;
+const BTN_START         := 7;	// 2026-12-24: not 1, the client answers a right-click close with a ticked choice as button 1
 const BTN_APPLY_TIME    := 2;
 const BTN_END_NOW       := 3;
 const BTN_SAVE_SCHEDULE := 4;
@@ -68,7 +68,7 @@ program textcmd_phadmin(who)
 		endif
 
 		var button := CInt(result[0]);
-		if(!button || button == BTN_CLOSE)
+		if(button <= 1 || button == BTN_CLOSE)
 			return 0;
 		endif
 
@@ -264,6 +264,8 @@ function HandleEndNow(who)
 	endif
 
 	// The scheduler ends it (with the usual broadcast) as soon as it sees the end time has passed.
+	// 2026-12-24: marked as a staff hour first: an hour staff end by hand doesn't roll the bonus hour
+	SetGlobalProperty(PH_GPROP_SOURCE, PH_SOURCE_ADMIN);
 	SetGlobalProperty(PH_GPROP_END_TIME, POLCore().systime);
 	if(!PH_NudgeScheduler())
 		SendSysMessage(who, "The powerhour scheduler is not running - it will end on the scheduler's next tick once it is back.", FONT_NORMAL, PH_MSG_COLOR_BAD);

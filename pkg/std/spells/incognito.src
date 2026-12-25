@@ -8,6 +8,10 @@ include "include/random";
 include "include/attributes";
 
 program cast_incognito( caster, spell_id )
+			// 2026-12-24: scrolls and wands send { caster, spell_id }
+			if (TypeOf(caster) == "Array")
+				caster := caster[1];
+			endif
 			SendSysMessage(caster,"Disabled.");
 			EraseObjProperty(caster, "#Casting");
 			return 0;

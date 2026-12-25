@@ -12,14 +12,17 @@ program textcmd_setkf( who, parm )
 		var mob := tgt.mobile;
 		var p:=SplitWords(parm);
 
-		var karma:=CInt(p[1]);
-		if(!karma)
+		// 2026-12-24: nothing is set without two numbers; a typed 0 is one
+		if( p.size() < 2 )
 			SendSysMessage( who , "Usage: .setkf karmavalue famevalue");
+			return;
 		endif
 
+		var karma:=CInt(p[1]);
 		var fame:=CInt(p[2]);
-		if(!fame)
+		if( (!karma && CStr(p[1]) != "0") || (!fame && CStr(p[2]) != "0") )
 			SendSysMessage( who , "Usage: .setkf karmavalue famevalue");
+			return;
 		endif
 
 		SetKarma(mob, karma);

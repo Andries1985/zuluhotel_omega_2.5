@@ -6,7 +6,8 @@ include "tstone";
 
 const TOWNSTONE_DATAFILE := ":townstone:townstone_data";
 const WATCHER_PROP := "#TownstoneElectionWatcherRunning";
-const WATCHER_INTERVAL_SECONDS := 5;
+// 2026-12-24: once an hour. A vote that is over also ends the moment somebody opens the stone.
+const WATCHER_INTERVAL_SECONDS := 3600;
 const TOWNSTONE_OBJTYPE := 0xa320;
 const TOWNSTONE_SEARCH_RANGE := 10000;
 
@@ -51,7 +52,11 @@ endprogram
 
 
 function ProcessActiveTownstones()
-	var townstones := ListItemsNearLocationOfType(0, 0, LIST_IGNORE_Z, TOWNSTONE_SEARCH_RANGE, TOWNSTONE_OBJTYPE, "britannia");
+	// 2026-12-24: the stones come from the datafile, the world is only scanned when it knows none
+	var townstones := FindTownstonesFromDatafile();
+	if(!townstones.size())
+		townstones := ListItemsNearLocationOfType(0, 0, LIST_IGNORE_Z, TOWNSTONE_SEARCH_RANGE, TOWNSTONE_OBJTYPE, "britannia");
+	endif
 	if(!townstones or !townstones.size())
 		return 0;
 	endif
@@ -68,8 +73,11 @@ function ProcessActiveTownstones()
 			continue;
 		endif
 
+		// 2026-12-24: read and ended in one step, somebody can be voting at the stone
+		set_critical(1);
 		LoadTownstoneState(item);
 		if(!(eleicoes or pleibicito))
+			set_critical(0);
 			continue;
 		endif
 
@@ -78,6 +86,7 @@ function ProcessActiveTownstones()
 			eleicao(item);
 			LoadTownstoneState(item);
 		endif
+		set_critical(0);
 
 		if(eleicoes or pleibicito)
 			active_count := active_count + 1;

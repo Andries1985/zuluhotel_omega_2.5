@@ -5,6 +5,6 @@ include "include/constants/objtypes";
 
 program textcmd_createspawnpoint( who )
 
-	CreateItemAtLocation( who.x, who.y, who.z, UOBJ_SPAWNPOINT, 1 );
+	CreateItemAtLocation( who.x, who.y, who.z, UOBJ_SPAWNPOINT, 1, who.realm );	// 2026-12-24: on the caller's map
 
 endprogram

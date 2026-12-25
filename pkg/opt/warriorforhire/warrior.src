@@ -102,10 +102,13 @@ program Warrior()
 		elseif ( GetHP(me) < GetMaxHP(me) )
 			ApplyHealing(me);
 		endif
-		if (master.poisoned and GetObjProperty(me,"#heal") < ReadGameClock())
-			ApplyHealing(master);
-		elseif (GetHP(master) < (GetMaxHP(master)/3) and GetObjProperty(me,"#heal") < ReadGameClock())
-			ApplyHealing(master);
+		// 2026-12-24: told to stay put ("stop"), it heals its master only when they stand beside it
+		if ( !(passive and !following and !guarding) or (distance(me, master) <= 2) )
+			if (master.poisoned and GetObjProperty(me,"#heal") < ReadGameClock())
+				ApplyHealing(master);
+			elseif (GetHP(master) < (GetMaxHP(master)/3) and GetObjProperty(me,"#heal") < ReadGameClock())
+				ApplyHealing(master);
+			endif
 		endif
 
 		ev := WarriorMovement(wanders, next_wander);
@@ -240,19 +243,31 @@ function ChangeWeapons()
 	var shield := GetEquipmentByLayer(me,LAYER_HAND2);
 
 	if (weapon)
-		MoveObjectToLocation(weapon, me.x, me.y, me.z, "britannia",MOVEOBJECT_FORCELOCATION);
+		MoveObjectToLocation(weapon, me.x, me.y, me.z, me.realm, MOVEOBJECT_FORCELOCATION);	// 2026-12-24: any realm
 	endif
 	if (shield)
-		MoveObjectToLocation(shield, me.x, me.y, me.z, "britannia", MOVEOBJECT_FORCELOCATION);
+		MoveObjectToLocation(shield, me.x, me.y, me.z, me.realm, MOVEOBJECT_FORCELOCATION);
 	endif
 	foreach item in ListRootItemsInContainer(me.backpack)
 		EquipItem(me,item);
 	endforeach
 	if (weapon)
-		MoveItemToContainer(weapon, me.backpack);
+		StowOrWear(weapon);
 	endif
 	if (shield)
-		MoveItemToContainer(shield, me.backpack);
+		StowOrWear(shield);
+	endif
+
+endfunction
+
+// 2026-12-24: puts an item that was taken off in the pack, or wears it again when the pack has no room.
+function StowOrWear(it)
+
+	if (MoveItemToContainer(it, me.backpack))
+		return;
+	endif
+	if (!EquipItem(me, it))
+		say("I can't carry my " + it.desc + "! It lies here on the ground.");
 	endif
 
 endfunction
@@ -519,6 +534,10 @@ endfunction
 function ResolveAttacker(source)
 
 	if ( (!source) or (source.npctemplate) ) return source; endif
+	// 2026-12-24: the source fights us in person, no need to look around for a pet or warrior
+	if (source.opponent)
+		if (source.opponent.serial == me.serial) return source; endif
+	endif
 	foreach mob in ListMobilesNearLocation(me.x, me.y, me.z, 15, me.realm)
 		if ( (mob.npctemplate) and (mob.opponent.serial == me.serial) and
 		     (CInt(GetObjProperty(mob, "master")) == source.serial) )
@@ -612,7 +631,11 @@ function ProcessMasterEvents(byref ev, byref wanders, byref next_wander)
 	SYSEVENT_ENTEREDAREA:
 		return;
 	EVID_ALL_ATTACK_CMD:
-		Fight(ev.target);
+		if (IsPeacefulWarrior(ev.target))	// 2026-12-24
+			say ("By the virtues! I refuse to attack that.");
+		else
+			Fight(ev.target);
+		endif
 	SYSEVENT_ITEM_GIVEN:
 		wanders := 0;
 		next_wander := readgameclock()+60;
@@ -652,6 +675,10 @@ function WarriorMovement(byref wanders, byref next_wander)
 	else
 		//I'm not following or guarding, and I'm bored:
 		me.warmode := 0;
+		// 2026-12-24: looks at wounds every 15 seconds while its owner is online or it is hurt itself
+		if ( (wasownerOnline) or (me.poisoned) or (GetHP(me) < GetMaxHP(me)) )
+			return (wait_for_event(15));
+		endif
 		return (wait_for_event(240));
 	endif
 
@@ -699,8 +726,8 @@ function Follow()
 		sleep(1);
 		chaseloop := 0;
 	elseif (( d > 10 ) or ( chaseloop > 50 ))
-		MoveObjectToLocation( me, following.x, following.y, following.z,"britannia",
-				MOVEOBJECT_FORCELOCATION );
+		MoveObjectToLocation( me, following.x, following.y, following.z, following.realm,
+				MOVEOBJECT_FORCELOCATION );	// 2026-12-24: to the followed one's own realm
 		chaseloop := 0;
 		sleep(1);
 	else
@@ -749,6 +776,17 @@ function StopGuarding(keep_following)
 
 endfunction
 
+// 2026-12-24: 1 when what is a hired warrior that fights neither this one nor its master. No kill order on those.
+function IsPeacefulWarrior(what)
+
+	if (what.npctemplate != "warriorforhire") return 0; endif
+	if (what.opponent)
+		if ( (what.opponent.serial == me.serial) or (what.opponent.serial == masterserial) ) return 0; endif
+	endif
+	return 1;
+
+endfunction
+
 function ObeyCommand(ev)
 
 	var mename := lower(me.name);
@@ -774,7 +812,7 @@ function ObeyCommand(ev)
 		var what := Target( you , TGTOPT_HARMFUL + TGTOPT_CHECK_LOS );
 		if (what)
 			if (evtext["all kill"] or evtext["all attack"] )
-				if (what.npctemplate and what.script != "tamed")
+				if (what.npctemplate and what.script != "tamed" and !IsPeacefulWarrior(what))
 					AllCommand(EVID_ALL_ATTACK_CMD, what);
         	        		Fight( what );
 				else
@@ -782,7 +820,7 @@ function ObeyCommand(ev)
 
 				endif
 			else
-				if (what.npctemplate and what.script != "tamed")
+				if (what.npctemplate and what.script != "tamed" and !IsPeacefulWarrior(what))
 					Fight( what );
 				else
 					say ("By the virtues! I refuse to attack that.");
@@ -956,7 +994,7 @@ endfunction
 
 function AllCommand(evtype,what)
 
-	var mobs := ListMobilesNearLocation( master.x, master.y, master.z, 9 );
+	var mobs := ListMobilesNearLocation( master.x, master.y, master.z, 9, master.realm );	// 2026-12-24: any realm
 	var eve array;
 	eve.+type := evtype;
 	eve.+source := me;
@@ -971,6 +1009,10 @@ function AllCommand(evtype,what)
 endfunction
 
 function ApplyHealing(who)
+
+	if (who.dead)	// 2026-12-24: before it runs there, bandages don't help a ghost
+		return 0;
+	endif
 
 	if (distance(me,who) > 2)
 		var tth := 0;
@@ -1318,7 +1360,7 @@ function runrandom(opponent, numruns := 2)
 	var toy := me.y;
 	var highx := tox - opponent.x;
 	if ( highx < 0 ) highx := 0 - highx; endif
-	var highy := tox - opponent.y;
+	var highy := toy - opponent.y;	// 2026-12-24: was tox
 	if ( highy < 0 ) highy := 0 - highy; endif
 
 	case ( highy > highx )
@@ -1385,7 +1427,7 @@ function OpenDoors(opponent)
 	var itemdesc := ReadConfigFile( ":doors:itemdesc" );
 	var doorstoopen := 0;
 	var tox, toy;
-	var Doors := ListItemsNearLocation( me.x,me.y,me.z,3 );
+	var Doors := ListItemsNearLocation( me.x,me.y,me.z,3, me.realm );	// 2026-12-24: any realm
 	foreach door in Doors
 			if (itemdesc[door.objtype].doortype)
 				doorstoopen := 1;
@@ -1508,7 +1550,9 @@ function FindHealPotion()
 				rank := power;
 			endif
 		elseif (IsTamlaPotion(item))
-			rank := 1000;
+			if (!GetObjProperty(item, "Poisoned"))	// 2026-12-24: a poisoned Tamla is left alone too
+				rank := 1000;
+			endif
 		endif
 		if (rank and (!bestrank or rank < bestrank))
 			best := item;

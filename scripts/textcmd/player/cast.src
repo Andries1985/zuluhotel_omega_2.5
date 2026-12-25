@@ -64,7 +64,7 @@ program textcmd_cast( who, spellinput )
 			return;
 		else
 		
-			SetObjProperty( who , "#Casting" , 1 );
+			// 2026-12-24: #Casting is set in CastSpellFunction right before a spell starts, so a refusal can't leave it on
 			CastSpellFunction( who, CastSpell );
 			return;
 			

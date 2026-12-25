@@ -13,6 +13,7 @@ use math;
 include "include/canstack";
 include "include/client";
 include "include/constants/usescriptids";
+include "include/constants/locations";
 include "include/omegacache_utils";
 include ":housing:utility";
 include ":gumps:gumps";
@@ -365,41 +366,58 @@ endfunction
 // Transactions
 // ============================================================
 
-// Deposit an item into the cache. Adds item.amount to the element's qty.
+// Credits a deposited item to the cache. Adds amount to the element's qty.
 // On first deposit for this key, stores weight and non-default properties.
 // Returns the new total quantity.
-function DepositItem(df, key, item)
+// 2026-12-24: takes the item's data (props = GetNonDefaultProperties) instead of the item, so the caller removes the
+// item first and credits after. Read and write are one uninterrupted step.
+function DepositItem(df, key, objtype, amount, props)
+	var was_critical := Is_Critical();
+	Set_Critical(1);
 	var elem := df.FindElement(key);
 	if(!elem)
 		elem := df.CreateElement(key);
 	endif
 
 	var current_qty := CInt(elem.GetProp("qty"));
-	elem.SetProp("qty", current_qty + item.amount);
+	elem.SetProp("qty", current_qty + amount);
 
 	// Store metadata on first deposit for this key
 	if(current_qty == 0)
-		elem.SetProp("objtype", item.objtype);
-		var dep_desc := GetItemDescriptor(item.objtype);
+		elem.SetProp("objtype", objtype);
+		var dep_desc := GetItemDescriptor(objtype);
 		if(dep_desc)
 			elem.SetProp("weight", dep_desc.Weight);
 		endif
 
 		// Store non-default properties for recreation on withdrawal
-		var props := GetNonDefaultProperties(item);
 		foreach name in (props.keys())
 			elem.SetProp(name, props[name]);
 		endforeach
 	endif
+	if(!was_critical)
+		Set_Critical(0);
+	endif
 
-
-	OmegaCacheDebug("DepositItem: key=" + key + " added=" + item.amount + " total=" + (current_qty + item.amount));
-	return current_qty + item.amount;
+	OmegaCacheDebug("DepositItem: key=" + key + " added=" + amount + " total=" + (current_qty + amount));
+	return current_qty + amount;
 endfunction
 
 // Withdraw an amount from the cache. Returns the actual amount withdrawn.
 // Deletes the element if qty reaches 0.
+// 2026-12-24: count and debit are one uninterrupted step, so two people can't both be paid from the same stock.
 function WithdrawItem(df, key, amount, exclude_lease_key := 0)
+	var was_critical := Is_Critical();
+	Set_Critical(1);
+	var taken := DebitStoredItem(df, key, amount, exclude_lease_key);
+	if(!was_critical)
+		Set_Critical(0);
+	endif
+	return taken;
+endfunction
+
+// WithdrawItem's body. Call it through WithdrawItem only, which holds the critical flag.
+function DebitStoredItem(df, key, amount, exclude_lease_key)
 	var elem := df.FindElement(key);
 	if(!elem)
 		return 0;
@@ -670,12 +688,46 @@ endfunction
 // Item Recreation (Withdrawal)
 // ============================================================
 
-// Recreates an item in a container from DataFile element properties.
-// Only sets non-default properties stored on the element.
+// 2026-12-24: the stored properties of an element as a dictionary, taken before the debit, which can delete the element.
+function SnapshotStoredItem(elem)
+	var snapshot := dictionary;
+	foreach pname in (elem.PropNames())
+		snapshot[pname] := elem.GetProp(pname);
+	endforeach
+	return snapshot;
+endfunction
+
+// Recreates an item in a container from its stored properties (SnapshotStoredItem).
+// Only sets the non-default properties stored there.
 // Returns the created item, or error on failure.
-function RecreateItem(container, elem, amount)
-	var objtype := CInt(elem.GetProp("objtype"));
-	var newitem := CreateItemInContainer(container, objtype, amount);
+function RecreateItem(container, stored, amount)
+	var objtype := CInt(stored["objtype"]);
+	var propnames := stored.keys();
+
+	// 2026-12-24: CreateItemInContainer adds to a plain stack that is already there, so an item with properties of its
+	// own is made outside the container and moved in finished. The move never merges stacks.
+	var has_own_props := 0;
+	foreach pname in propnames
+		if(pname != "qty" and pname != "objtype" and pname != "weight")
+			has_own_props := 1;
+			break;
+		endif
+	endforeach
+
+	var newitem;
+	if(has_own_props)
+		// It has to be made in the container's own realm; not every realm's map reaches the usual creation spot.
+		var holder := container;
+		while(holder.container)
+			holder := holder.container;
+		endwhile
+		newitem := CreateItemAtLocation(DEFAULT_LOCATION_ITEM_CREATION_X, DEFAULT_LOCATION_ITEM_CREATION_Y, DEFAULT_LOCATION_ITEM_CREATION_Z, objtype, amount, holder.realm);
+		if(!newitem)
+			newitem := CreateItemAtLocation(holder.x, holder.y, holder.z, objtype, amount, holder.realm);
+		endif
+	else
+		newitem := CreateItemInContainer(container, objtype, amount);
+	endif
 	if(!newitem)
 		OmegaCacheDebug("RecreateItem: FAILED to create " + Hex(objtype) + " x" + amount + " - returned 0");
 		return newitem;
@@ -685,10 +737,9 @@ function RecreateItem(container, elem, amount)
 		return newitem;
 	endif
 
-	// Restore non-default properties from element
-	var propnames := elem.PropNames();
+	// Restore the stored non-default properties
 	foreach pname in propnames
-		var val := elem.GetProp(pname);
+		var val := stored[pname];
 
 		// Skip metadata properties
 		if(pname == "qty" or pname == "objtype" or pname == "weight")
@@ -734,22 +785,40 @@ function RecreateItem(container, elem, amount)
 		SetName(newitem, CStr(base_name));
 	endif
 
+	if(has_own_props)
+		// Only movable items can be stored, so it was movable when it went in.
+		if(!newitem.movable)
+			newitem.movable := 1;
+		endif
+		var moved_in := MoveItemToContainer(newitem, container);
+		if(!moved_in)
+			DestroyItem(newitem);
+			return moved_in;
+		endif
+	endif
+
 	OmegaCacheDebug("RecreateItem: created " + Hex(objtype) + " x" + amount + " serial=" + newitem.serial);
 	return newitem;
 endfunction
 
-// Re-credits quantity to an existing element without needing a physical item.
-// Used when item creation fails during withdrawal to undo the debit.
-function ReCreditItem(df, key, amount)
+// Puts a debited amount back when the item could not be created.
+// 2026-12-24: the debit may have deleted an emptied element, then it is made again from the stored properties.
+function ReCreditItem(df, key, amount, stored)
+	var was_critical := Is_Critical();
+	Set_Critical(1);
 	var elem := df.FindElement(key);
 	if(!elem)
-		// Element was deleted by WithdrawItem — can't re-credit without full properties.
-		// This shouldn't happen if we create-first-then-debit.
-		OmegaCacheDebug("ReCreditItem: WARNING - element not found for key=" + key);
-		return 0;
+		elem := df.CreateElement(key);
+		foreach pname in (stored.keys())
+			elem.SetProp(pname, stored[pname]);
+		endforeach
+		elem.SetProp("qty", 0);
 	endif
 	var current := CInt(elem.GetProp("qty"));
 	elem.SetProp("qty", current + amount);
+	if(!was_critical)
+		Set_Critical(0);
+	endif
 	OmegaCacheDebug("ReCreditItem: key=" + key + " re-credited " + amount + " new_total=" + (current + amount));
 	return current + amount;
 endfunction
@@ -887,22 +956,46 @@ function FindAccessibleContainer(who, required_privileges)
 	return 0;
 endfunction
 
+// 2026-12-24: for a window or target cursor that was open for a while. Looks the access up again and returns it only
+// when it is for the SAME house as the one the player started with, else 0.
+function RecheckCacheAccess(who, access, priv)
+	var fresh := FindAccessibleContainer(who, array{priv});
+	if(!fresh)
+		return 0;
+	endif
+	if(!fresh.df or fresh.house.serial != access.house.serial)
+		return 0;
+	endif
+	return fresh;
+endfunction
+
 // ============================================================
 // Deposit Operations
 // ============================================================
 
 // Deposits a single item into the cache.
+// 2026-12-24: the item is reserved and destroyed first, and the cache is credited only when it is really gone.
 function DepositSingleItem(who, df, item)
 	if(!IsEligibleForStorage(item))
 		SendSysMessage(who, "That item cannot be stored.");
 		return 0;
 	endif
+	if(!ReserveItem(item))
+		SendSysMessage(who, "That item is in use.");
+		return 0;
+	endif
 
 	var key := BuildItemKey(item);
 	var amt := item.amount;
-	var name := GetItemDisplayName(item.objtype);
-	DepositItem(df, key, item);
-	DestroyItem(item);
+	var objtype := item.objtype;
+	var props := GetNonDefaultProperties(item);
+	var name := GetItemDisplayName(objtype);
+	if(!DestroyItem(item))
+		ReleaseItem(item);
+		SendSysMessage(who, "That item cannot be stored right now.");
+		return 0;
+	endif
+	DepositItem(df, key, objtype, amt, props);
 	SendSysMessage(who, "Deposited: " + FormatNumber(amt) + " " + name);
 	return 1;
 endfunction
@@ -925,12 +1018,23 @@ function DepositFromContainer(who, df, container)
 	endforeach
 
 	foreach thing in items_to_deposit
+		// 2026-12-24: as in DepositSingleItem; a stack another script holds stays where it is
+		if(!ReserveItem(thing))
+			skipped := skipped + 1;
+			continue;
+		endif
 		var key := BuildItemKey(thing);
-		var display_name := GetItemDisplayName(thing.objtype);
+		var objtype := thing.objtype;
+		var display_name := GetItemDisplayName(objtype);
 		var amt := thing.amount;
+		var props := GetNonDefaultProperties(thing);
 
-		DepositItem(df, key, thing);
-		DestroyItem(thing);
+		if(!DestroyItem(thing))
+			ReleaseItem(thing);
+			skipped := skipped + 1;
+			continue;
+		endif
+		DepositItem(df, key, objtype, amt, props);
 
 		if(!deposited[display_name])
 			deposited[display_name] := amt;
@@ -998,6 +1102,10 @@ function DoDepositAll(who, access)
 		SendSysMessage(who, "Deposit cancelled.");
 		return 0;
 	endif
+	// 2026-12-24: again, the player may have left while the question was open
+	if(!ValidateDepositTarget(who, access, who.backpack))
+		return 0;
+	endif
 	var df := access.df;
 	SendSysMessage(who, "Depositing all eligible items from your backpack...");
 	var total := DepositFromContainer(who, df, who.backpack);
@@ -1050,6 +1158,16 @@ function ValidateDepositTarget(who, access, tgt)
 	if(!who.multi or who.multi.serial != access.house.serial)
 		SendSysMessage(who, "You must be inside the house to deposit items.");
 		return 0;
+	endif
+
+	// 2026-12-24: the same right that .cache deposit and dropping an item on the cache ask for, looked up now
+	if(who.cmdlevel < 4 and GetObjProperty(access.house, "ownerserial") != who.serial)
+		if(!IsCowner(who, access.house))
+			if(!IsFriend(who, access.house, ADD_TO_SECURE))
+				SendSysMessage(who, "You don't have permission to deposit items.");
+				return 0;
+			endif
+		endif
 	endif
 
 	// Target is the player's backpack — always valid if player is in house
@@ -1233,6 +1351,14 @@ endfunction
 function DoWithdraw(who, df, key, amount, destination, access := 0)
 	_debug_who := who;
 
+	// 2026-12-24: every withdrawal follows a window or a target cursor, so the access is looked up again, for the same house
+	if(access)
+		if(!RecheckCacheAccess(who, access, REMOVE_FROM_SECURE))
+			SendSysMessage(who, "You no longer have access to that Omega Cache from here.");
+			return 0;
+		endif
+	endif
+
 	if(!ValidateWithdrawDestination(who, access, destination))
 		return 0;
 	endif
@@ -1243,9 +1369,14 @@ function DoWithdraw(who, df, key, amount, destination, access := 0)
 		return 0;
 	endif
 
-	var available := CInt(elem.GetProp("qty"));
+	// 2026-12-24: what a running craft has reserved is not available
+	var available := GetStoredAmount(df, key);
 	if(amount <= 0)
 		SendSysMessage(who, "Invalid amount.");
+		return 0;
+	endif
+	if(available <= 0)
+		SendSysMessage(who, "That item is reserved by a craft in progress. Try again in a moment.");
 		return 0;
 	endif
 	if(amount > available)
@@ -1297,6 +1428,7 @@ function DoWithdraw(who, df, key, amount, destination, access := 0)
 
 	var total_withdrawn := 0;
 	var remaining := amount;
+	var stored := SnapshotStoredItem(elem);
 
 	while(remaining > 0)
 		var this_stack := remaining;
@@ -1304,22 +1436,22 @@ function DoWithdraw(who, df, key, amount, destination, access := 0)
 			this_stack := stack_limit;
 		endif
 
-		var newitem := RecreateItem(destination, elem, this_stack);
+		// 2026-12-24: debit first, create exactly what was debited, and put it back when the creation fails
+		var taken := WithdrawItem(df, key, this_stack);
+		if(taken <= 0)
+			SendSysMessage(who, "Cache depleted unexpectedly. Stopping.");
+			break;
+		endif
+
+		var newitem := RecreateItem(destination, stored, taken);
 		if(!newitem or (newitem and newitem.errortext))
+			ReCreditItem(df, key, taken, stored);
 			SendSysMessage(who, "Failed to create item. Stopping withdrawal.");
 			break;
 		endif
 
-		WithdrawItem(df, key, this_stack);
-
-		total_withdrawn := total_withdrawn + this_stack;
-		remaining := remaining - this_stack;
-
-		elem := df.FindElement(key);
-		if(!elem and remaining > 0)
-			SendSysMessage(who, "Cache depleted unexpectedly. Stopping.");
-			break;
-		endif
+		total_withdrawn := total_withdrawn + taken;
+		remaining := remaining - taken;
 	endwhile
 
 	if(total_withdrawn > 0)
@@ -1792,6 +1924,8 @@ function RunOmegaCacheGump(who, access)
 		EraseObjProperty(who, "#omegacache_open");
 	endif
 	SetObjProperty(who, "#omegacache_open", now + 600);
+	// 2026-12-24: so the mark is also taken off a player who lost the connection with the window open
+	Set_Script_Option(SCRIPTOPT_CAN_ACCESS_OFFLINE_MOBILES, 1);
 
 	var view := "categories";
 	var category_map := dictionary;
@@ -1835,7 +1969,7 @@ function RunOmegaCacheGump(who, access)
 			view := "categories";
 
 		elseif(btn == BTN_WITHDRAW)
-			if(!FindAccessibleContainer(who, array{REMOVE_FROM_SECURE}))
+			if(!RecheckCacheAccess(who, access, REMOVE_FROM_SECURE))	// 2026-12-24: at the same house
 				SendSysMessage(who, "You don't have permission to withdraw items.");
 			else
 				var dest := 0;
@@ -1869,7 +2003,7 @@ function RunOmegaCacheGump(who, access)
 			endif
 
 		elseif(btn >= BTN_TAKE_BASE)
-			if(!FindAccessibleContainer(who, array{REMOVE_FROM_SECURE}))
+			if(!RecheckCacheAccess(who, access, REMOVE_FROM_SECURE))	// 2026-12-24: at the same house
 				SendSysMessage(who, "You don't have permission to withdraw items.");
 			else
 				var to_backpack := (btn >= BTN_TAKE_BP_BASE);

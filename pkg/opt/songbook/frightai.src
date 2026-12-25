@@ -1,5 +1,6 @@
 use uo;
 use npc;
+use cfgfile;
 include "include/client";
 include "include/objtype";
 include "include/skillpoints";
@@ -10,6 +11,7 @@ var npc := Self();
 
 program fright()
 	if(npc)
+		SetAnchor( 0, 0, 0, 0 );	// 2026-12-24: no wander limit while it runs away; its own AI sets it again
 		var originalscript := GetObjProperty(npc, "originalscript");
 		var frightlength := (GetObjProperty(npc, "frightlength")*4);
 		var runfrom := GetObjProperty(npc, "runfrom");
@@ -24,7 +26,10 @@ program fright()
 		endif
 		var loop := 0;
 		while (loop < frightlength);
-			if(opponent)
+			// 2026-12-24: nobody left to run from (logged off or gone), back to its own AI
+			if(!opponent)
+				break;
+			else
 				RunAwayFrom(opponent);
 				loop := loop + 1;
 				sleepms(100);
@@ -40,6 +45,14 @@ function KillAI(npc)
 		EraseObjProperty(npc, "originalscript");
 		EraseObjProperty(npc, "frightlength");
 		EraseObjProperty(npc, "runfrom");
+		// 2026-12-24: without a stored script it takes the script of its template, else it would restart this one forever
+		if(!originalscript || originalscript == ":songbook:frightai")
+			var elem := FindConfigElem( ReadConfigFile( "::npcdesc" ), npc.npctemplate );
+			originalscript := elem.script;
+			if(!originalscript)
+				originalscript := "killpcs";
+			endif
+		endif
 		npc.script := originalscript;
 		RestartScript(npc);
 	endif

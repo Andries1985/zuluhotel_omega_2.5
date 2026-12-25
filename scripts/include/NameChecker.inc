@@ -7,7 +7,7 @@ include ":gumps:include/gumps_ex";
 
 var blacklist := {"developer", "admin", "gm", "cn", "dev", "seer", "coun", "counselor", "game master", "gamemaster", "administrator", "dev"};
 // Fallback/baseline town list, used if regions.cfg lookup below fails for any reason.
-// Kept in sync conceptually with GetKnownTownNames(), which also pulls every City=1
+// Kept in sync conceptually with GetKnownTownNames(), which also pulls every "Type City"
 // region from regions.cfg (including player-run townstone regions) so the block covers
 // custom town names too, not just the classic built-in cities.
 var bLTowns := {"vesper", "minoc", "ocllo", "occlo", "cove", "jhelom", "nujel'm", "britain", "trinsic", "moonglow", "elven town", "nujelm", "magincia", "buccaneer's den", "serpent's hold", "skara brae", "yew", "buccaneers den", "serpents hold"};
@@ -22,7 +22,7 @@ Set_Script_Option(SCRIPTOPT_NO_RUNAWAY, 1);
 // name via Citizenship() in townstones/tstone.src, lowercased and apostrophe-stripped.
 // Pulls from three sources so it stays correct even for player-run towns:
 //  1. bLTowns - static fallback (original built-in cities)
-//  2. config/regions.cfg City=1 entries - the actual source townstones are created from
+//  2. regions/regions.cfg "Type City" entries - the actual source townstones are created from
 //  3. GetGlobalProperty("townlist") - covers a townstone whose region entry was later removed
 //
 // Cached (per-program + GlobalProperty, same shape as the areas package's caches):
@@ -33,7 +33,8 @@ Set_Script_Option(SCRIPTOPT_NO_RUNAWAY, 1);
 // which is what caused the ~50 second rename-gump hang.
 var _known_town_names_cache := 0;
 
-const NAMECHECKER_TOWN_CACHE_KEY := "zh.namechecker.knowntownnames";
+// 2026-12-24: with a "#" it is not saved with the world, so a restart really builds the list again
+const NAMECHECKER_TOWN_CACHE_KEY := "#zh.namechecker.knowntownnames";
 
 function GetKnownTownNames()
 	if (_known_town_names_cache)
@@ -60,8 +61,8 @@ function GetKnownTownNames()
 		foreach region_name in GetConfigStringKeys(regions_cfg)
 			var elem := FindConfigElem(regions_cfg, region_name);
 			if (elem)
-				var city_flag := CInt(GetConfigString(elem, "City"));
-				if (city_flag == 1)
+				// 2026-12-24: regions.cfg marks a town with "Type City"
+				if (lower(CStr(GetConfigString(elem, "Type"))) == "city")
 					var rname := lower(StrReplace(region_name, "'", ""));
 					if (rname && !(rname in names))
 						names.append(rname);
@@ -84,6 +85,7 @@ function GetKnownTownNames()
 	endif
 
 	_known_town_names_cache := names;
+	EraseGlobalProperty("zh.namechecker.knowntownnames");	// 2026-12-24: the old saved list, no longer read
 	SetGlobalProperty(NAMECHECKER_TOWN_CACHE_KEY, names);
 	return names;
 endfunction
@@ -150,14 +152,23 @@ function IsNameTaken(candidate_name, exclude_serial := 0)
 	var target_name := NormalizeNameForCompare(StripTownSuffix(candidate_name, town_names));
 	var accounts := ListAccounts();
 
+	// 2026-12-24: a name can only be the same when it holds the first word of the wanted one, so the town suffix
+	// and the spaces are only worked out for those few names
+	var first_word := SplitWords(target_name)[1];
+	if (!first_word)
+		first_word := target_name;
+	endif
+
 	foreach account_name in accounts
 		var account := FindAccount(account_name);
 		var i := 1;
 		repeat
 			var ch := account.getcharacter(i);
 			if (ch && ch.serial != exclude_serial)
-				if (NormalizeNameForCompare(StripTownSuffix(ch.name, town_names)) == target_name)
-					return 1;
+				if (find(lower(ch.name), first_word, 0))
+					if (NormalizeNameForCompare(StripTownSuffix(ch.name, town_names)) == target_name)
+						return 1;
+					endif
 				endif
 			endif
 			i := i + 1;
@@ -234,8 +245,24 @@ if (valid == 0)
 	return {0, "illegal characters"};
 endif;
 
+// 2026-12-24: the search through every character is skipped while a character still has the name that passed it
+// before ("NameChecked"). Every new name is searched for when it is chosen, so a later double is found there.
+var own_name := 0;
+if (who)
+	if (who.name == name)
+		own_name := 1;
+		if (GetObjProperty(who, "NameChecked") == name)
+			return 1;
+		endif
+	endif
+endif
+
 if (IsNameTaken(name, who.serial))
 	return {0, "duplicate"};
+endif
+
+if (own_name && name != "AlreadyUsed")
+	SetObjProperty(who, "NameChecked", name);
 endif
 
 return 1;

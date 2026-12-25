@@ -10,6 +10,8 @@
 //   PH_EndTime           - systime at which the active powerhour ends
 //   PH_Source            - what started it: "scheduled", "bonus" or "admin"
 //   PH_Pending           - type currently in its 2-minute warning
+//   PH_PendingSource     - what started the one in PH_Pending
+//   PH_LastSlot          - the most recent weekly slot already run or written off
 //   PH_Request           - type an admin asked to start (consumed by the scheduler)
 //   PH_SecondChance      - 1 when a bonus powerhour has been granted and is waiting to start
 //   PH_StartTime         - weekly schedule anchor (absent = the original Sunday 19:00 GMT)
@@ -38,6 +40,8 @@ const PH_REFERENCE_SUNDAY := 1543104000;
 const PH_DURATION        := 3600; // seconds a powerhour lasts
 const PH_WARNING_SECONDS := 120;  // broadcast lead time before a powerhour starts
 const PH_TICK_SECONDS    := 60;   // scheduler poll interval
+// 2026-12-24: a weekly powerhour whose moment passed is still run when that was at most this long ago
+const PH_CATCHUP_SECONDS := 21600;
 
 const PH_TYPE_NONE  := 0;
 const PH_TYPE_HUNT  := 1;
@@ -54,6 +58,8 @@ const PH_GPROP_REQUEST    := "PH_Request";
 const PH_GPROP_SECOND     := "PH_SecondChance";
 const PH_GPROP_START_TIME := "PH_StartTime";
 const PH_GPROP_SCHEDULER  := "PH_SchedulerPID";
+const PH_GPROP_PENDING_SOURCE := "PH_PendingSource";
+const PH_GPROP_LAST_SLOT  := "PH_LastSlot";
 
 const PH_SOURCE_SCHEDULED := "scheduled";
 const PH_SOURCE_BONUS     := "bonus";
@@ -211,6 +217,11 @@ function PH_SetSchedule(weekday, hour, minute)
 	endif
 	var anchor := PH_REFERENCE_SUNDAY + (weekday * PH_DAY) + (hour * PH_HOUR) + (minute * PH_MINUTE);
 	SetGlobalProperty(PH_GPROP_START_TIME, anchor);
+	// 2026-12-24: a moved schedule doesn't catch up a moment that only exists under the new time
+	var previous := PH_PreviousSlot(POLCore().systime);
+	if(previous > PH_LastSlot())
+		SetGlobalProperty(PH_GPROP_LAST_SLOT, previous);
+	endif
 	return anchor;
 endfunction
 
@@ -236,6 +247,19 @@ function PH_SecondsUntilScheduled(time_now)
 		elapsed := elapsed + PH_WEEK;
 	endif
 	return PH_WEEK - elapsed;
+endfunction
+
+// 2026-12-24: the upcoming weekly slot (systime), the one before it, and the last one that was handled.
+function PH_NextSlot(time_now)
+	return CInt(time_now) + PH_SecondsUntilScheduled(time_now);
+endfunction
+
+function PH_PreviousSlot(time_now)
+	return PH_NextSlot(time_now) - PH_WEEK;
+endfunction
+
+function PH_LastSlot()
+	return CInt(GetGlobalProperty(PH_GPROP_LAST_SLOT));
 endfunction
 
 // True while we are inside the warning window just before the scheduled moment.

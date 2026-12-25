@@ -140,10 +140,10 @@ function MakeUpgrade(character, materialRequest, smithyretort)
 			skilltype := SKILLID_BLACKSMITHY;
 		elseif(IsLog(ObjtypeStruct(mat2Request.objtype)))
 			material_cfg := ReadConfigFile( ":carpentry:carpentry" );
-			skilltype := SKILLID_TAILORING;
+			skilltype := SKILLID_CARPENTRY;
 		elseif(IsHide(mat2Request.objtype))
 			material_cfg := ReadConfigFile( ":tailoring:tailoring" );
-			skilltype := SKILLID_CARPENTRY;
+			skilltype := SKILLID_TAILORING;
 		else
 			SendSysMessage( character , "You can't make anything with that." );
 			return 0;
@@ -193,8 +193,9 @@ function MakeUpgrade(character, materialRequest, smithyretort)
 
 	//Require half resources during Crafting PH
 	if(GetGlobalProperty("PHC") || GetObjProperty(character, "#PPHC"))
-		mat1_qty := Cint(Ceil(mat1_qty/2));
-		mat2_qty := Cint(Ceil(mat2_qty/2));
+		// 2026-12-24: half is rounded up, never below 1
+		mat1_qty := Cint(Ceil(CDbl(mat1_qty)/2));
+		mat2_qty := Cint(Ceil(CDbl(mat2_qty)/2));
 	endif
 
 	var item_diff := item_elem.Skill;
@@ -240,15 +241,17 @@ function MakeUpgrade(character, materialRequest, smithyretort)
 				endif
 			endif
 
-			ConsumeResource( character, mat1Request, mat1_qty );
-			ConsumeResource( character, mat2Request, mat2_qty );
+			// 2026-12-24: both materials or none; without payment nothing is made
+			if( !ConsumeTwoResources( character, mat1Request, mat1_qty, mat2Request, mat2_qty ) )
+				break;
+			endif
 			if( product_type == 0x8B05 )
 				SubtractAmount( empty_flask, 1 );
 			endif
-			var newitem := CreateItemInBackpack(character, product_type);
+			var newitem := CreateInPackOrAtFeet(character, product_type);
 			if (!newitem)
 				SendSysMessage( character , "Couldn't place the product in your backpack." );
-				return 0;
+				break;
 			endif
 			
 			if( product_type == 0x8B05 )
@@ -328,8 +331,9 @@ function MakeUpgrade(character, materialRequest, smithyretort)
 			var destroy1 := CInt( mat1_qty * destroy/100 );
 			var destroy2 := CInt( mat2_qty * destroy/100 );
 
-			ConsumeResource( character, mat1Request, destroy1 );
-			ConsumeResource( character, mat2Request, destroy2 );
+			if( !ConsumeTwoResources( character, mat1Request, destroy1, mat2Request, destroy2 ) )
+				break;
+			endif
 			SendSysmessage( character , "You destroyed " + destroy1 + " " + mat1_name + "." );
 			SendSysmessage( character , "You destroyed " + destroy2 + " " + mat2_name + "." );
 		endif

@@ -170,7 +170,7 @@ function Fight( opponent )
 	        (distance(me,opponent) < 20) )
 
 		if (Distance(opponent, master) > range)
-			return RunCircle();
+			return;	// 2026-12-24: back to the circle that called this, not one level deeper
 		endif
 
 		if (!CloseDistance( opponent ) )

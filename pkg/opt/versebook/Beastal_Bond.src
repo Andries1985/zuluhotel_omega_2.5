@@ -64,10 +64,13 @@ program Beastal_Bond(parms)
 	var hit;
 	var animals := {};
 
-	var has_bond := SystemFindObjectBySerial(GetObjProperty(who, "BeastalBond"));
-	if (!has_bond)
+	// 2026-12-25: a number, not the creature itself: a reference to a creature that has died counts as 0, and a bard
+	// viewing it was not brought back
+	var has_bond := 0;
+	if (BondedBeast(who))
+		has_bond := 1;
+	else
 		EraseObjProperty(who, "BeastalBond");
-		has_bond := 0;
 	endif
 
 	// ------------- The looping main effect of the song ------------ \\
@@ -117,7 +120,7 @@ program Beastal_Bond(parms)
 				// means animal is dead, if it got here, it wasn't dead earlier.  Has died since viewing it.
 				// second part means the timer has run out...
 				
-				if (!SystemFindObjectBySerial(GetObjProperty(who, "BeastalBond")) || !GetObjProperty(who, "BeastalBond"))
+				if (!BondedBeast(who) || !GetObjProperty(who, "BeastalBond"))
 					EraseObjProperty(who, "BeastalBond");
 					breakplease := 1; // stop playing
 					break;
@@ -170,6 +173,18 @@ program Beastal_Bond(parms)
 
 endprogram
 
+// 2026-12-25: the creature the bard is bound to, or 0. Without a bond there is no serial to look for.
+function BondedBeast(who)
+
+	var serial := GetObjProperty(who, "BeastalBond");
+	if (!serial)
+		return 0;
+	endif
+
+	return SystemFindObjectBySerial(serial);
+
+endfunction
+
 function ViewBondedBeast(who)
 
 	if (GetObjProperty(who, "#ViewingBeast"))
@@ -177,7 +192,7 @@ function ViewBondedBeast(who)
 	endif
 
 	if (COUNTER >= 3)
-		var beast := SystemFindObjectBySerial(GetObjProperty(who, "BeastalBond"));
+		var beast := BondedBeast(who);
 		Start_Script(":versebook:Beast_Bond_View", {who, beast});
 	else
 		SendSysMessage(who, "Establishing a pathway into the creatures mind... "+(3-COUNTER));

@@ -44,14 +44,15 @@ if(!ReserveItem(mapitem)) return; endif
 
 	foreach mapdef in mapdefs
 		if (mapdef[1] == mapname)
-			releaseitem(mapitem);
-			var destroy := DestroyItem (mapitem);
-			if(!destroy)
+			// 2026-12-24: the open map is made first, then one rolled-up map is taken from the stack
+			var newmap := makemap( who, mapdef );
+			if( !newmap )
+				SendSysMessage( who, "Your backpack is full." );
 				return;
 			endif
-			makemap( who, mapdef );
-			//releaseitem(mapitem);
-			//DestroyItem (mapitem);
+			if( !SubtractAmount( mapitem, 1 ) )
+				DestroyItem( newmap );
+			endif
 			return;
 		endif
 	endforeach
@@ -61,6 +62,9 @@ endprogram
 
 function makemap( who, mapdef )
 	var map := CreateItemInBackpack( who, UOBJ_MAP1 );
+	if( !map )
+		return 0;
+	endif
 	map.desc := "map of " + mapdef[2];
 	map.xwest := mapdef[3];
 	map.ynorth := mapdef[4];
@@ -68,4 +72,5 @@ function makemap( who, mapdef )
 	map.ysouth := mapdef[6];
 	map.gumpwidth := mapdef[7];
 	map.gumpheight := mapdef[8];
+	return map;
 endfunction

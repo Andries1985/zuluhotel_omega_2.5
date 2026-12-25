@@ -5,6 +5,7 @@ include "include/spelldata";
 include "include/classes";
 include "include/client";
 include "include/attributes";
+include "include/housetravel";	// 2026-12-24: FindHouseAtSpot
 
 program cast_summon( parms, spell_id )
 
@@ -26,14 +27,16 @@ program cast_summon( parms, spell_id )
 
 	else
         caster := parms;
-		if (IsPaladin(caster))
-			SendSysMessage(caster, "Paladins may not cast this spell!");
-			return 0;
-		endif
 		// For scrolls, StartSpellScript isn't working >:(
 		if (TypeOf(parms) == "Array")
 			caster := parms[1];
 			spell_id := parms[2];
+		endif
+		// 2026-12-24: after the unpack, so the rule holds for scrolls too; the scroll's casting options end here
+		if (IsPaladin(caster))
+			SendSysMessage(caster, "Paladins may not cast this spell!");
+			EraseObjProperty(caster, CASTINGOPT_PROP_NAME);
+			return 0;
 		endif
 		if (TryToCast( caster, spell_id ) != SUCCESS);
 			EraseObjProperty(caster, "#Casting");
@@ -51,12 +54,19 @@ program cast_summon( parms, spell_id )
         if (!cast_loc)
             return;
         endif
+		// 2026-12-24: not in a house or on a boat, like the other summoning spells
+		if( FindHouseAtSpot( cast_loc.x, cast_loc.y, cast_loc.z, cast_loc.realm ) )
+			SendSysMessage( caster, "Can't summon creatures inside multis." );
+			EraseObjProperty( caster, "#Casting" );
+			return 0;
+		endif
 	endif
 
 	var thecreature := "bladespirit";
 	var thecritter := CreateNPCfromTemplate(thecreature, cast_loc.x, cast_loc.y,cast_loc.z);
 
 	setobjproperty(thecritter, "summoned",1);
+	thecritter.saveonexit := 0;	// 2026-12-24: only this script ends it, so it must not outlive a restart
 	setobjproperty(thecritter, "master",caster.serial);
 	PlaySoundEffect(thecritter,SFX_SPELL_BLADE_SPIRIT);
 	thecritter.setmaster( thecritter );

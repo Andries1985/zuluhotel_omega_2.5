@@ -5,6 +5,7 @@ use basic;
 use datafile;
 use cfgfile;
 include ":gumps:gumps";
+include ":townstone:citizens";
 
 const TOWNSTONE_DATAFILE := ":townstone:townstone_data";
 const PLAYERTOWNS_CFG := ":townstone:playertowns";
@@ -244,15 +245,15 @@ function GetCityRegionsFromConfig()
 			continue;
 		endif
 
-		var city_raw := GetConfigString(elem, "City");
-		if(city_raw.errortext)
-			continue;
-		endif
-		if(CInt(city_raw) != 1)
+		// 2026-12-24: regions.cfg marks a town with "Type City"; its name as the town stones write it
+		if(Lower(CStr(GetConfigString(elem, "Type"))) != "city")
 			continue;
 		endif
 
-		city_regions.append(CStr(region_name));
+		var town_name := TownNameOfRegion(region_name);
+		if(town_name)
+			city_regions.append(town_name);
+		endif
 	endfor
 
 	return city_regions;

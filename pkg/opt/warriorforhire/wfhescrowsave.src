@@ -1,7 +1,7 @@
 // Files a decayed Warrior for Hire corpse's bundled gear into escrow.
 //
-// Started by scripts/control/corpsedecay.src with { payout_pack, owner_serial, corpse_serial }.
-// The decay script only bundles the corpse's root items into a backpack and hands off here, so
+// Started by EscrowWarriorForHireGear (wfhcommon.inc) with { payout_packs, owner_serial, corpse_serial }.
+// The caller only bundles the corpse's root items into backpacks and hands off here, so
 // the per-corpse decay processes never carry the escrow/datafile includes themselves.
 use uo;
 use os;
@@ -11,15 +11,29 @@ include "util/bank";	// FindBankBox for the filing-failure fallback
 
 program wfhescrowsave(parms)
 
-	var payout := parms[1];
+	// 2026-12-24: one pack after the other, the High Priest asks the fee for the first one only
+	var payouts := parms[1];
 	var ownerserial := CInt(parms[2]);
 	var sourceserial := CInt(parms[3]);
+
+	var filed := 0;
+	foreach payout in payouts
+		if (FilePayoutPack(payout, ownerserial, sourceserial, (filed > 0)))
+			filed := filed + 1;
+		endif
+	endforeach
+
+	return filed;
+
+endprogram
+
+function FilePayoutPack(payout, ownerserial, sourceserial, feepaid)
 
 	if (!payout)
 		return 0;
 	endif
 
-	if (!WFH_SaveToEscrow(payout, ownerserial, sourceserial))
+	if (!WFH_SaveToEscrow(payout, ownerserial, sourceserial, feepaid))
 		// Could not file it. The gear goes to the owner's bank box rather than being destroyed
 		// or left on the ground for anyone to loot; only if even that fails does it stay put.
 		var owner := SystemFindObjectBySerial(ownerserial, SYSFIND_SEARCH_OFFLINE_MOBILES);
@@ -37,4 +51,4 @@ program wfhescrowsave(parms)
 
 	return 1;
 
-endprogram
+endfunction

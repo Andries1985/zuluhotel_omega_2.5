@@ -1,4 +1,4 @@
-// Synopsis: Display the current maximum stat and skill cap values
+// Synopsis: Raise every skill cap of a targeted player to 150
 use uo;
 use os;
 
@@ -10,13 +10,18 @@ include "include/spelldata";
 program maxcaps(who)
 	var player;
 	player := Target( who );
-	var matrix := GetObjProperty(player, "pScrollMatrix");
-	var x := 40, y := 30;
-	var skill, cap, i, count := 0;
-	for(i:=0; i<49; i:=i+1)
-        matrix[i] := 20;
+	if( !player.IsA(POLCLASS_MOBILE) or player.IsA(POLCLASS_NPC) )
+		SendSysMessage( who, "Cancelled. Target a player." );
+		return;
+	endif
+	// 2026-12-24: saves the whole matrix, slots 1 to 49, 20 above the base cap of 130 each
+	var matrix := {};
+	var i;
+	for(i:=1; i<=49; i:=i+1)
+		matrix.append(20);
 	endfor
-    SetObjProperty(player, "pScrollMatrix", 20);
+	SetObjProperty(player, "pScrollMatrix", matrix);
+	SendSysMessage( who, "Every skill cap of " + player.name + " is now 150." );
 return;
 
 endprogram

@@ -77,15 +77,10 @@ function CheckMount(me)
 		return;
 	endif
 	
+	// 2026-12-25: a hungry mount throws its rider off and stays theirs (owner's decision). The code that let it go wild
+	// never worked, because dismount() returned 1 instead of the animal.
 	if(Random(10)==1)
-		var it := Dismount(me,mount);
-		if (it)
-			it.script := "barker";
-			EraseObjProperty (it, "master");
-			it.setmaster( 0 );
-			RestartScript(it);
-			printtextabove(it,it.name + " has decided it is better off without a master!");
-		endif
+		Dismount(me,mount);
 	endif
 	set_critical(0);
 
@@ -148,9 +143,10 @@ function CanFeed(me, mount)
 
 	var cfg := readconfigfile("::food");
 	var elem := findconfigelem(cfg,foodtype);
-	var foodarray := GetConfigStringArray(elem,"food");
+	// 2026-12-24: compared as numbers
+	var foodarray := GetConfigIntArray(elem,"food");
 	foreach item in enumerateitemsincontainer(me.backpack)
-		if ( cstr(item.objtype) in foodarray )
+		if ( item.objtype in foodarray )
 			PlaySoundEffect(me,cint(0x3b) + Random(3));
 			SubtractAmount(item,1);
 			PrintTextAbovePrivate(me,"*You feed your mount*",me);
@@ -167,12 +163,13 @@ function CanEat(me)
 
 	var cfg := readconfigfile("::food");
 	var elem := findconfigelem(cfg,"cooked");
-	var foodarray := GetConfigStringArray(elem,"food");
+	// 2026-12-24: compared as numbers, as in CanFeed
+	var foodarray := GetConfigIntArray(elem,"food");
 
 	var hunger := Cint(GetObjProperty(me, "hunger"));
 
 	foreach item in enumerateitemsincontainer(me.backpack)
-		if ( cstr(item.objtype) in foodarray )
+		if ( item.objtype in foodarray )
 			PlaySoundEffect(me,cint(0x3b) + Random(3));
 			PrintTextAbovePrivate(me,"*Yummy!*",me);
 			var foodvalue := cint(GetObjProperty(item,"foodvalue"));

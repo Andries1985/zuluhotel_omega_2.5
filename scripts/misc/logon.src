@@ -8,16 +8,33 @@ include ":areas:include/areafunctions";
 include ":karmafame:karmafame";
 include "include/constants/locations";
 include "include/client";
-
-// Toadstool ADD
-const BANNED_IPS := ":ipban:bannedips";
+include "include/ipban";	// 2026-12-24: CheckIPBan(), one IP ban check for logon, reconnect and .ipban
 
 program logon( who )
 
 	EraseObjProperty(who, "#SettingPH");
 	EraseObjProperty(who, "#LastID");
 	EraseObjProperty(who, "#MerchantID");
-	
+
+	// 2026-12-24: an arena match ends for who logs out, and none survives a restart
+	if(GetObjProperty(who, "pvping"))
+		EraseObjProperty(who, "pvping");
+		who.frozen := 0;
+	endif
+
+	// 2026-12-24: a hold (Astral Storm, Wind's Breath) that a restart cut short ends here
+	if(GetObjProperty(who, "Windsbreath") && !GetObjProperty(who, "#Windsbreath"))
+		EraseObjProperty(who, "Windsbreath");
+		who.frozen := 0;
+	endif
+
+	// 2026-12-24: so does a changed shape (Golem wand, Liche); logoff.src does the same when it runs
+	if(GetObjProperty(who, "origform"))
+		who.graphic := GetObjProperty(who, "origform");
+		EraseObjProperty(who, "origform");
+		who.frozen := 0;
+	endif
+
 	var stafflevel := who.cmdlevel;
 
 	if(stafflevel > 0)
@@ -52,6 +69,12 @@ program logon( who )
 
 	if(!acc.getprop("Release"))
 		acc.eraseprop("acctjail");
+	endif
+
+	// 2026-12-24: logged out during a Color Wars match that is over: the match equipment goes, a prize is
+	// paid, and the player leaves the arena.
+	if(GetObjProperty(who, "cwarring") && !GetGlobalProperty("cwars") && !GetGlobalProperty("cwarsinit"))
+		Start_Script(":colorwars:cwprize", who);
 	endif
 	
 	Print( "logon: " + who.name );
@@ -89,53 +112,6 @@ program logon( who )
 
 endprogram
 
-
-// Check data file for banned ip and kick
-function CheckIPBan(who)
-
-// open banned datafile
-var ipdfile := OpenDataFile( BANNED_IPS );
-
-// open element
-var bannedele := ipdfile.FindElement("BannedIPS");
-var strip := CStr(who.ip);
-
-UnloadDataFile( BANNED_IPS );
-
-var iplist := bannedele.PropNames();
-
-var i := 1;
-var stop;
-
-foreach ip in iplist	
-	if (ip[i] == strip[i]) // If first number is the same, check the whole thing
-
-		repeat
-			// even if this is the first one, it means entire world ban
-			if (CInt(ip[i]) == 2 && CInt(ip[(i+1)]) == 5 && CInt(ip[(i+2)]) == 5)
-				stop := 1;
-				
-				foreach person in EnumerateOnlineCharacters()
-					if (person.cmdlevel > 1)
-						SendSysMessage(person, "Account: "+who.acctname, 3, 53);
-						SendSysMessage(person, "Character: "+who.name, 3, 53);
-						SendSysMessage(person, "Tried logging in but is IP banned. Consider account ban?", 3, 43);
-					endif
-				endforeach
-				DisconnectClient( who );
-
-			elseif (strip[i] == ip[i])
-				i := i + 1;
-			else
-				stop := 1;
-			endif
-		until (stop || i > 100); //failsafe
-		stop := 0;
-		i := 1;	
-	endif
-endforeach
-
-endfunction
 
 function RemoveLogoff( mobile )
 

@@ -106,6 +106,11 @@ function ProcessArrayProp( who )
 	
 	while( counter <= array_length )
 		var data	:= RequestInput( who , who.backpack , "What is the data for the element #" + counter + "?" );
+		// 2026-12-24: ESC (or a lost connection) ends the command, only a wrong type asks again
+		if( !data )
+			SendSysMessage( who , "Cancelled." );
+			return 0;
+		endif
 		var splited	:= Splitwords( data );
 		var type	:= splited[1];
 		var val	:= splited[2];

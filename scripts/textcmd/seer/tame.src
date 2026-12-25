@@ -7,6 +7,11 @@ program tame( who )
 
     SendSysmessage( who , "Tame what?" );
     var npc := Target( who );
+    // 2026-12-24: NPCs only
+    if( !npc.isa(POLCLASS_NPC) )
+        SendSysMessage( who , "That is not an NPC." );
+        return;
+    endif
 
     WarnManagerOfNpcDeath(npc);
     SetObjProperty( npc , "master" , who.serial );

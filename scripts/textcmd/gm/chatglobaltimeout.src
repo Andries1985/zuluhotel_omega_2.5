@@ -11,9 +11,11 @@ program chatglobaltimeout( who , time )
 		return;
 	endif
 	
-	time:=CInt(time*60);
+	time:=CInt(time); // 2026-12-24: minutes; made into seconds once, below
 
-	SetGlobalProperty( "ChatClosed", 1 );
+	// 2026-12-24: the property holds the time the period ends, so it also ends when the server restarted meanwhile
+	var ends := ReadGameClock() + time*60 + 1;
+	SetGlobalProperty( "ChatClosed", ends );
     Broadcast( "Chat has been shut down for "+time+" minutes.", FONT_BOLD, 33 );
     Broadcast( "Breaking the rules in chat can lead to jail time or even banning of your accounts.", FONT_BOLD, 33 );
     Broadcast( "Behave better next time, punishment can be both personal and global.", FONT_BOLD, 33 );
@@ -22,7 +24,10 @@ program chatglobaltimeout( who , time )
 	Sleep(1);
 	Sleep(time*60);
 
-	EraseGlobalProperty( "ChatClosed" );
+	// 2026-12-24: only the run that set this period ends it
+	if( CInt( GetGlobalProperty( "ChatClosed" ) ) == ends )
+		EraseGlobalProperty( "ChatClosed" );
+	endif
 
 endprogram
 

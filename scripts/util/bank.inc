@@ -43,6 +43,9 @@ function WipeBankBox( character )
 
 	var bank_obj_name := "Bankbox of " + character.serial;
 
+	// 2026-12-24: lets FindBankBox make a new, empty box the next time
+	EraseObjProperty(character, "StupidBankFix");
+
 	return DestroyRootItemInStorageArea( worldbank, bank_obj_name );
 
 endfunction

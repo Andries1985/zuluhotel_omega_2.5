@@ -49,7 +49,7 @@ var layout := array(
 	"text     80  28  400 4          ",
       "text    125  28  400 5          ",
       "text    280  28  400 6          ",
-	"button 880  7   2360 2362 1  0 1021", //710 old
+	"button 880  7   2360 2362 1  0 4", //710 old; 2026-12-24: was 1021, an id the 102nd entry also has
 	"button 365  286 2117 2118 0  1 0", // 225 +30
 	"button 385  286 2117 2118 0  2 0",
 	"button 405  286 2117 2118 0  3 0",
@@ -89,6 +89,15 @@ program textcmd_pagegm( who )
 		if (posicao == 1)
 			layout[offset] := cstr("page " + pagina);
 			offset := offset +1;
+			// 2026-12-24: previous and next, so every entry can be reached (nine per page)
+			if (pagina > 1)
+				layout[offset] := "button 335 286 5537 5538 0 " + (pagina - 1) + " 0";
+				offset := offset +1;
+			endif
+			if (i + 9 < pagenum)
+				layout[offset] := "button 570 286 5540 5541 0 " + (pagina + 1) + " 0";
+				offset := offset +1;
+			endif
 			pagina := pagina +1;
 		      yoffset := 65;
 		endif
@@ -132,7 +141,7 @@ program textcmd_pagegm( who )
 
 
 	var box := SendDialogGump( who, layout, data );
-	if (box[0] == 1021)
+	if (box[0] == 4)
 		EraseGlobalProperty("gmpages");
 		SendSysMessage(who, "All pages were wiped");
 		return;
@@ -158,10 +167,31 @@ program textcmd_pagegm( who )
 		MoveObjectToLocation( who, cint(char.x), cint(char.y), cint(char.z), char.realm, MOVEOBJECT_FORCELOCATION );
 		sendSysMessage(who, "Going to " + char.name);
 	elseif(CmdGump == 2)
-		gmpages.erase((IndexPage*2)-1);
-		gmpages.erase((IndexPage*2)-1);
-		SetGlobalProperty("gmpages", gmpages);
-		SendSysMessage(who, "Page Deleted");
+		// 2026-12-24: take this page out of the queue as it is now, others may have paged while the list was open
+		var pagetext := gmpages[IndexPage*2];
+		var found := 0;
+		set_critical(1);
+		var queue := GetGlobalProperty("gmpages");
+		if (!queue)
+			queue := {};
+		endif
+		for(i:=1; i<queue.size(); i:=i+2)
+			if (queue[i] == ChSerial and queue[i+1] == pagetext)
+				found := i;
+				break;
+			endif
+		endfor
+		if (found)
+			queue.erase(found);
+			queue.erase(found);
+			SetGlobalProperty("gmpages", queue);
+		endif
+		set_critical(0);
+		if (found)
+			SendSysMessage(who, "Page Deleted");
+		else
+			SendSysMessage(who, "That page is no longer in the queue.");
+		endif
 	elseif(CmdGump == 3)
 		var themessage := requestinput(who, who.backpack, "What message would you like to send to " + char.name + "?");
 		if (!themessage)

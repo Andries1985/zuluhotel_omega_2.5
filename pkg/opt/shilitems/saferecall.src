@@ -34,7 +34,16 @@ program item_cast_spell( who, item )
 		return;
 	endif
 
-	MoveObjectToLocation( who, 1475, 1645, 20, "britannia" );
+	// 2026-12-24: one recall costs one charge, and only when it worked
+	if( !MoveObjectToLocation( who, 1475, 1645, 20, "britannia" ) )
+		SendSysMessage( who, "The recall fails." );
+		ReleaseItem( item );
+		PlaySoundEffect( who, 0x05d);
+		return;
+	endif
+	if( !GetObjProperty( item, "RequireNoCharges" ) )
+		SetObjProperty( item, "charges", CInt(GetObjProperty( item, "charges" )) - 1 );
+	endif
 	PlaySoundEffect( who, SFX_SPELL_RECALL2 );
 	SetObjProperty( item, "#next_use", CInt(ReadGameClock()+DELAY_BETWEEN_USE) );
 	
@@ -67,9 +76,6 @@ function UseOkay(who, item, delay)
 		if( !charges )
 			PrintTextAbovePrivate( item, "That is out of charges", who );
 			return 0;
-		else
-			charges := charges - 1;
-			SetObjProperty( item, "charges", charges );
 		endif
 	endif
 	

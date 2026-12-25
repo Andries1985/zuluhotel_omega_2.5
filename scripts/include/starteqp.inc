@@ -67,7 +67,7 @@ set_script_option( SCRIPTOPT_NO_RUNAWAY, 1 );
 //Touched by Dev Alryc 04-11-2026
 function MakeLoot( corpse , lootgroup := 0, magic_chance_default := 0, magic_level_default := 0 )
 
-	UnloadConfigFile( "::nlootgroup" );
+	// 2026-12-24: read from the config cache; after editing the file use .unloadcfg ::nlootgroup
 	starteqp_cfg := ReadConfigFile( "::nlootgroup" );
 	
 	if( lootgroup )
@@ -1433,7 +1433,7 @@ function CreateFromRandomString( who, desc )
           		  	if( !items[n] )
 					repeat 
 						n := RandomDiceStr( "1d"+len(items) );
-					until (n != 0);
+					until( items[n] );	// 2026-12-24: roll on until an item that wasn't given yet; count is at most len(items)
 				endif
 			
              	   		CreateFromItemString( who , items[n] );
@@ -1884,8 +1884,8 @@ function ApplyDmgMod( item )
 		elseif (power < 20000)
 			n := 4;
 
-		// 40% chance
-		elseif (power < 30000)
+		// 40% chance (2026-12-24: 20000 to 60000, as this line says)
+		elseif (power < 60000)
 			n := 5;
 
 		// 40% chance
@@ -2201,8 +2201,8 @@ function ApplyHPMod( item )
 		elseif (power < 20000)
 			n := 4;
 
-		// 40% chance
-		elseif (power < 30000)
+		// 40% chance (2026-12-24: 20000 to 60000, as this line says)
+		elseif (power < 60000)
 			n := 5;
 
 		// 40% chance
@@ -2495,8 +2495,8 @@ function ApplyARMod( item )
 		elseif (power < 20000)
 			n := 4;
 
-		// 40% chance
-		elseif (power < 30000)
+		// 40% chance (2026-12-24: 20000 to 60000, as this line says)
+		elseif (power < 60000)
 			n := 5;
 
 		// 40% chance
@@ -2798,8 +2798,8 @@ function ApplyMiscArMod( item )
 		elseif (power < 20000)
 			n := 4;
 
-		// 40% chance
-		elseif (power < 30000)
+		// 40% chance (2026-12-24: 20000 to 60000, as this line says)
+		elseif (power < 60000)
 			n := 5;
 
 		// 40% chance
@@ -6388,7 +6388,8 @@ function SetHitscript( item , n , multiplier )
 		if( !CPropVal )
 			var power := (Random(10)+1) * magiclevel;
 			CPropVal := Cint(power / 6);
-			var mult := onhitcfg[n].Multiplier;
+			// 2026-12-24: from the weapon list (hitscriptdesc.cfg), like everything else here
+			var mult := hitscriptcfg[n].Multiplier;
 			if( mult )
 				CPropVal := Cint(CPropVal * mult);
 			endif

@@ -480,37 +480,31 @@ function DoSomething( character , tool )
 							break;
 					endcase
 				elseif( Random(15) < 1 && (IsInGuardedArea(character) || IsInSafeArea(character)) )
+					// 2026-12-24: one gem here, half of what is found outside
+					amount := 1;
 					case(RandomInt(8))
 						0:	objtype := 0x213f;
-							amount := 2;
 							msg := "You find a dark sapphire gem!";
 							break;
 						1:	objtype := 0x2140;
-							amount := 2;
 							msg := "You find a turquoise gem!";
 							break;
 						2:	objtype := 0x2141;
-							amount := 2;
 							msg := "You find a perfect emerald gem!";
 							break;
 						3:	objtype := 0x2142;
-							amount := 2;
 							msg := "You find an ecru citrine gem!";
 							break;
 						4:	objtype := 0x2143;
-							amount := 2;
 							msg := "You find a white pearl gem!";
 							break;
 						5:	objtype := 0x2144;
-							amount := 2;
 							msg := "You find a fire ruby gem!";
 							break;
 						6:	objtype := 0x2145;
-							amount := 2;
 							msg := "You find a blue diamond gem!";
 							break;
 						7:	objtype := 0x2146;
-							amount := 2;
 							msg := "You find a brilliant amber gem!";
 							break;
 					endcase
@@ -642,37 +636,31 @@ function DoSomething( character , tool )
 							break;
 					endcase
 				elseif( Random(15) < 1 && (IsInGuardedArea(character) || IsInSafeArea(character)) )
+					// 2026-12-24: one gem here, half of what is found outside
+					amount := 1;
 					case(RandomInt(8))
 						0:	objtype := 0x213f;
-							amount := 2;
 							msg := "You find a dark sapphire gem!";
 							break;
 						1:	objtype := 0x2140;
-							amount := 2;
 							msg := "You find a turquoise gem!";
 							break;
 						2:	objtype := 0x2141;
-							amount := 2;
 							msg := "You find a perfect emerald gem!";
 							break;
 						3:	objtype := 0x2142;
-							amount := 2;
 							msg := "You find an ecru citrine gem!";
 							break;
 						4:	objtype := 0x2143;
-							amount := 2;
 							msg := "You find a white pearl gem!";
 							break;
 						5:	objtype := 0x2144;
-							amount := 2;
 							msg := "You find a fire ruby gem!";
 							break;
 						6:	objtype := 0x2145;
-							amount := 2;
 							msg := "You find a blue diamond gem!";
 							break;
 						7:	objtype := 0x2146;
-							amount := 2;
 							msg := "You find a brilliant amber gem!";
 							break;
 					endcase

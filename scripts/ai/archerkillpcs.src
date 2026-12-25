@@ -46,9 +46,15 @@ function CloseDistance( opponent )
 		sleepdelay := GetSpeed(me, MoveSpeed);
 	endif
 
+	var d := distance(me, opponent);
+
+	// 2026-12-24: the opponent stepped away again: take the stowed weapon back
+	if ( d > 1 )
+		RedrawBow();
+	endif
+
 	var archerymovement := HasBow();
 
-	var d := distance(me, opponent);
 	if ( d > 15 )
 		RunToward( opponent );
 		Sleepms(sleepdelay);
@@ -66,6 +72,7 @@ function CloseDistance( opponent )
 	else
 		if (d == 1)
 			ChangeWeapons();
+			return 1;
 		elseif ( d < 4 )
 			RunAwayFrom(opponent);
 			Sleepms(sleepdelay);
@@ -117,16 +124,27 @@ function HasBow()
 
 endfunction
 
+// 2026-12-24: what it puts away is remembered (archersetup.inc), so RedrawBow() takes the same weapon back
 function ChangeWeapons()
 
-	var weapon := GetEquipmentByLayer(me,LAYER_HAND1);
-	var shield := GetEquipmentByLayer(me,LAYER_HAND2);
+	StowWeapons();
+	SetObjProperty(me, "#StowedAt", ReadGameClock());
 
-	if (weapon)
-		MoveItemToContainer(weapon, me.backpack);
+endfunction
+
+// Takes its own weapon back, at least 2 seconds after it was put away and only with ammunition left
+function RedrawBow()
+
+	if (!GetObjProperty(me, "StowedWeapons"))
+		return;
 	endif
-	if (shield)
-		MoveItemToContainer(shield, me.backpack);
+	if (ReadGameClock() < CInt(GetObjProperty(me, "#StowedAt")) + 2)
+		return;
 	endif
+	if (!FindObjtypeInContainer(me.backpack, CInt(ammotype)))
+		return;
+	endif
+
+	TakeStowedWeapons();
 
 endfunction

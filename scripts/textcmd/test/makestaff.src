@@ -171,8 +171,15 @@ case (lvl)
 	default: lvlname := "";
 endcase
 
+// 2026-12-24: back to player: only the title goes, and no space is left in front of the name
+if (!lvlname)
+	if ((name[1] in names) && (len(name) > 1))
+		name.erase(1);
+	endif
+	lvlname := name[1];
+
 // It's a promotion from a previous staff level, easy
-if (name[1] in names)
+elseif (name[1] in names)
 	name[1] := lvlname;
 
 // No title found in names, name[1] is probably the persons name
