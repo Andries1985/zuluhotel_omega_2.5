@@ -105,7 +105,7 @@ program cast_controlundead( parms )
 	var duration := ModifyWithMagicEfficiency( caster , GetEffectiveSkill( caster , SKILLID_MAGERY ) * 3 );
 	var protect := GetResultingPlaneProtection( cast_on , plane );
 	if( protect )
-		duration := duration - ( duration * protect * 0.25 );
+		duration := CInt( duration * ( 100 - protect ) / 100 );	// 2026-12-24: necro protection is a percentage
 		if( duration < 1 )
 			SendSysmessage( caster , "This undead is immuned to your spell!" );
 			EraseObjProperty( caster , "#Casting" );

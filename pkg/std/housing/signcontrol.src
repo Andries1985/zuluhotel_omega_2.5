@@ -48,7 +48,8 @@ program SignListener( sign )
 		// checks for banner people
 		var count := 0;
 		foreach mobile in ( house.mobiles )
-			if( mobile.serial in bans )
+			// 2026-12-24: never the owner, the list can still be the one from before a transfer
+			if( (mobile.serial in bans) and (mobile.serial != CInt(GetObjProperty( house , "ownerserial" ))) )
 				MoveObjectToLocation( mobile, sign.x, sign.y, (sign.z-5), sign.realm ,MOVEOBJECT_FORCELOCATION );
 			endif
 			if(mobile.isa(POLCLASS_NPC) and (GetObjProperty(mobile, "Boss") or GetObjProperty(mobile, "SuperBoss") or GetObjProperty(mobile, "Champion")))

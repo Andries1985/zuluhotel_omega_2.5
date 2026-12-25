@@ -1,0 +1,112 @@
+// 2026-12-24: a deleted character gives up its citizenship, vote, candidacy and mayorship.
+// Run by the server before the character is removed; nothing in here may Sleep.
+use uo;
+use os;
+use datafile;
+
+include ":townstone:citizens";
+
+program ondelete(who)
+	var df := OpenDataFile(":townstone:townstone_data");
+	if(!df)
+		return;
+	endif
+
+	foreach region_key in (df.Keys())
+		var elem := df.FindElement(region_key);
+		if(elem)
+			var stone := SystemFindObjectBySerial(CInt(elem.GetProp("stone_serial")));
+			if(stone and stone.objtype == 0xa320)
+				if(RemoveFromStone(stone, who))
+					StoreStoneState(elem, stone);
+				endif
+			endif
+		endif
+	endforeach
+
+	UnloadDataFile(":townstone:townstone_data");
+endprogram
+
+// Returns 1 when something on the stone changed.
+function RemoveFromStone(stone, who)
+	var changed := 0;
+	var election := CInt(GetObjProperty(stone, "eleicao"));
+	var votes := CInt(GetObjProperty(stone, "votos"));
+
+	var citizen_list := LoadCitizenList(stone);
+	if(RemoveCitizenChar(citizen_list, who.serial))
+		SetObjProperty(stone, "citizen", citizen_list);
+		SetObjProperty(stone, "populacao", citizen_list.size());
+		changed := 1;
+	endif
+
+	// The candidacy first: it also moves the votes for the other candidates along.
+	var candidate_list := GetObjProperty(stone, "candidatos");
+	if(election and candidate_list)
+		var candidates_before := candidate_list.size();
+		votes := votes - WithdrawCandidate(stone, candidate_list, who.serial);
+		if(candidate_list.size() != candidates_before)
+			changed := 1;
+		endif
+	endif
+
+	// This character's own vote. A vote kept under the account name stays with the account.
+	foreach runa in EnumerateItemsInContainer(stone)
+		if(runa.objtype == 0xa321)
+			if(CInt(GetObjProperty(runa, "serial")) == CInt(who.serial))
+				if(DestroyItem(runa))
+					votes := votes - 1;
+					changed := 1;
+				endif
+			endif
+		endif
+	endforeach
+
+	if(CInt(GetObjProperty(stone, "mayorserial")) == CInt(who.serial))
+		EraseObjProperty(stone, "mayor");
+		EraseObjProperty(stone, "mayorserial");
+		SetObjProperty(stone, "nextcitizenelection", 0);
+		changed := 1;
+	endif
+
+	if(changed and (election or GetObjProperty(stone, "pleibicito")))
+		if(votes < 0)
+			votes := 0;
+		endif
+		SetObjProperty(stone, "votos", votes);
+
+		var percent := 0;
+		var people := CInt(GetObjProperty(stone, "populacao"));
+		if(people > 0)
+			percent := CInt((votes * 100) / people);
+		endif
+		SetObjProperty(stone, "votepercent", percent);
+	endif
+
+	return changed;
+endfunction
+
+// The town's entry in the townstone datafile, as TouchTownstoneRegionEntry in tstone.src writes it.
+function StoreStoneState(elem, stone)
+	var mayor_state := GetObjProperty(stone, "mayor");
+	if(!mayor_state)
+		mayor_state := "No mayor";
+	endif
+	var candidatos_state := GetObjProperty(stone, "candidatos");
+	if(!candidatos_state)
+		candidatos_state := {};
+	endif
+	var citizen_state := GetObjProperty(stone, "citizen");
+	if(!citizen_state)
+		citizen_state := {};
+	endif
+
+	elem.SetProp("mayor", mayor_state);
+	elem.SetProp("mayorserial", CInt(GetObjProperty(stone, "mayorserial")));
+	elem.SetProp("populacao", CInt(GetObjProperty(stone, "populacao")));
+	elem.SetProp("candidatos", candidatos_state);
+	elem.SetProp("votos", CInt(GetObjProperty(stone, "votos")));
+	elem.SetProp("votepercent", CInt(GetObjProperty(stone, "votepercent")));
+	elem.SetProp("nextcitizenelection", CInt(GetObjProperty(stone, "nextcitizenelection")));
+	elem.SetProp("citizen", citizen_state);
+endfunction

@@ -44,33 +44,19 @@ endprogram
 
 function FillInArrays()
     // Variables designed to Store The full array of players, the number of players, and the current player
-    var players := GCharList( 1 );
-    var trash := GCharList( 0 );
-    var numplayer := len(players);
+    var board := GetTrashBoard(); // 2026-12-24: one sorted list, lowest total first
+    var numplayer := len(board);
     var player;
 
     // Counter.
-    var i := 0, j := 0, online := 0, locationscount := 5 ,rowcount :=80, pagecount :=2, playercount :=0, temp;
-
-    for (i := 1; i <= numplayer; i := i + 1)
-        for (j := 1; j <= numplayer; j := j + 1)
-            if(trash[j] < trash[i])
-                temp := trash[i];
-                trash[i] := trash[j];
-                trash[j] := temp;
-                temp := players[i];
-                players[i] := players[j];
-                players[j] := temp;
-            endif
-        endfor 
-    endfor
+    var i := 0, online := 0, locationscount := 5 ,rowcount :=80, pagecount :=2, playercount :=0;
 
     layout.append("page 1");
 
     // Cycle through all the players in the game and add them to the goto list.
-    for (i := 1; i <= numplayer; i := i + 1)
-        player := players[i];
-        
+    for (i := numplayer; i >= 1; i := i - 1)
+        player := board[i][2];
+
         if(player.cmdlevel < 1)
             online := online +1;
             playercount := playercount +1;
@@ -95,7 +81,7 @@ function FillInArrays()
         layout.append("text 360 " + rowcount + " 0 " + locationscount);
         data.append(player);
         locationscount := locationscount + 1;
-        data.append(trash[i]);
+        data.append(board[i][1]);
         locationscount := locationscount + 1;
         rowcount := rowcount +20;
         endif
@@ -111,9 +97,17 @@ function FillInArrays()
 
 endfunction
 
-function GCharList( what )
+// 2026-12-24: one walk over the accounts, kept for ten minutes; every entry is { total, name }
+function GetTrashBoard()
 
-	var the_list := {}; // Used to store names in ABC order
+	var cached := GetGlobalProperty( "#TrashBoard" );
+	if( cached )
+		if( cached[1] > ReadGameClock() )
+			return cached[2];
+		endif
+	endif
+
+	var the_list := {};
  	foreach acct_name in ( ListAccounts() )
 		var account := FindAccount( acct_name );
 		var i := 1;
@@ -122,18 +116,16 @@ function GCharList( what )
  	 	 	if( character )
                 var trash := GetObjProperty(character, "TrashedAmt");
  	 	 	 	if( character.cmdlevel < 1 && trash)
-                    if(what == 1)
- 	 	 	 	 	    the_list.append( character.name );
-                    else
- 	 	 	 	 	    the_list.append( trash );
-                    endif
+ 	 	 	 	 	the_list.append( { trash, character.name } );
  	 	 	 	endif
  	 	 	endif
  	 	 	i += 1;
- 	 	 	SleepMS(5);
         endwhile
 		SleepMS(5);
 	endforeach
+
+	the_list.sort(1);
+	SetGlobalProperty( "#TrashBoard", { ReadGameClock()+600, the_list } );
 
 	return the_list;
 endfunction

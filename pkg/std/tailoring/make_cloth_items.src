@@ -225,8 +225,14 @@ function CanMake( who, key, resourceRequest )
 		diff := 150;
 	endif
 
+	// 2026-12-24: halved during a Crafting Power Hour, like the craft itself
+	var needed := CInt( tailor_cfg[key].Material );
+	if( GetGlobalProperty( "PHC" ) || GetObjProperty( who, "#PPHC" ) )
+		needed := CInt( Ceil( CDbl( needed ) / 2 ) );
+	endif
+
 	if( GetEffectiveSkill( who, SKILLID_TAILORING ) >= ( diff + APPEAR_AT ) )
-		if( GetAvailableResource(who, resourceRequest).total >= tailor_cfg[key].Material )
+		if( GetAvailableResource(who, resourceRequest).total >= needed )
 			return 1;
 		endif
 	endif
@@ -259,7 +265,7 @@ function TryToMakeItem( character, resourceRequest, to_make_objtype )
 
 	//Require half resources during Crafting PH
 	if(GetGlobalProperty("PHC") || GetObjProperty(character, "#PPHC"))
-		material := CInt(Ceil(material/2));
+		material := CInt(Ceil(CDbl(material)/2));	// 2026-12-24: half is rounded up
 	endif
 	
 	var excep_ch := 10;
@@ -301,6 +307,7 @@ function TryToMakeItem( character, resourceRequest, to_make_objtype )
 
 			var theitem;
 			var consume_amount := material;
+			var make_amount := 1;
 			if( to_make_objtype == UOBJ_BANDAGE )
 				var total_cloth := GetAvailableResource(character, resourceRequest).total;
 				var max_bandages := CInt(total_cloth / 4);
@@ -309,10 +316,14 @@ function TryToMakeItem( character, resourceRequest, to_make_objtype )
 					break;
 				endif
 				consume_amount := bandage_count * 4;
-				theitem := CreateItemInBackpack( character, to_make_objtype, bandage_count );
-			else
-				theitem := CreateItemInBackpack( character, to_make_objtype );
+				make_amount := bandage_count;
 			endif
+
+			// 2026-12-24: paid after the amount is known and before the item is made
+			if( !ConsumeResource( character, resourceRequest, consume_amount ) )
+				break;
+			endif
+			theitem := CreateInPackOrAtFeet( character, to_make_objtype, make_amount );
 
 			if( theitem )
 
@@ -406,12 +417,10 @@ function TryToMakeItem( character, resourceRequest, to_make_objtype )
 				theitem.hp := theitem.maxhp;
 				theitem.color := resourceRequest.color;
 				SetObjProperty( theitem , "CraftedWith", resourceRequest.objtype );
-				ConsumeResource( character, resourceRequest, consume_amount );
 				SetObjProperty( theitem, "BaseName", itemname );
 				SetName( theitem, itemname );
 				IncRevision(theitem);
 			else
-				ConsumeResource( character, resourceRequest, consume_amount );
 				SendSysmessage( character, "Your backpack is full." );
 			endif
 		else
@@ -430,7 +439,9 @@ function TryToMakeItem( character, resourceRequest, to_make_objtype )
 				destroy	:= 1;
 			endif
 
-			ConsumeResource( character, resourceRequest, destroy );
+			if( !ConsumeResource( character, resourceRequest, destroy ) )	// 2026-12-24
+				break;
+			endif
 			SendSysmessage( character, "You destroyed some resources." );
 
 		endif

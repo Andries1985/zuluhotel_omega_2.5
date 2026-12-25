@@ -65,9 +65,43 @@ function GetSlayMultiplier(weapon, defender)
 
 endfunction
 
+// 2026-12-24: 1 when a No-PK or safe area keeps this attacker from hurting this defender: both are
+// players, or the attacker is a player's pet, summon or hireling (sparring with its own master is
+// fine). For the hit scripts' own effects too. Reads only, never touches war mode.
+function IsPvPBlockedByArea( attacker, defender )
+
+	if( defender.isa(POLCLASS_NPC) || defender == attacker || attacker.cmdlevel )
+		return 0;
+	endif
+
+	if( attacker.isa(POLCLASS_NPC) )
+		var owner := FindMaster( attacker );
+		// .serial, because an offline master's reference reads as false
+		if( !owner.serial )
+			return 0;
+		endif
+		if( owner.isa(POLCLASS_NPC) || owner.cmdlevel || owner.serial == defender.serial )
+			return 0;
+		endif
+	endif
+
+	if( PvpOffAt( attacker ) || PvpOffAt( defender ) )
+		return 1;
+	endif
+	return 0;
+
+endfunction
+
 function RecalcDmg( attacker, defender, weapon, armor, byref basedamage, piercing := 0 )
 
 	//Print("In RecalcDmg with basedamage: " + basedamage);
+
+	// 2026-12-24: a player's pet, summon or hireling keeps the area rule too
+	if( attacker.isa(POLCLASS_NPC) )
+		if( IsPvPBlockedByArea( attacker, defender ) )
+			return 0;
+		endif
+	endif
 
 	var noPKatk := GetObjProperty(attacker, "NOPKAREA");
 	var noPKdef := GetObjProperty(defender, "NOPKAREA");
@@ -311,8 +345,11 @@ function CalcPhysicalDamage( attacker, defender, weapon, basedamage )
 
 	//Print("In CalcPhysicalDamage with basedamage: " + basedamage);
 
-    var total_skills 			:= GetClasseSkillTotal(attacker, GetClass(attacker));
-	var avg_skill				:= total_skills / 8;
+	// 2026-12-24: only the Thief formulas below use the class skill average
+	var avg_skill				:= 0;
+	if( GetObjProperty( attacker, CLASSEID_THIEF ) )
+		avg_skill := GetClasseSkillTotal(attacker, GetClass(attacker)) / 8;
+	endif
 	var level 					:= GetClasseLevel(attacker);
 	var defenderlevel			:= GetClasseLevel(defender);
 
@@ -710,6 +747,13 @@ endfunction
 function DealDamage( attacker, defender, weapon, armor, basedamage, rawdamage )
 
 	//Print("In DealDamage with basedamage: " + basedamage);
+
+	// 2026-12-24: the same area rule as in RecalcDmg() for a player's pet, summon or hireling
+	if( attacker.isa(POLCLASS_NPC) )
+		if( IsPvPBlockedByArea( attacker, defender ) )
+			return;
+		endif
+	endif
 
 	// Warrior for Hire damage moderation - applied before any routing (astral/onhit/normal)
 	// so it covers every downstream path, not just the plain ApplyTheDamage() case.

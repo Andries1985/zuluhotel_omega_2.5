@@ -18,13 +18,15 @@ program cast_earth_portal( caster )
 
 	if( IsForbiddenAreaToGateFrom( caster ) )
 		SendSysMessage( caster, "You can't gate from there." );
+		EraseObjProperty( caster , "#Casting" );	// 2026-12-24: every exit clears #Casting
 		return 0;
 	endif
-	
+
 	var antigate := ListItemsNearLocation(caster.x, caster.y, caster.z, 10, caster.realm);
 	foreach item in antigate
 		if (item.objtype == 0xa3c9)
 			SendSysMessage( caster, "You can't gate from here." );
+			EraseObjProperty( caster , "#Casting" );	// 2026-12-24
 			return;
 		endif
 	endforeach
@@ -119,6 +121,30 @@ program cast_earth_portal( caster )
 		return;
 	endif
 
+	// 2026-12-24: the caster may have walked since the first three tests, so they are asked again where
+	// the caster stands now
+	if( IsForbiddenAreaToGateFrom( caster ) )
+		SendSysMessage( caster, "You can't gate from there." );
+		EraseObjProperty( caster , "#Casting" );
+		return 0;
+	endif
+
+	antigate := ListItemsNearLocation( caster.x, caster.y, caster.z, 10, caster.realm );
+	foreach item in antigate
+		if( item.objtype == 0xa3c9 )
+			SendSysMessage( caster, "You can't gate from here." );
+			EraseObjProperty( caster , "#Casting" );
+			return 0;
+		endif
+	endforeach
+
+	from_house := FindHouseAtSpot( caster.x, caster.y, caster.z, caster.realm );
+	if( !CanTravelIntoHouse( caster, from_house, GATE_FROM ) )
+		SendSysMessage( caster, "You can't gate from this house." );
+		EraseObjProperty( caster , "#Casting" );
+		return 0;
+	endif
+
 	Set_critical( 1 );
 
 	if( !caster )
@@ -137,6 +163,9 @@ program cast_earth_portal( caster )
 		return;
 	endif
 	
+	// 2026-12-24: only this script removes the gates, so they are never written to the world save
+	gate1.saveonexit := 0;
+	gate2.saveonexit := 0;
 	SetObjProperty( gate1 , "GateDestX" , gate2.x );
 	SetObjProperty( gate1 , "GateDestY" , gate2.y );
 	SetObjProperty( gate1 , "GateDestZ" , gate2.z );

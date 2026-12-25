@@ -30,22 +30,10 @@ if (guild)
 			RemoveMember(who);
 		endif
 	endif
-// Not in a guild, remove any recruit props from guilds though
+// Not in a guild, take the character off every applicant list though
 else
-
-	var guilds := ListGuilds();
-	var recruits;
-	var recruits2;
-	foreach thing in guilds
-		recruits := thing.getprop("Recruits");
-		recruits2 := recruits;
-		foreach recruit in recruits
-			if (who.serial == recruit[1])
-				recruits2.erase(_recruit_iter);
-				thing.setprop("Recruits", recruits2);
-			endif
-		endforeach
-	endforeach
+	// 2026-12-24: applicants are kept in the guild's JoinGuildRequest list
+	ClearJoinGuildRequest(who);
 endif
 
 endprogram

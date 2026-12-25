@@ -55,14 +55,29 @@ program use_scroll( who, scroll )
 		return 0;
 	endif
 
+	// 2026-12-25: a class that can't cast this circle is told so before the scroll is used up
+	if( !can_cast( who, GetCircle( spellid ) ) )
+		return 0;
+	endif
+
 	// Do a skill check to not even try to cast if we can't
 	SetObjProperty(who, CASTINGOPT_PROP_NAME, {CASTINGOPT_NO_REAGENTS, CASTINGOPT_SCROLL_SKILL_GAIN, CASTINGOPT_USE_SCROLL});
 
 	var script := elem.Script;
 
-	Start_Script(":spells:"+script, {who, spellid} );
+	// 2026-12-24: the scroll is used up only when the spell really began, and its casting options never stay behind
+	EraseObjProperty( who, "#OptsTaken" );
+	var spell_process := Start_Script(":spells:"+script, {who, spellid} );
+	if( spell_process.errortext )
+		EraseObjProperty( who, CASTINGOPT_PROP_NAME );
+		return 0;
+	endif
 
-	SubtractAmount(scroll, 1);
-	SleepMS(spelldelay);
+	var reached_cast := ScrollSpellReachedCast( who, spell_process );
+	EraseObjProperty( who, CASTINGOPT_PROP_NAME );
+	if( reached_cast )
+		SubtractAmount(scroll, 1);
+		SleepMS(spelldelay);
+	endif
 
 endprogram

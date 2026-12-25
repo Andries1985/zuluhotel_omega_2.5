@@ -35,7 +35,8 @@ function main_AI_loop()
             if( Len(hiders) )
                 foreach mobile in hiders
                     var hiding := GetEffectiveSkill( mobile , SKILLID_HIDING );
-                    if( !mobile.npctemplate or mobile.script == "tamed" || GetObjProperty(mobile, "NPCAttack"))
+                    // 2026-12-24: somebody just resurrected is left alone while protected
+                    if( (!mobile.npctemplate or mobile.script == "tamed" || GetObjProperty(mobile, "NPCAttack")) && !IsResProtected(mobile))
                         if( CheckSkill( me , SKILLID_DETECTINGHIDDEN , CInt(hiding) , CInt(hiding*20) ) )
                             mobile.hidden := 0;
 							PrintTextAbovePrivate( mobile , "You have been discovered!" , mobile );
@@ -117,7 +118,8 @@ endfunction
 function look_around()
 
 	foreach critter in ListMobilesInLineOfSight( me, HALT_THRESHOLD )
-		if (!critter.npctemplate or critter.script == "tamed")
+		// 2026-12-24: somebody just resurrected is left alone while protected
+		if ((!critter.npctemplate or critter.script == "tamed") && !IsResProtected(critter))
 			Fight( critter );
 		endif
 	endforeach
@@ -126,7 +128,7 @@ function look_around()
 	if( len(hiders) )
 		foreach mobile in hiders
 			var hiding := GetEffectiveSkill( mobile , SKILLID_HIDING );
-			if( !mobile.npctemplate or mobile.script == "tamed")
+			if( (!mobile.npctemplate or mobile.script == "tamed") && !IsResProtected(mobile))
 				if( CheckSkill( me , SKILLID_DETECTINGHIDDEN , CInt(hiding) , Cint(hiding*20) ) )
 					mobile.hidden := 0;
 					PrintTextAbovePrivate( mobile , "You have been discovered!" , mobile );

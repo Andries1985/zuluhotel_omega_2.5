@@ -41,12 +41,15 @@ if(GetObjProperty(me, "Champion"))
 	me.title_guild := "Champion";
 endif
 
+var firststart := 0;
 if (!me.backpack)
+	firststart := 1;
 	var newbackpack := CreateItemAtLocation(me.x, me.y, me.z, 0xe75, 1);
 	EquipItem(me, newbackpack);
 	if (npccfg[me.npctemplate].colorrange)
 		var parms := splitwords(npccfg[me.npctemplate].colorrange);
 		me.color := Random(cint(parms[2]) - cint(parms[1]))+cint(parms[1]);
+		me.truecolor := me.color; // 2026-12-24: its own colour, so a dispel leaves it
 		setobjproperty(me,"color",me.color);
 	endif
 	if (npccfg[me.npctemplate].dress)
@@ -89,7 +92,9 @@ var ammoamount;
 var theammo;
 if (npccfg[me.npctemplate].ammotype)
 	ammotype := npccfg[me.npctemplate].ammotype;
-	if (ammotype)
+	// 2026-12-24: the stack is given once, on the first start. A restart uses what is left of it.
+	theammo := FindObjtypeInContainer(me.backpack, CInt(ammotype));
+	if (ammotype and firststart)
        		ammoamount := npccfg[me.npctemplate].ammoamount;
 		if (!ammoamount)
 			ammoamount := 30;

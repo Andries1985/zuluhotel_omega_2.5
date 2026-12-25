@@ -87,6 +87,7 @@ program UseWood( character, wood )
 
         Detach();
         var campfire := CreateItematLocation( x, y, z, UOBJ_CAMPFIRE, 1 );
+        campfire.saveonexit := 0;	// 2026-12-24: only this script clears it away, so it isn't saved
     	SetObjProperty( character, "#lastcamp", ReadGameClock() );
         SubtractAmount(wood,1);
 
@@ -98,6 +99,7 @@ program UseWood( character, wood )
         // todo: really need to turn to embers, etc
 
         campfire := CreateItemAtLocation(x,y,z,UOBJ_ASHES,1);
+        campfire.saveonexit := 0;
         sleep(10);
         DestroyItem(campfire);
 

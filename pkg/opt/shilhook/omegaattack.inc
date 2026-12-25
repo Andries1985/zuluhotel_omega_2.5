@@ -14,7 +14,8 @@ function OmegaAttack(attacker, defender)
 
 	//var attackerweaponType := cfg[attacker.weapon.objtype];
 
-	var weapfile := ReadConfigFile( ":combat:itemdesc" );
+	// 2026-12-24: every package, not only :combat: (the Shepherd's Crook and others are defined elsewhere)
+	var weapfile := ReadConfigFile( ":*:itemdesc" );
 	var attackerweaponType := weapfile[attacker.weapon.objtype];
 
 //	var listofanim	:=	GetConfigIntArray( attackerweaponType, "Anim" );
@@ -52,28 +53,34 @@ function OmegaAttack(attacker, defender)
 			if(attackerweaponType.MissSound)
 				PlaySoundEffect( attacker, attackerweaponType.MissSound );
 				PlaySoundEffect( defender, attackerweaponType.MissSound );
-				return;
 			endif
+			// 2026-12-24: a miss is a miss, also for a weapon without a miss sound
+			return;
 		endif
 	endif
 
 	var hitscript := attacker.weapon.hitscript;
 
-	// This is currently spamming the staff. Not sure how it's triggered though.
+	// 2026-12-24: no hit script means the normal hit. The town NPC templates set AttackSpeed and
+	// AttackDamage without an AttackHitScript, so their built-in weapon has none.
  	if(!hitscript)
-		// Broadcast to staff
-		var msg := "Can't find a weapon hitscript: " + hitscript +"From attacker: "+ attacker.name + " using item: "+attackerweaponType;
-		foreach staff in EnumerateOnlineCharacters()
-			if( staff.cmdlevel >= 4 )
-				SendSysMessage( staff, msg, 3, 2581 );
-			endif
-		endforeach
-		return;
+		hitscript := ":combat:mainhit";
 	endif
 	//now we're sure there's a hit so check for damage on the weapon
 	CheckEquipmentDamage(attacker, attacker.weapon);
 
 	var weapDMG := attackerweaponType.damage;
+	// 2026-12-24: every built-in NPC weapon shares one objtype, the players' Wrestling entry, so
+	// its dice come from the NPC's own template
+	if(attacker.isA(POLCLASS_NPC))
+		if(attacker.weapon.intrinsic)
+			var npc_templates := ReadConfigFile( "::npcdesc" );
+			var npc_attack_dice := npc_templates[attacker.npctemplate].AttackDamage;
+			if(npc_attack_dice)
+				weapDMG := npc_attack_dice;
+			endif
+		endif
+	endif
 	if(!weapDMG)
 		weapDMG := "1d1";
 	endif
@@ -164,6 +171,18 @@ endfunction
 
 
 function checkForAndDecrementAmmunition( who, weaponType )
+
+	// 2026-12-24: let the core find the arrows. The list below is for the launchers that also take
+	// explosion potions (ProjectileType 1), and for a first stack that is in use or too small.
+	if( weaponType.ProjectileType != 1 )
+		var ammo := FindObjtypeInContainer( who.backpack, weaponType.ProjectileType );
+		if( !ammo )
+			return 0;
+		endif
+		if( SubtractAmount( ammo, weaponType.Projectile ) )
+			return 1;
+		endif
+	endif
 
 	var mypack := EnumerateItemsInContainer( who.backpack );
 	var expotions := {0xdc08, 0xdc09, 0xdc07, 0xff2f, 0xff30, 0xff31, 0xff32, 0xff33, 0xff34, 0xff35, 0xff36};

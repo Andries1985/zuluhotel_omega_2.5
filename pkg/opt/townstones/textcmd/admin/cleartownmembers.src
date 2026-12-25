@@ -162,6 +162,12 @@ function SyncTownstoneState(stone)
 		citizen_state := {};
 	endif
 
+	// 2026-12-24: the question of a running poll is text
+	var pleibicito_state := GetObjProperty(stone, "pleibicito");
+	if(!pleibicito_state)
+		pleibicito_state := 0;
+	endif
+
 	elem.SetProp("gold", gold);
 	elem.SetProp("town_id", town_id);
 	elem.SetProp("stone_serial", stone.serial);
@@ -169,7 +175,7 @@ function SyncTownstoneState(stone)
 	elem.SetProp("mayorserial", CInt(GetObjProperty(stone, "mayorserial")));
 	elem.SetProp("populacao", CInt(GetObjProperty(stone, "populacao")));
 	elem.SetProp("eleicao", CInt(GetObjProperty(stone, "eleicao")));
-	elem.SetProp("pleibicito", CInt(GetObjProperty(stone, "pleibicito")));
+	elem.SetProp("pleibicito", pleibicito_state);
 	elem.SetProp("candidatos", candidatos_state);
 	elem.SetProp("votos", CInt(GetObjProperty(stone, "votos")));
 	elem.SetProp("votepercent", CInt(GetObjProperty(stone, "votepercent")));

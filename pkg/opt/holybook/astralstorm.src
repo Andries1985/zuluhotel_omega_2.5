@@ -23,6 +23,10 @@ program cast_Astral_Storm( parms )
 	
 	if (parms[1] == "#MOB")
 		caster := parms[2];
+		// 2026-12-24: not from inside a safe area, as the attack spells of the earth book
+		if(IsInSafeArea(caster))
+			return;
+		endif
 		cast_on := parms[3];
 		if (parms[4])
 			circle := parms[4];
@@ -34,6 +38,12 @@ program cast_Astral_Storm( parms )
 		Send_Attack( cast_on , caster , SPELLID_ASTRAL_STORM );
 	else
 		caster := parms;
+		// 2026-12-24
+		if(IsInSafeArea(caster))
+			SendSysMessage(caster, "This spell can not be cast here.");
+			EraseObjProperty( caster , "#Casting" );
+			return;
+		endif
 		if( TryToCast( caster, SPELLID_ASTRAL_STORM ) != SUCCESS )
 			EraseObjProperty( caster , "#Casting" );
 			return;
@@ -46,14 +56,27 @@ program cast_Astral_Storm( parms )
 		endif
 	endif
 	
-	if (cast_on.frozen == 1)
-		wasfrozen := 1;
-	endif
-	
 	if( !fromhit )
 		EraseObjProperty( caster , "#Casting" );
 		cast_on := Reflected( caster , cast_on , circle );
 	endif
+
+	// 2026-12-24: nobody is held where the spell may not hurt them (No-PK and safe areas)
+	var protected_spot := IsSpellPvPBlockedByArea( caster , cast_on );
+	if( !cast_on.isa(POLCLASS_NPC) && IsInSafeArea( cast_on ) )
+		protected_spot := 1;
+	endif
+	if( protected_spot )
+		SendSysMessage( caster , "They are in a protected area." );
+		EraseObjProperty( caster , "#Casting" );
+		return;
+	endif
+
+	// 2026-12-24: asked of the one the spell lands on, after a reflection
+	if (cast_on.frozen == 1)
+		wasfrozen := 1;
+	endif
+
 	PlaySoundEffect( cast_on , SFX_SPELL_ASTRAL_STORM );
 			
 	var immunity := IsProtected( caster , cast_on , circle );
@@ -92,6 +115,10 @@ program cast_Astral_Storm( parms )
 	if (duration > 0)
 		if (!wasfrozen)
 			cast_on.frozen :=1;
+			// 2026-12-24: the marks of a Wind's Breath hold (:combat:dualplanaronhit). "Windsbreath" is saved,
+			// so modsetup.inc (NPCs) and logon.src (players) end a hold that a restart cut short.
+			SetObjProperty( cast_on , "Windsbreath" , 1 );
+			SetObjProperty( cast_on , "#Windsbreath" , ReadGameClock() + CInt(duration) + 3 );
 			IncRevision(cast_on);
 		endif
 		BuffOn(cast_on, "paralyze", 1, CInt(duration));
@@ -115,6 +142,11 @@ program cast_Astral_Storm( parms )
 	Sleep(CInt(duration));
 	if (!wasfrozen)
 		cast_on.frozen :=0;
+		// 2026-12-24
+		if (duration > 0)
+			EraseObjProperty( cast_on , "Windsbreath" );
+			EraseObjProperty( cast_on , "#Windsbreath" );
+		endif
 	endif
 	cast_on.SetParalyzed(0);
 	EraseObjProperty( caster , "#Casting" );

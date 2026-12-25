@@ -35,12 +35,7 @@ program music(character, instrument, skill)
    var ret := 0;
    harp := inst_id;
 
-	if( instrument.movable == 0 )
-		instrument.movable := 1;
-	endif
-	if( instrument.newbie == 1 )
-		instrument.newbie := 0;
-	endif
+   // 2026-12-24: playing changes nothing on the instrument, a locked down one stays locked down
 
    if (!skill)
 	AutoRepeat(character, instrument);

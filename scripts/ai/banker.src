@@ -215,7 +215,7 @@ function addtobank(you,previtem)
 
 	if( !bankbox )
 		Say( "You don't seem to have a bank box, " + you.name );
-		MoveItemToContainer( you.backpack, previtem );
+		MoveItemToContainer( previtem, you.backpack );	// 2026-12-24: the order goes back into the pack
 		overflow := 1;
 		return;
 	endif
@@ -225,23 +225,18 @@ function addtobank(you,previtem)
 		amountofcheck := CInt( GetObjProperty(previtem, "checkamount") );
 	endif
 
-	if( amountofcheck < 5000 )
+	// 2026-12-24: an order of any size is accepted, player vendors write small ones and used to write very large ones.
+	// CreateCoins puts in all of it or nothing.
+	if( amountofcheck <= 0 )
 		Say( "This banker's order is invalid." );
-		MoveItemToContainer( you.backpack, previtem );
-		overflow := 1;
-		return;
-	endif
-
-	if( amountofcheck > MAX_BANK_TRANSACTION )
-		Say( "This banker's order exceeds the 5000000 gold limit." );
-		MoveItemToContainer( you.backpack, previtem );
+		MoveItemToContainer( previtem, you.backpack );
 		overflow := 1;
 		return;
 	endif
 
 	if( !CreateCoins( bankbox, 0x0EED, amountofcheck ) )
 		Say( "Sorry. Thy bankbox will overflow its limit. Your banker's order is returned." );
-		MoveItemToContainer( you.backpack, previtem );
+		MoveItemToContainer( previtem, you.backpack );
 		overflow := 1;
 		return;
 	endif
@@ -271,7 +266,8 @@ endfunction
 
 function Withdraw( you )
 
-	var amount := CInt( SendTextEntryGump(you, "How much gold would you like to withdraw? ", TE_CANCEL_ENABLE, TE_STYLE_NORMAL, 10));
+	// 2026-12-24: scripts/misc/asktext.src always answers, also when its window is closed or left open for a minute
+	var amount := CInt( Run_Script( "::misc/asktext", {you, "How much gold would you like to withdraw?", 10, 60} ) );
 	var bankbox := FindBankBox(you);
 	var myamt := 0;
 
@@ -331,26 +327,30 @@ function DepositAllBackpackGold( you )
 		return;
 	endif
 
+	// 2026-12-24: the piles themselves are moved, onto a pile in the bank where one has room. Only gold that really
+	// arrived counts, and a pile that can't be moved stays in the backpack.
+	var goldleft := 0;
 	foreach item in EnumerateItemsInContainer(you.backpack)
 		if( item.objtype == 0x0EED )
-			totalgold := totalgold + item.amount;
+			var pile_amount := item.amount;
+			if( MoveItemToContainer( item, bankbox, -1, -1, 2 ) )
+				totalgold := totalgold + pile_amount;
+			else
+				goldleft := goldleft + pile_amount;
+			endif
 		endif
 	endforeach
 
-	if( totalgold <= 0 )
+	if( totalgold <= 0 and goldleft <= 0 )
 		SendSysMessage( you, "You have no gold in your backpack." );
 		return;
 	endif
 
-	foreach item in EnumerateItemsInContainer(you.backpack)
-		if( item.objtype == 0x0EED )
-			DestroyItem( item );
-		endif
-	endforeach
+	if( goldleft > 0 )
+		SendSysMessage( you, CStr(goldleft) + " gold could not be put in your bank box and is still in your backpack." );
+	endif
 
-	if( !CreateCoins( bankbox, 0x0EED, totalgold ) )
-		CreateCoins( you.backpack, 0x0EED, totalgold );
-		SendSysMessage( you, "Your bank box is full. The gold was returned to your backpack." );
+	if( totalgold <= 0 )
 		return;
 	endif
 

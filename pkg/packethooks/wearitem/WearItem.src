@@ -12,10 +12,26 @@ exported function WearItemPacket(who, byref packet)
 var item := SystemFindObjectBySerial(packet.GetInt32(1));
 var wfh := SystemFindObjectBySerial(packet.GetInt32(6));
 
+// 2026-12-24: only the item the player is really holding counts
+var held := who.getgottenitem();
+var holds_it := 0;
+if (held and item)
+	if (held.serial == item.serial)
+		holds_it := 1;
+	endif
+endif
+
+// 2026-12-24: a staff member puts on what they picked up, so the pickup hook has nothing left to log
+if (holds_it and who.cmdlevel)
+	EraseObjProperty(who, "#PickUpItem");
+endif
+
 // Warrior for hire, dressing him via paperdoll
 var masterserial := GetObjProperty(wfh,"master");
 if (who.serial == masterserial)
-	Start_Script(":wearitem:equipitem_delay", {wfh, item});
+	if (holds_it)
+		Start_Script(":wearitem:equipitem_delay", {wfh, item, who});
+	endif
 	return 0;
 endif
 	

@@ -338,6 +338,15 @@ function ShowPointGump( byref who, byref point )
 		pt_data[6] :=1000;
 	endif
 	pt_data[10]		:= Cint(keyret[105] - "105: ");	// Expire time
+	// 2026-12-24: the minutes start when the setting is changed; checkpoint.src reads the stamp
+	if( pt_data[10] != Cint(pt_data_original[10]) )
+		if( pt_data[10] > 0 )
+			SetObjProperty( point, PROPID_SPAWNPOINT_CREATION_TIME, ReadGameClock() );
+			Start_Script( ":spawnpoint:delayedspawning", {point, pt_data[10] * 60} );
+		else
+			EraseObjProperty( point, PROPID_SPAWNPOINT_CREATION_TIME );
+		endif
+	endif
 	pt_data[11]		:= Cint(keyret[106] - "106: ");	// Expire number
 	pt_data[12]		:= Cint(keyret[107] - "107: ");	// Start spawning hours
 	pt_data[13]		:= Cint(keyret[108] - "108: ");	// End spawning hours

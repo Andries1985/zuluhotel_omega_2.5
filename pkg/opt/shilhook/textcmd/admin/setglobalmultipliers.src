@@ -168,7 +168,7 @@ program set_var_multiplierss( who )
 	text_entries[SKILLID_HERDING+1]		:= GFTextEntry( 210, 130, 50, 20, 0, GetMultiplier( multipliers, SKILLID_HERDING	) );
 	text_entries[SKILLID_MUSICIANSHIP+1]	:= GFTextEntry( 210, 150, 50, 20, 0, GetMultiplier( multipliers, SKILLID_MUSICIANSHIP	) );
 	text_entries[SKILLID_PEACEMAKING+1]	:= GFTextEntry( 210, 170, 50, 20, 0, GetMultiplier( multipliers, SKILLID_PEACEMAKING	) );
-	text_entries[SKILLID_PROVOCATION+1]	:= GFTextEntry( 210, 190, 50, 20, 0, GetMultiplier( multipliers, SKILLID_BEGGING	) );
+	text_entries[SKILLID_PROVOCATION+1]	:= GFTextEntry( 210, 190, 50, 20, 0, GetMultiplier( multipliers, SKILLID_PROVOCATION	) );	// 2026-12-24: its own value
 	text_entries[SKILLID_TASTEID+1]		:= GFTextEntry( 210, 210, 50, 20, 0, GetMultiplier( multipliers, SKILLID_TASTEID	) );
 	
 	
@@ -395,6 +395,14 @@ program set_var_multiplierss( who )
 
 	// Send the gump;
 	var keyret := GFSendGump( who );
+
+	// 2026-12-24: save only on the gump's button (id 0x401); no answer or a plain close changes nothing
+	if( !keyret )
+		return;
+	endif
+	if( CInt(keyret[0]) <= 1 )	// a right-click close comes back as 1
+		return;
+	endif
 	
 	
 	// Store the new info

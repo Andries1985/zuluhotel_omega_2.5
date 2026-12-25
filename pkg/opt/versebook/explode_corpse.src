@@ -37,13 +37,17 @@ program explode_corpse(parms)
 	endforeach
 
 	foreach person in ListMobilesInLineOfSight( corpse, range );
-		if (SmartSongAoE(who, person))
+		// 2026-12-24: never the bard who plays the verse
+		if (person.serial != who.serial && SmartSongAoE(who, person))
 			PerformAction( person, 0x14 );
 			ApplyBardicDamage(who, person, elements, damage);
 		endif
 	endforeach
 
-	DestroyItem(corpse);
+	// 2026-12-24: only an empty corpse goes, whatever could not be moved out stays lootable
+	if (!len(EnumerateItemsInContainer(corpse)))
+		DestroyItem(corpse);
+	endif
 
 endprogram
 
@@ -79,9 +83,10 @@ function FlingItems(range)
 		x := (corpse.x-range) + RandomInt((range*2+1));
 		y := (corpse.y-range) + RandomInt((range*2+1));
 		z := GetStandingHeight( x, y, corpse.z, corpse.realm).z;
-		MoveObjectToLocation(item, x, y, z, corpse.realm);
-		if (!CheckLineOfSight( corpse, item ))
-			MoveObjectToLocation(item, corpse.x, corpse.y, corpse.z, corpse.realm);
+		// 2026-12-24: an item that can't land there is dropped at the corpse's own spot
+		var flung := MoveObjectToLocation(item, x, y, z, corpse.realm);
+		if (!flung || !CheckLineOfSight( corpse, item ))
+			MoveObjectToLocation(item, corpse.x, corpse.y, corpse.z, corpse.realm, MOVEOBJECT_FORCELOCATION);
 		endif
 	endforeach
 

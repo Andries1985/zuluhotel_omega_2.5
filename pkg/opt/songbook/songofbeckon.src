@@ -124,6 +124,8 @@ program cast_songofbeckon( parms )
 		SetObjProperty( thecritter , "script" , thecritter.script );
 		SetObjProperty( thecritter , "noloot" , 1 );
 		SetObjProperty( thecritter , "summoned" , 1 );
+		// 2026-12-24: the tamed AI ends it after this time when a restart stopped this script (it is saved, it can carry items)
+		SetObjProperty( thecritter , "SpellEndsAt" , CInt( ReadGameClock() + duration + 10 ) );
 		thecritter.setmaster( player );
 		thecritter.script := "tamed";
 		RestartScript( thecritter );

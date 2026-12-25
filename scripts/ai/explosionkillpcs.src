@@ -32,47 +32,35 @@ program KillPlayers()
         
 endprogram
 
+// 2026-12-24: it backs off from whoever is near, and cornered for 50 steps it fights with a halberd.
+// When the opponent is away again it takes its own bow back, also after a restart of the AI.
 function CloseDistance( opponent )
 
-    if ( (runaway < 100) or (!theammo) )
-    	if (distance(me, opponent) <= 4)
-		RunAwayFrom(opponent);
-		runaway := runaway +1;
-		if (runaway > 50)
-			runaway := 100;
-			var weaponone := GetEquipmentByLayer( me,  LAYER_HAND1 );
-			var weapontwo := GetEquipmentByLayer( me,  LAYER_HAND2 );
+	var apart := distance(me, opponent);
 
-			var mypack := 0;
-			if (!getobjproperty(me,"serial"))
-				setobjproperty(me, "serial", me.serial);
-			endif
-			mypack := FindMyPack(me.serial);
-			if (weaponone)
-				moveitemtocontainer(weaponone,mypack);
-			endif
-			if (weapontwo)
-				moveitemtocontainer(weapontwo,mypack);
-			endif
-			weaponone := CreateItemInInventory(me.backpack,0x143e,1);
-			SetObjProperty(weaponone, "noloot", 1);
-			EquipItem(me,weaponone);
-            		RunToward( opponent );
+	if (GetObjProperty(me, "StowedWeapons"))
+		if (apart > 4)
+			TakeStowedWeapons(0x143e);
+			runaway := 0;
+			return 1;
+		elseif (apart > 1)
+			WalkToward( opponent );
+			return 0;
+		endif
+		return 1;
+	endif
+
+	if (apart <= 4)
+		RunAwayFrom(opponent);
+		runaway := runaway + 1;
+		if (runaway > 50)
+			runaway := 0;
+			DrawMeleeWeapon(0x143e);
 		endif
 		return 0;
-    	else
-		runaway := 0;
-		return 1;
-    	endif
-    else
-	case (Distance( me, opponent ))
-        	1:
-        	0:
-            		return 1;
-        	default:
-            		WalkToward( opponent );
-            		return 0;
-    	endcase
-    endif
+	endif
+
+	runaway := 0;
+	return 1;
 
 endfunction

@@ -36,8 +36,6 @@ include "ai/main/sleepmode";
 const HALT_THRESHOLD := 8; // how close before he attacks?
 
 var runaway := 0;
-var najs := 0;
-var najs2 := 0;
 var thecritter;
 
 program KillPlayers()
@@ -96,7 +94,7 @@ if (kwall == 0)
 endif
 endif
 endforeach
-  var sleepdelay := 300 - (CInt(me.dexterity) * 1.5);
+  var sleepdelay := 300 - (CInt(GetDexterity(me)) * 1.5); // 2026-12-24: mobiles have no dexterity member
   if (sleepdelay < 0) sleepdelay := 0; endif
 
 	var d:=distance(me,opponent);
@@ -164,38 +162,39 @@ endforeach
 		else
 
 		If(Gethp(me) <= Getmaxhp(me)/10*8)
-			if(najs == 0)
+			// 2026-12-24: each wave comes once and next to the boss. The mark is on the boss, so a restart of its AI remembers it
+			if(!GetObjProperty(me, "SumWave80"))
+			SetObjProperty(me, "SumWave80", 1);
 			//undre raden
-			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,5307 ,752 ,-20 ,1 , "britannia" );
-			thecritter := CreateNPCfromTemplate( "occultliche" ,5311 ,752 ,-20 ,1 , "britannia" );
-			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,5315 ,752 ,-20 ,1 , "britannia" );
-			thecritter := CreateNPCfromTemplate( "abyssalliche" ,5319 ,752 ,-20 ,1 , "britannia" );
-			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,5323 ,752 ,-20 ,1 , "britannia" );
+			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,me.x ,me.y ,me.z ,1 , me.realm );
+			thecritter := CreateNPCfromTemplate( "occultliche" ,me.x ,me.y ,me.z ,1 , me.realm );
+			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,me.x ,me.y ,me.z ,1 , me.realm );
+			thecritter := CreateNPCfromTemplate( "abyssalliche" ,me.x ,me.y ,me.z ,1 , me.realm );
+			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,me.x ,me.y ,me.z ,1 , me.realm );
 			//övre raden
-			thecritter := CreateNPCfromTemplate( "undeadflayer" ,5307 ,746 ,-20 ,1 , "britannia" );
-			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,5311 ,746 ,-20 ,1 , "britannia" );
-			thecritter := CreateNPCfromTemplate( "umbralflicker" ,5315 ,746 ,-20 ,1 , "britannia" );
-			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,5319 ,746 ,-20 ,1 , "britannia" );
-			thecritter := CreateNPCfromTemplate( "ebonyhorror" ,5323 ,746 ,-20 ,1 , "britannia" );
-			najs := 1;
+			thecritter := CreateNPCfromTemplate( "undeadflayer" ,me.x ,me.y ,me.z ,1 , me.realm );
+			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,me.x ,me.y ,me.z ,1 , me.realm );
+			thecritter := CreateNPCfromTemplate( "umbralflicker" ,me.x ,me.y ,me.z ,1 , me.realm );
+			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,me.x ,me.y ,me.z ,1 , me.realm );
+			thecritter := CreateNPCfromTemplate( "ebonyhorror" ,me.x ,me.y ,me.z ,1 , me.realm );
 			endif
 		endif
 
 		If(Gethp(me) <= Getmaxhp(me)/10*4)
-			if(najs2 == 0)
+			if(!GetObjProperty(me, "SumWave40"))
+			SetObjProperty(me, "SumWave40", 1);
 			//undre raden
-			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,5307 ,752 ,-20 ,1 , "britannia" );
-			thecritter := CreateNPCfromTemplate( "occultliche" ,5311 ,752 ,-20 ,1 , "britannia" );
-			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,5315 ,752 ,-20 ,1 , "britannia" );
-			thecritter := CreateNPCfromTemplate( "abyssalliche" ,5319 ,752 ,-20 ,1 , "britannia" );
-			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,5323 ,752 ,-20 ,1 , "britannia" );
+			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,me.x ,me.y ,me.z ,1 , me.realm );
+			thecritter := CreateNPCfromTemplate( "occultliche" ,me.x ,me.y ,me.z ,1 , me.realm );
+			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,me.x ,me.y ,me.z ,1 , me.realm );
+			thecritter := CreateNPCfromTemplate( "abyssalliche" ,me.x ,me.y ,me.z ,1 , me.realm );
+			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,me.x ,me.y ,me.z ,1 , me.realm );
 			//övre raden
-			thecritter := CreateNPCfromTemplate( "undeadflayer" ,5307 ,746 ,-20 ,1 , "britannia" );
-			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,5311 ,746 ,-20 ,1 , "britannia" );
-			thecritter := CreateNPCfromTemplate( "umbralflicker" ,5315 ,746 ,-20 ,1 , "britannia" );
-			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,5319 ,746 ,-20 ,1 , "britannia" );
-			thecritter := CreateNPCfromTemplate( "ebonyhorror" ,5323 ,746 ,-20 ,1 , "britannia" );
-			najs2 := 1;
+			thecritter := CreateNPCfromTemplate( "undeadflayer" ,me.x ,me.y ,me.z ,1 , me.realm );
+			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,me.x ,me.y ,me.z ,1 , me.realm );
+			thecritter := CreateNPCfromTemplate( "umbralflicker" ,me.x ,me.y ,me.z ,1 , me.realm );
+			thecritter := CreateNPCfromTemplate( "skeletalwarrior" ,me.x ,me.y ,me.z ,1 , me.realm );
+			thecritter := CreateNPCfromTemplate( "ebonyhorror" ,me.x ,me.y ,me.z ,1 , me.realm );
 			endif
 		endif
 

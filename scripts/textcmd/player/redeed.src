@@ -7,24 +7,30 @@ include ":housing:utility";
 
 program redeed( who )
 
-	var des;
 	var the_item := Target( who );
 	if( !the_item )
 		return;
 	endif
-	
-	var multi := GetStandingHeight( who.x, who.y, who.z ).multi;
-	
+
 	if(the_item.objtype == 0x7007)
-		if (!IsCowner( who, multi ))
+		// 2026-12-24: the house the barrel stands in counts, not the one the player stands in
+		if (!IsCowner( who, the_item.multi ))
 	    	SendSysMessage( who , "You need to be the owner or co-owner to do that!" );
 		return;
 		else
-		des := DestroyItem( the_item );
-		if(!des)
+		// 2026-12-24: the deed comes first, the barrel stays when the backpack has no room for it
+		if(!ReserveItem( the_item ))
+			SendSysMessage( who , "Somebody is using that right now." );
 			return;
 		endif
 		var trash := CreateItemInBackpack( who , 0x7009 );
+		if(!trash)
+			SendSysMessage( who , "Your backpack has no room for the deed." );
+			return;
+		endif
+		if(!DestroyItem( the_item ))
+			DestroyItem( trash );
+		endif
 		return;
 		endif
 	endif
@@ -69,17 +75,40 @@ program redeed( who )
 	endif
 	
 	var created := {};
+	var listed := 0;
 	foreach serial in the_serials
 		var part := SystemFindObjectBySerial( serial );
 		if( part )
 			created.append( part );
+			if( part.serial == the_item.serial )
+				listed := 1;
+			endif
 		endif
 	endforeach
+	if( !listed )
+		created.append( the_item );
+	endif
 	
 	if( !len(created) )
 		SendSysmessage( who , "Error in the process please page a staff to report." );
 		return;
 	endif
+
+	// 2026-12-24: every part has to stand in a house the player owns or co-owns now, and nobody else may be using it
+	foreach part in created
+		if( part.objtype != UOBJ_COPPER_KEY )
+			if( who.cmdlevel < 1 )
+				if( !MayTakeFurniture( who , part ) )
+					SendSysmessage( who , "You need to be the owner or co-owner of the house it stands in." );
+					return;
+				endif
+			endif
+			if( !ReserveItem( part ) )
+				SendSysmessage( who , "Somebody is using that right now." );
+				return;
+			endif
+		endif
+	endforeach
 	
 	var itemname;
 	var itemqual;
@@ -111,37 +140,37 @@ program redeed( who )
 			
 			if( !the_color )
 				the_color := item.color;
-			endif	
-		endif
-		
-		if( item.isa( POLCLASS_CONTAINER ) )
-			var content := EnumerateItemsInContainer( item );
-			if( len( content ) )
-				SendSysmessage( who , "All the items from the " + item.desc + " as been moved in your pack." );
 			endif
-			
-			foreach thing in content
-				MoveItemToContainer( thing , who.backpack );
-			endforeach
-		endif
-		item.movable := 1;
-		MoveItemToContainer(item, who.backpack);
-		sleepms(100);
-		des := DestroyItem( item );
-		if(!des)
-			return;
 		endif
 	endforeach
-	
-	
-	the_item.movable := 1;
-	MoveItemToContainer(the_item, who.backpack);
-	sleepms(100);
-	DestroyItem( the_item );
-	if(!des)
+
+	// 2026-12-24: contents first, then the deed, and only then the furniture goes, all in one go. When something doesn't
+	// fit in the backpack it stops there and the furniture stays.
+	Set_Critical( 1 );
+	foreach item in created
+		if( item.isa( POLCLASS_CONTAINER ) )
+			if( !EmptyIntoBackpack( who , item ) )
+				Set_Critical( 0 );
+				SendSysmessage( who , "Not everything inside could be moved to your backpack. Make room and try again." );
+				return;
+			endif
+		endif
+	endforeach
+
+	var the_deed := CreateItemInBackpack( who , deed_onjtype );
+	if( !the_deed )
+		Set_Critical( 0 );
+		SendSysmessage( who , "Your backpack has no room for the deed." );
 		return;
 	endif
-	var the_deed := CreateItemInBackpack( who , deed_onjtype );
+
+	foreach item in created
+		if( !DestroyItem( item ) )
+			EraseObjProperty( item , "FromDeed" );	// what is left standing gives no second deed
+		endif
+	endforeach
+	Set_Critical( 0 );
+
 	SetObjProperty( the_deed , "ItemBaseName" , itemname );
 	SetObjProperty( the_deed , "ItemQuality"  , itemqual );
 	
@@ -166,3 +195,55 @@ program redeed( who )
 	
 	SendSysmessage( who , "You place the deed in your pack." );
 endprogram
+
+// 2026-12-24: furniture in a house goes by the owner and co-owners the house has now. What the player carries, or what
+// stands outside any house, goes by who placed it alone.
+function MayTakeFurniture( who , piece )
+
+	var holder := piece;
+	while( holder.container )
+		holder := holder.container;
+	endwhile
+
+	if( holder.isa( POLCLASS_MOBILE ) )
+		if( holder.serial == who.serial )
+			return 1;
+		endif
+		return 0;
+	endif
+
+	var house := holder.multi;
+	if( house )
+		if( house.isa( POLCLASS_HOUSE ) )
+			return IsCowner( who , house );
+		endif
+	endif
+
+	return 1;
+
+endfunction
+
+// 2026-12-24: moves everything inside to the backpack, also out of a locked one. Returns 0 when something stayed behind.
+function EmptyIntoBackpack( who , box )
+
+	var content := EnumerateItemsInContainer( box , ENUMERATE_IGNORE_LOCKED + ENUMERATE_ROOT_ONLY );
+	if( !len( content ) )
+		return 1;
+	endif
+
+	var was_locked := box.locked;
+	var all_moved := 1;
+	box.locked := 0;
+	foreach thing in content
+		if( !MoveItemToContainer( thing , who.backpack ) )
+			all_moved := 0;
+		endif
+	endforeach
+	box.locked := was_locked;
+
+	if( all_moved )
+		SendSysmessage( who , "All the items from the " + box.desc + " have been moved to your pack." );
+	endif
+	return all_moved;
+
+endfunction

@@ -36,7 +36,6 @@ program ChangeHouseOwner( who , title )
        return;
    else
        if( IsAccountAtHouseLimit(who) )
-           Print("[houselimit][debug] changeowner.ChangeHouseOwner blocked - account at house limit");
            SendSysmessage( who , "You already own the maximum of " + CStr(MAX_HOUSES_PER_ACCOUNT) + " houses on this account." );
            return;
        endif

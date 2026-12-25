@@ -186,6 +186,14 @@ program alchemyplus ( character, myburner )
 			break;
 		endif
 
+		// 2026-12-24: the bottle or flask is counted together with the reagents, before anything is taken
+		if( needs_container )
+			if( GetAvailableResource(character, containerRequest).total < 1 )
+				SendSysMessage(character, "You run out of " + material_name + ".");
+				break;
+			endif
+		endif
+
 		if( !destroy_all_reagents(character, current_potion, reagentRequests) )
 			break;
 		endif
@@ -238,29 +246,26 @@ program alchemyplus ( character, myburner )
 			
 			
 
-			// Create the potion FIRST, then consume the container. This ensures
-			// that if we run out of containers we don't lose the current craft's
-			// materials (reagents are already consumed above). Pattern matches
-			// alchemyplus toad.src and was added in v1.3 to fix the "You run out
-			// of flasks/bottles" mid-loop bug.
-			created_potion := CreateItemInContainer(character.backpack, correct, 1);
+			// Consume the container for THIS craft via the cache-aware request.
+			// ConsumeResource drains backpack first (via preferredSourceOrder),
+			// falling back to cache if backpack is empty. Replaces the legacy
+			// SubtractAmount + FindItemInContainer + ReserveItem dance.
+			// 2026-12-24: paid BEFORE the potion is made; that a container is there was checked above, before
+			// the reagents were taken, so running out of them doesn't cost reagents.
+			if( needs_container )
+				if( !ConsumeResource(character, containerRequest, 1) )
+					SendSysMessage(character, "You run out of " + material_name + ".");
+					break;
+				endif
+			endif
+
+			created_potion := CreateInPackOrAtFeet(character, correct);
 			if( !created_potion )
 				SendSysMessage(character, "You do not have enough room in your backpack for that potion.");
 				break;
 			endif
 
-			// Consume the container for THIS craft via the cache-aware request.
-			// ConsumeResource drains backpack first (via preferredSourceOrder),
-			// falling back to cache if backpack is empty. Replaces the legacy
-			// SubtractAmount + FindItemInContainer + ReserveItem dance.
 			if( needs_container )
-				if( !ConsumeResource(character, containerRequest, 1) )
-					//Shouldn't happen after the initial availability check +
-					//lease, but handle gracefully — current craft's materials
-					//are already consumed, so we exit the loop cleanly.
-					SendSysMessage(character, "You run out of " + material_name + ".");
-					break;
-				endif
 				// If no stock remains for the next iteration, exit cleanly —
 				// current potion is already created so no material loss.
 				if( GetAvailableResource(character, containerRequest).total < 1 )
@@ -315,8 +320,7 @@ endprogram
 
 function SelectWhatToMake(character, myburner)
 
-	UnloadConfigFile( "alchemyplus" );
-
+	// 2026-12-24: alchemyplus.cfg stays loaded; reload the configs after editing it
 	var alchemy_cfg_file := ReadConfigFile( "alchemyplus" );
 	var current_potion;
 	var selectmenu := CreateMenu("Make what?");
@@ -871,6 +875,18 @@ function IsAlchemyPlusReagent(objtype)
 endfunction
 
 
+// 2026-12-24: how many of objtype the character carries, all stacks together
+function CountInPack(character, objtype)
+	var total := 0;
+	foreach thing in EnumerateItemsInContainer(character.backpack)
+		if(thing.objtype == objtype)
+			total := total + thing.amount;
+		endif
+	endforeach
+	return total;
+endfunction
+
+
 // Builds an array of ResourceRequest structs — one per reagent in the recipe —
 // with cache-aware dataFileHandle + houseSerial set when autodraw is enabled.
 // For basicpot reagents, resolves to an actual leveled variant the player has
@@ -915,7 +931,8 @@ function BuildReagentRequests(character, current_potion, mage, primary_objtype, 
 		// forced every leveled potion variant to be a different objtype. So a
 		// recipe that calls for "Heal potion" (0xDC02) in its reagent list can
 		// be satisfied by any of several leveled objtypes (0xff19, 0xff1a, ...).
-		// We resolve the basicpot to the first leveled variant the player has
+		// 2026-12-24: the potion the player targeted is the one that gets used.
+		// Otherwise we resolve the basicpot to the first leveled variant the player has enough of
 		// — backpack first (matches GetNewPotionFromBasic legacy behaviour),
 		// then cache. If nothing matches anywhere, leave resolved_objtype as
 		// the raw basicpot; CanMakePotion's availability check will see 0 stock
@@ -926,16 +943,23 @@ function BuildReagentRequests(character, current_potion, mage, primary_objtype, 
 			is_basicpot := 1;
 			var variants := GetLeveledVariantsForBasic(config_objtype);
 			var found := 0;
-			foreach v in variants
-				if(FindItemInContainer(character.backpack, CInt(v)))
-					resolved_objtype := CInt(v);
-					found := 1;
-					break;
-				endif
-			endforeach
+			var targeted_objtype := CInt(primary_objtype);
+			if((targeted_objtype == config_objtype) or (targeted_objtype in variants))
+				resolved_objtype := targeted_objtype;
+				found := 1;
+			endif
+			if(!found)
+				foreach v in variants
+					if(CountInPack(character, CInt(v)) >= amount_needed)
+						resolved_objtype := CInt(v);
+						found := 1;
+						break;
+					endif
+				endforeach
+			endif
 			if(!found and df)
 				foreach v in variants
-					if(GetStoredAmountByObjtype(df, CInt(v)) > 0)
+					if((CountInPack(character, CInt(v)) + CInt(GetStoredAmountByObjtype(df, CInt(v)))) >= amount_needed)
 						resolved_objtype := CInt(v);
 						found := 1;
 						break;

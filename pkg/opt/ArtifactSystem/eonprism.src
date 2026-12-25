@@ -17,6 +17,15 @@ if(!IsOnPlayer(character.backpack, prism))
 	return 0;
 endif
 
+// 2026-12-24: past its date it goes back to the artifact box.
+var expire_at := CInt(GetObjProperty(prism, "ArtifactExpireAt"));
+if(expire_at && expire_at <= ReadGameClock())
+	SendSysMessage(character, "The Eon-Prism has expired and vanishes.", FONT_NORMAL, EONPRISM_FONT_COLOR);
+	ReleaseItem(prism);
+	DestroyItem(prism);
+	return 0;
+endif
+
 if(PPH_ActiveType(character))
 	SendSysMessage(character, "You cannot use the Eon-Prism while a personal powerhour is already active.", FONT_NORMAL, EONPRISM_FONT_COLOR);
 	ReleaseItem(prism);

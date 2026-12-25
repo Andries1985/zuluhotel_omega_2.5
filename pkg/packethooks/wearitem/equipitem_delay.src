@@ -5,8 +5,25 @@ program equip_delay(parms)
 
 var who := parms[1];
 var item := parms[2];
+var owner := parms[3];
 
 sleepms(500);
+
+// 2026-12-24: the core has put the item back by now; it is only equipped when the owner or the hireling carries it, or it lies in the owner's reach
+if (!item or !who or !owner)
+	return;
+endif
+var holder := item;
+while (holder.container)
+	holder := holder.container;
+endwhile
+if (holder.isa(POLCLASS_MOBILE))
+	if (holder.serial != owner.serial and holder.serial != who.serial)
+		return;
+	endif
+elseif (Distance(owner, holder) > 3)
+	return;
+endif
 
 EquipItem(who, item);
 

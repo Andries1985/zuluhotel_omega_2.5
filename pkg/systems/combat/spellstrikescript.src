@@ -18,7 +18,8 @@ program spellstrikescript(attacker, defender, weapon, armor, basedamage, rawdama
 	endif
 
 	// This is a workaround, need to find everything that is calling the hitscript besides omegaattack
-	if(IsThief(attacker) || IsBard(attacker) || IsMage(attacker))
+	// 2026-12-24: read the saved class levels, as RecalcPhysicalDmg() does, instead of working them out again
+	if(!attacker.isA(POLCLASS_NPC) && (GetObjProperty(attacker, CLASSEID_THIEF) || GetObjProperty(attacker, CLASSEID_BARD) || GetObjProperty(attacker, CLASSEID_MAGE)))
 		if(!(weapon.graphic in ClassWeapons(GetClass(attacker))))
 			if(DEBUG_MODE)
 				PrintTextAbovePrivate( attacker, "Out of class weapon exiting hitscript.", attacker );
@@ -42,6 +43,10 @@ program spellstrikescript(attacker, defender, weapon, armor, basedamage, rawdama
 	endif
 
 	var chance := Cint(GetObjProperty(weapon, "ChanceOfEffect"));
+	// 2026-12-24: no spell where a No-PK or safe area stops the hit itself
+	if( IsPvPBlockedByArea( attacker, defender ) )
+		chance := 0;
+	endif
 	if(RandomDiceStr("1d100") <= chance)
 		var spellid := GetObjProperty( weapon , "HitWithSpell" );
 		if(spellid == 666)
@@ -83,10 +88,13 @@ program spellstrikescript(attacker, defender, weapon, armor, basedamage, rawdama
 
 	//Slayer checks moved to RecalcPhysicalDmg called by RecalcDmg - No additional logic is required here
 	//Slayer checks will apply in RecalcDmg IF the weapon has a SlayType property
+	// 2026-12-24: the bonus is added first, so RecalcDmg() can hand back the full base damage by
+	// reference, as in mainhit; DealDamage() passes it on to the armour's on-hit scripts
+	basedamage := basedamage + 10;
 	if( GetObjProperty( attacker , CLASSEID_POWERPLAYER ) )
-		rawdamage := (RecalcDmg( attacker , defender , weapon , armor , basedamage + 10 )*0.9);
+		rawdamage := (RecalcDmg( attacker , defender , weapon , armor , basedamage )*0.9);
 	else
-		rawdamage := (RecalcDmg( attacker , defender , weapon , armor , basedamage + 10 )*0.8);
+		rawdamage := (RecalcDmg( attacker , defender , weapon , armor , basedamage )*0.8);
 	endif
 
 	DealDamage( attacker , defender , weapon , armor , basedamage , rawdamage );

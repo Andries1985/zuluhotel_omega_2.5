@@ -470,8 +470,8 @@ endfunction
 // Bucket helpers
 ////////////////////////////////////////////////////////////////////////////
 // Returns the count of child items that could NOT be moved into escrow
-// (left behind in the secure, which is destroyed regardless -- see
-// MoveItemToHouseEscrowPacks for why a move can fail and what gets logged).
+// (see MoveItemToHouseEscrowPacks for why a move can fail and what gets logged).
+// 2026-12-24: the secure is only destroyed when it is empty. Otherwise it goes into escrow whole, and 0 is returned.
 function DrainSecureContainerToPacks(secure_item, byref packs, label, realm)
 	// MoveItemToContainer invokes the source container's CanRemoveScript
 	// (scripts/control/can_remove_container.src) same as a player drag --
@@ -484,8 +484,9 @@ function DrainSecureContainerToPacks(secure_item, byref packs, label, realm)
 	// the tag before draining so CanRemoveScript's houseserial check comes
 	// up falsy and just allows it, same trick the Omega Cache branch above
 	// already uses (EraseObjProperty before DestroyItem) to sidestep this
-	// exact permission gate. Safe here since secure_item is destroyed
-	// outright at the end of this function regardless.
+	// exact permission gate. Safe here since the house is being demolished:
+	// secure_item is destroyed or moved into escrow at the end of this function.
+	var secure_house := GetObjProperty(secure_item, "houseserial");
 	EraseObjProperty(secure_item, "houseserial");
 
 	// Snapshot children into a local array BEFORE moving any of them out --
@@ -523,7 +524,24 @@ function DrainSecureContainerToPacks(secure_item, byref packs, label, realm)
 			SleepMS(1);
 		endif
 	endforeach
-	DestroyItem(secure_item);
+	if(!failed)
+		DestroyItem(secure_item);
+		return 0;
+	endif
+
+	// 2026-12-24: something is still inside, so the chest is kept: whole into escrow as a plain chest, or else it stays
+	// where it is, closed, for staff to look after.
+	secure_item.usescript := "";
+	if(MoveItemToHouseEscrowPacks(packs, secure_item, label, realm, "secure_whole"))
+		return 0;
+	endif
+	secure_item.usescript := USESCRIPTID_SECURE_CONTAINER;
+	secure_item.movable := 0;
+	if(secure_house)
+		// 2026-12-25: with the mark back, nobody can take things out. Staff erase it to do so.
+		SetObjProperty(secure_item, "houseserial", secure_house);
+	endif
+	HouseEscrowLog("[ERROR] DrainSecureContainerToPacks: secure " + secure_item.serial + " at " + secure_item.x + "," + secure_item.y + "," + secure_item.z + " still holds " + failed + " item(s) and could not be escrowed whole either -- left standing.");
 	return failed;
 endfunction
 
@@ -535,12 +553,28 @@ endfunction
 // small, deliberate duplication of just the reconstruction logic.
 function RecreateOmegaCacheItemForEscrow(container, elem, amount)
 	var objtype := CInt(elem.GetProp("objtype"));
-	var newitem := CreateItemInContainer(container, objtype, amount);
+	var propnames := elem.PropNames();
+
+	// 2026-12-24: CreateItemInContainer adds to a plain stack that is already in the pack, so an item with properties of
+	// its own is made beside the (staging) pack and moved in finished. The move never merges stacks.
+	var has_own_props := 0;
+	foreach pname in propnames
+		if(pname != "qty" and pname != "objtype" and pname != "weight")
+			has_own_props := 1;
+			break;
+		endif
+	endforeach
+
+	var newitem;
+	if(has_own_props)
+		newitem := CreateItemAtLocation(container.x, container.y, container.z, objtype, amount, container.realm);
+	else
+		newitem := CreateItemInContainer(container, objtype, amount);
+	endif
 	if(!newitem or newitem.errortext)
 		return 0;
 	endif
 
-	var propnames := elem.PropNames();
 	foreach pname in propnames
 		var val := elem.GetProp(pname);
 
@@ -577,6 +611,17 @@ function RecreateOmegaCacheItemForEscrow(container, elem, amount)
 	var base_name := GetObjProperty(newitem, "BaseName");
 	if(base_name and base_name != "")
 		SetName(newitem, CStr(base_name));
+	endif
+
+	if(has_own_props)
+		// Only movable items can be stored, so it was movable when it went in.
+		if(!newitem.movable)
+			newitem.movable := 1;
+		endif
+		if(!MoveItemToContainer(newitem, container))
+			DestroyItem(newitem);
+			return 0;
+		endif
 	endif
 
 	return newitem;
@@ -685,6 +730,7 @@ function TryBulkRedeedItem(item, byref processed, byref packs, label, realm)
 	endif
 
 	var itemname, itemqual, lockable, is_excep, the_color, CraftedBy;
+	var stuck := 0;
 	foreach member in group_items
 		if(member.objtype != UOBJ_COPPER_KEY)
 			if(!itemname)
@@ -724,10 +770,25 @@ function TryBulkRedeedItem(item, byref processed, byref packs, label, realm)
 				HouseEscrowLog("[ERROR] TryBulkRedeedItem: ListRootItemsInContainer(" + member.serial + ") returned " + member_bad_at_collection + " already-bad entry(ies) at collection time (before any moves happened) -- likely pre-existing corrupted item data on this house, not something this sweep caused.");
 			endif
 			foreach child in member_children_snapshot
-				MoveItemToHouseEscrowPacks(packs, child, label, realm, "redeed_member_child");
+				if(!MoveItemToHouseEscrowPacks(packs, child, label, realm, "redeed_member_child"))
+					stuck := 1;
+				endif
 			endforeach
 		endif
+	endforeach
 
+	// 2026-12-24: furniture that still holds something is not turned into a deed, it goes into escrow as it stands. Its
+	// key stays with whoever has it.
+	if(stuck)
+		foreach member in group_items
+			if(member.objtype != UOBJ_COPPER_KEY)
+				MoveItemToHouseEscrowPacks(packs, member, label, realm, "redeed_member_whole");
+			endif
+		endforeach
+		return 1;
+	endif
+
+	foreach member in group_items
 		member.movable := 1;
 		DestroyItem(member);
 	endforeach
@@ -1148,6 +1209,14 @@ function DemolishAndEscrowHouse(who, house, sign)
 	endif
 
 	DestroyMulti(house);
+	// 2026-12-25: the engine puts what is left of the house on the ground, movable and with ten minutes to decay. What could
+	// not be escrowed has to wait for staff.
+	foreach left_item in items_snapshot
+		if(left_item and !left_item.container)
+			left_item.decayat := 0;
+			left_item.movable := 0;
+		endif
+	endforeach
 	HouseEscrowLog("DemolishAndEscrowHouse: house=" + house_serial + " multi destroyed, proceeding to escrow flush -- " + len(packs) + " content pack(s) pending, deed_created=" + (house_deed and !house_deed.errortext));
 
 	// Step 8: escrow the house deed as its own separately-labeled pack.

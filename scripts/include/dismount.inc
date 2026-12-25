@@ -7,7 +7,7 @@ include "include/attributes";
 include "include/client";
 
 //function returns 0 if the animal couldn't be created and/or
-//if the mount wasn't destroyed
+//if the mount wasn't destroyed; otherwise the new animal (2026-12-24: was 1)
 
 function dismount( me, mount := 0 )
 
@@ -38,7 +38,12 @@ function dismount( me, mount := 0 )
 		critter := "horse";
 	endif
 
-	var animal := CreateNpcFromTemplate(critter, me.x, me.y, me.z);
+	// 2026-12-24: in the rider's own realm; on a spot where a creature can't normally be made (a rider can
+	// die on one) it is forced, so the mount isn't lost
+	var animal := CreateNpcFromTemplate(critter, me.x, me.y, me.z, 0, me.realm);
+	if( !animal )
+		animal := CreateNpcFromTemplate(critter, me.x, me.y, me.z, 0, me.realm, 1);
+	endif
 	if( !animal )
 		set_critical(0);
 		return 0;
@@ -47,7 +52,8 @@ function dismount( me, mount := 0 )
 	SetObjProperty(animal, "nocut", 1);
 	SetObjProperty(animal, "noloot", 1);
 
-	if( GetObjProperty( me, "DonatorMounted") )
+	// 2026-12-24: the mark goes by the mount being dismounted (made by a stone), not by the rider
+	if( GetObjProperty( mount, "DMountStoneSerial" ) or critter == "donatorhorse" or critter == "donatorllama" or critter == "donatorostard" or critter == "donatorbear" )
 		SetObjProperty( animal, "DonatorMount", 1);
 		SetObjProperty( me, "DMountSerial", animal.serial);
 	endif
@@ -69,6 +75,12 @@ function dismount( me, mount := 0 )
 
 	if (Getobjproperty(mount,"DMountStoneSerial"))
 		SetObjProperty(animal,"DMountStoneSerial", Getobjproperty(mount,"DMountStoneSerial"));
+	endif
+
+	// 2026-12-24: a mount fed lately keeps that. Otherwise tamed.src starts a new count of 40 minutes, as always, so a
+	// long ride never makes it hungry at once.
+	if (CInt(Getobjproperty(mount,"freetime")) > ReadGameClock() + 2400)
+		SetObjProperty(animal,"freetime", Getobjproperty(mount,"freetime"));
 	endif
 
 	if( me )
@@ -96,7 +108,7 @@ function dismount( me, mount := 0 )
 
 	if (DestroyItem( mount ))
 		set_critical(0);
-		return 1;
+		return animal;
 	else
 		set_critical(0);
 		return 0;

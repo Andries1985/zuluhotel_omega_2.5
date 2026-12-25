@@ -166,7 +166,18 @@ function ACCT_IsIPLimitExempt( account )
 
 	if( !account )
 		return 0;
-	elseif( account.defaultcmdlevel || account.GetProp( "ExtraClient" ))
+	elseif( account.GetProp( "ExtraClient" ))
+		return 1;
+	endif
+
+	return ACCT_IsStaff( account );
+endfunction
+
+function ACCT_IsStaff( account )
+
+	if( !account )
+		return 0;
+	elseif( account.defaultcmdlevel )
 		return 1;
 	endif
 

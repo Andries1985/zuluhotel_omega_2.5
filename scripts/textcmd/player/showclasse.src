@@ -20,16 +20,16 @@ program show_classe( who )
 		return;
 		endif
 		*/	
+	// 2026-12-24: report the class the rest of the shard uses, the highest one held
+	AssignClasse( who );
+	var primary := GetPrimaryClasseId( who );
 	foreach classe in GetClasseIds()
-		EraseObjProperty( who , classe );
-		if(classe == "IsRanger")
-			level := IsFromThatClasse( who , GetClasseSkills(classe), 1);
-		else
-			level := IsFromThatClasse( who , GetClasseSkills(classe) );
+		if( classe != primary )
+			continue;
 		endif
+		level := CInt( GetObjProperty( who , classe ) );
 
 		if( level )
-			AssignClasse( who );
 			SendSysMessage( who, "You're a qualified level " + level + " " + GetClasseName(classe));
 			IncRevision(who);
 			if(who.cmdlevel == 0)

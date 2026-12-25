@@ -9,6 +9,7 @@ use os;
 use datafile;
 
 include "include/time";
+include ":staff:include/staff";	// 2026-12-24: StaffLogFreeKey
 
 program Logoff(who)
 
@@ -23,6 +24,7 @@ var filename := CStr(who.acctname);
 var file := OpenDataFile(":staff:"+filename);
 if (!file)
 	CreateDataFile( ":staff:"+filename, flags := DF_KEYTYPE_STRING );
+	file := OpenDataFile(":staff:"+filename);	// 2026-12-24: as in logon.src
 endif
 
 var currentelement := file.FindElement(date);
@@ -33,6 +35,7 @@ endif
 
 var settingprop := "["+time+" - "+who.x+","+who.y+","+who.z+"]"; // set log with time date, 
 
+settingprop := StaffLogFreeKey(currentelement, settingprop);
 currentelement.SetProp(settingprop, "LOGOFF");
 
 UnloadDataFile(":staff:"+filename);

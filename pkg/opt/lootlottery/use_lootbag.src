@@ -15,6 +15,13 @@ program use_lootbag(who, lootbag)
         MoveItemToContainer(item, lootbag.container, add_to_existing_stack := 2);
     endforeach
 
+    // 2026-12-24: the bag only goes when it is empty, what didn't fit stays in it
+    if (len(EnumerateItemsInContainer(lootbag)) > 0)
+        ReleaseItem(lootbag);
+        SendSysMessage(who, "There is no room for everything, the rest is still in the bag.");
+        return 0;
+    endif
+
     destroyitem(lootbag);
 
 endprogram

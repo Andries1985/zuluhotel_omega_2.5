@@ -49,7 +49,10 @@ program cast_heal( parms, spell_id )
 
 	if( !fromhit )
 		detach();
-		cast_on := Reflected( caster , cast_on , circle );
+		// 2026-12-24: only on the undead is this an attack that Magic Reflection turns back
+		if( GetObjProperty( cast_on , "Type" ) == "Undead" )
+			cast_on := Reflected( caster , cast_on , circle );
+		endif
 	endif
 		PlayObjectCenteredEffect(cast_on, 
                                          SPELL_EFFECT_ID,
@@ -80,7 +83,12 @@ program cast_heal( parms, spell_id )
 	endif
 	
 	if( GetObjProperty(cast_on , "Type" ) == "Undead" )
-		ApplyTheDamage( cast_on , caster , healed , DMGID_MAGIC );
+		// 2026-12-24: a player in Liche form isn't harmed in or from a No-PK or safe area
+		if( IsSpellPvPBlockedByArea( caster , cast_on ) )
+			SendSysMessage( caster , "That would harm them, and they are in a protected area." );
+		else
+			ApplyTheDamage( cast_on , caster , healed , DMGID_MAGIC );
+		endif
 	else
 		HealDamage( cast_on , healed );
 		SendSysMessage( caster, "You healed " + healed + " damage." );

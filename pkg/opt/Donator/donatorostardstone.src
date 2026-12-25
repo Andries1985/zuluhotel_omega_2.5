@@ -176,6 +176,9 @@ function killmounts( who, item )
 		return 0;
 	endif
 	if( !mount )
+		// 2026-12-24: the mount is gone, so the stone may call a new one
+		EraseObjProperty( who, "DonatorMounted");
+		SendSysMessage( who, "Your mount is gone. You can call a new one.");
 		return 0;
 	endif
 	ApplyRawDamage( mount, CInt(GetHP(mount)+3) );

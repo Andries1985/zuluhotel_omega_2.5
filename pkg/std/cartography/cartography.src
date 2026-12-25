@@ -17,7 +17,7 @@ function GetNewMapMaterialCost(who)
 	var material := 10;
 	// Require half resources during Crafting PH
 	if(GetGlobalProperty("PHC") || GetObjProperty(who, "#PPHC"))
-		material := Ceil(material/2);
+		material := CInt(Ceil(CDbl(material)/2));	// 2026-12-24: half is rounded up
 	endif
 	return material;
 endfunction
@@ -172,11 +172,17 @@ program go_go_gadget_map( who, blank )
 endprogram
 
 // Unified consumption function — always uses ResourceRequest (cache-aware)
+// 2026-12-24: returns 1 when it was paid, 0 when nothing was taken
 function ConsumeMap(who, blank, amount)
-	ConsumeResource(who, mapRequest, amount);
+	return ConsumeResource(who, mapRequest, amount);
 endfunction
 
 function makemap( who, mapdef , blank )
+
+	// 2026-12-24: the blank map is paid first, without it nothing is drawn
+	if( !ConsumeMap(who, blank, 1) )
+		return;
+	endif
 
 	// Toadstool 19/04/2012
 	// Alteration to allow world maps to stack
@@ -184,9 +190,9 @@ function makemap( who, mapdef , blank )
 	// Making other maps stack is impossible in 093
 	var map;
 	if (mapdef[1] == "world")
-		map := CreateItemInBackpack( who, 0x631D );
+		map := CreateInPackOrAtFeet( who, 0x631D );
 	else
-		map := CreateItemInBackpack( who, UOBJ_MAP2 );
+		map := CreateInPackOrAtFeet( who, UOBJ_MAP2 );
 	endif
 
 	SetName( map , ("a completed " + mapdef[1] + " map") );
@@ -197,7 +203,6 @@ function makemap( who, mapdef , blank )
 	map.gumpwidth := mapdef[6];
 	map.gumpheight := mapdef[7];
 	SendSysmessage( who , "You carefully scribe a detailed map and place it in your pack." );
-	ConsumeMap(who, blank, 1);
 endfunction
 
 function makeNewmap( who, blank, choice )
@@ -206,14 +211,17 @@ function makeNewmap( who, blank, choice )
 		sendsysmessage(who, "You don't have enough materials to do that.");
 		return;
 	endif
+	// 2026-12-24: the blank maps are paid first, without them nothing is drawn
+	if(!ConsumeMap(who, blank, material))
+		return;
+	endif
 	var map;
 	if(choice == 1)
-		map := CreateItemInBackpack( who, 0x3D71 );
+		map := CreateInPackOrAtFeet( who, 0x3D71 );
 	else
-		map := CreateItemInBackpack( who, 0x3D72 );
+		map := CreateInPackOrAtFeet( who, 0x3D72 );
 	endif
 	if(map)
-		ConsumeResource(who, mapRequest, material);
 		SendSysmessage( who , "You carefully scribe a detailed map and place it in your pack." );
 	endif
 	return;

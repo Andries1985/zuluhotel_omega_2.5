@@ -16,8 +16,9 @@ Program clearmsgs( who )
 	endif  
   
 	var messages := RetrieveMessages(who);
-	ResetandBackup(who, messages);
+	// 2026-12-24: an empty log is not archived and does not use up the daily clear
 	if (len(messages) > 1)
+		ResetandBackup(who, messages);
 		SendSysMessage(who, "Message log has been wiped.", 3, 53);
 		SetObjProperty(who, "wipeLogs",ReadGameClock()+(24*3600));
 	else
@@ -43,7 +44,7 @@ var props := currentelement.propnames();
 //props.sort();
 var props2 :={};
 foreach prop in props
-  props2[CInt(prop)] := prop;
+  props2[CInt(prop)+1] := prop; // 2026-12-24: messages are numbered from 0, arrays from 1
 endforeach
 
 props := props2;
@@ -64,10 +65,6 @@ endfor
 
 UnloadDataFile(":msg:messages");
 
-if (len(mto) < 2)
-  mto := "No recorded message history.";
-endif
-
 return mto;
 endfunction
 
@@ -80,6 +77,7 @@ var file := OpenDataFile(":msg:messages_archive");
 
 if (!file)
 	CreateDataFile( ":msg:messages_archive", flags := DF_KEYTYPE_STRING );
+	file := OpenDataFile(":msg:messages_archive"); // 2026-12-24: use the archive just made
 endif
 
 var currentelement := file.FindElement(entryname);

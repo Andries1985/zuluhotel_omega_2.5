@@ -183,45 +183,41 @@ function FillInArrays( who , byref layout , byref data )
 			FillInData( title , layout , data , done , pagecount , rowcount );
 		endif
 		
+		// 2026-12-24: the level of the skill that is listed, up to the last one
 		k := k - 1;
-		level := Cint( skill_array[k][1] / 15 );
-		if( level > 8 )
-			if( Cint( skill_array[len(skill_array)][1] ) >= 150 )
-				level := 9;
-			else
-				level := 8;
+		if( k > 0 )
+			level := Cint( skill_array[k][1] / 15 );
+			if( level > 8 )
+				if( Cint( skill_array[k][1] ) >= 150 )
+					level := 9;
+				else
+					level := 8;
+				endif
 			endif
-		endif	
+		endif
 	endwhile
 	
+	// 2026-12-24: the title of the class with the highest level (each class with its number in skilltitles)
 	var classe_title;
-	if( GetObjProperty( who , CLASSEID_BARD ) )
-		classe_title := leveltitles[ GetObjProperty( who , CLASSEID_BARD )+3 ] + " " + skilltitles[ 49 ];
-			
-	elseif(	GetObjProperty( who , CLASSEID_CRAFTER ) )
-		classe_title := leveltitles[ GetObjProperty( who , CLASSEID_CRAFTER )+3 ] + " " + skilltitles[ 50 ];
-				
-	elseif( GetObjProperty( who , CLASSEID_MAGE ) )
-		classe_title := leveltitles[ GetObjProperty( who , CLASSEID_MAGE )+3 ] + " " + skilltitles[ 51 ];
-				
-	elseif( GetObjProperty( who , CLASSEID_RANGER ) )
-		classe_title := leveltitles[ GetObjProperty( who , CLASSEID_RANGER )+3 ] + " " + skilltitles[ 52 ];
-				
-	elseif( GetObjProperty( who , CLASSEID_THIEF ) )
-		classe_title := leveltitles[ GetObjProperty( who , CLASSEID_THIEF )+3 ] + " " + skilltitles[ 53 ];
-				
-	elseif( GetObjProperty( who , CLASSEID_WARRIOR ) )
-		classe_title := leveltitles[ GetObjProperty( who , CLASSEID_WARRIOR )+3 ] + " " + skilltitles[ 54 ];
-
-	elseif( GetObjProperty( who , CLASSEID_PALADIN ) )
-		classe_title := leveltitles[ GetObjProperty( who , CLASSEID_PALADIN )+3 ] + " " + skilltitles[ 55 ];
-
-	elseif( GetObjProperty( who , CLASSEID_BLADESINGER ) )
-		classe_title := leveltitles[ GetObjProperty( who , CLASSEID_BLADESINGER )+3 ] + " " + skilltitles[ 56 ];
-
-	elseif( GetObjProperty( who , CLASSEID_MYSTIC_ARCHER ) )
-		classe_title := leveltitles[ GetObjProperty( who , CLASSEID_MYSTIC_ARCHER )+3 ] + " " + skilltitles[ 57 ];
-	endif
+	var classe_level := 0;
+	var classe_list := {
+		{ CLASSEID_BARD , 49 },
+		{ CLASSEID_CRAFTER , 50 },
+		{ CLASSEID_MAGE , 51 },
+		{ CLASSEID_RANGER , 52 },
+		{ CLASSEID_THIEF , 53 },
+		{ CLASSEID_WARRIOR , 54 },
+		{ CLASSEID_PALADIN , 55 },
+		{ CLASSEID_BLADESINGER , 56 },
+		{ CLASSEID_MYSTIC_ARCHER , 57 }
+	};
+	foreach classe_entry in classe_list
+		var classe_lvl := Cint( GetObjProperty( who , classe_entry[1] ) );
+		if( classe_lvl > classe_level )
+			classe_level := classe_lvl;
+			classe_title := leveltitles[ classe_lvl+3 ] + " " + skilltitles[ classe_entry[2] ];
+		endif
+	endforeach
 	
 	if( classe_title )
 		FillInData( classe_title , layout , data , done , pagecount , rowcount );

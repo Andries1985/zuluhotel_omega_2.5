@@ -13,7 +13,8 @@ program training_dummy(who , dummy)
     SendSysMessage(who, "You must be standing next to that to use it.");
     return;
   endif
-  var skillid := who.weapon.skillid;
+  // 2026-12-24: a weapon names its skill by attribute, it has no skillid
+  var skillid := GetSkillIdByAttributeId(who.weapon.attribute);
   if(!skillid)
 	skillid := SKILLID_WRESTLING;
   endif
@@ -30,6 +31,8 @@ program training_dummy(who , dummy)
 	CheckSwing(who, skillid, ANIM_ATTACK_1HAND_WIDE, dummy);
     SKILLID_WRESTLING:
 	CheckSwing(who, skillid, 0x9, dummy);
+    default:
+	SendSysMessage(who, "You can't practice with that weapon on a dummy.");
   endcase
 endprogram
 

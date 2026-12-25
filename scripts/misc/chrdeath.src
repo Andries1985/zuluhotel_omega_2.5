@@ -100,6 +100,7 @@ program chrdeath(corpse,ghost)
 
 	ReequipCursed(ghost,corpse);
 	CurePoison(ghost);
+	EndLicheForm(ghost);	// 2026-12-25: a Liche who dies is no Liche any more
 
 	var oktodestroy := 1;
 	var pvpdeath := GetObjProperty( ghost, "pvping" );
@@ -340,7 +341,8 @@ program chrdeath(corpse,ghost)
 	SetObjProperty(ghost,"death",ReadGameClock()+3600);
 
 	// Play the "death" music midi
-	PlayMidiMusic( ghost, "2A" );
+	// 2026-12-24: a number, PlayMidiMusic() turns it into hex itself
+	PlayMidiMusic( ghost, 0x2A );
 
 	// Fast loot own corpse
 	Start_Script(":loot:lootgump", corpse);

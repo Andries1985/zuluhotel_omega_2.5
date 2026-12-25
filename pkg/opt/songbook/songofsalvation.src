@@ -87,15 +87,14 @@ program cast_songofsalvation( parms )
 			SetStamina( player, ps );
 		endif
 
+		sleep(1);	// 2026-12-24: the wind-up comes before the test, so damage taken in it interrupts the song
 		if (!npc_cast and GetHp( player ) < singinghp)
-			sleep(1);
 			PrintTextAbove(player,"*"+player.name+" plays a song poorly*");
 			PrintTextAbovePrivate( player, "You were interrupted!",player );
 			PlaySoundEffect( player , sfx_failure );
 			EraseObjProperty( player , "#Casting" );
 			return;
 		else
-			sleep(1);
 			if (!spec)
 				spec := 0;	
 			endif
@@ -110,8 +109,17 @@ program cast_songofsalvation( parms )
 			victims := SmartAoE( player, victims );
 
 			foreach cast_near in victims
+				// 2026-12-24: gone, dead or in an area where the singer may not harm them
+				if( !cast_near or cast_near.dead or IsSpellPvPBlockedByArea( player , cast_near ) )
+					continue;
+				endif
 				if( GetObjProperty( cast_near , "Type" ) == "Undead" )
-					SetHp( cast_near, GetHp( cast_near ) / 2 );
+					// 2026-12-24: bosses of every rank are exempt; the half is normal magic damage, so immunities
+					// and the kill credit count
+					if( GetObjProperty( cast_near , "LesserBoss" ) or GetObjProperty( cast_near , "Boss" ) or GetObjProperty( cast_near , "SuperBoss" ) )
+						continue;
+					endif
+					ApplyTheDamage( cast_near , player , Cint( GetHp( cast_near ) / 2 ) , DMGID_MAGIC );
 					PlayObjectCenteredEffect( cast_near, FX_SPELL_CURE , SPEED_SPELL_CURE , LOOP_SPELL_CURE );
 					PlaySoundEffect(cast_near, SFX_SPELL_REVIVE);
 					PlaySoundEffect(player, SFX_SPELL_REVIVE);

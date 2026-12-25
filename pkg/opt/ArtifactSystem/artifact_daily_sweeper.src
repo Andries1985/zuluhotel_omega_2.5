@@ -4,8 +4,9 @@ include ":ArtifactSystem:artifact";
 const ARTIFACT_SWEEP_INTERVAL := 86400;
 
 program artifact_daily_sweeper()
+	// 2026-12-24: wait first, artifact_startup_sweeper already does the sweep at boot.
 	while(1)
-		SweepExpiredArtifacts("Daily");
 		sleep(ARTIFACT_SWEEP_INTERVAL);
+		SweepExpiredArtifacts("Daily");
 	endwhile
 endprogram

@@ -40,6 +40,10 @@ program explosionlauncherscript(attacker, defender, weapon, armor, basedamage, r
 	if (!potion)
 		//means that attack used it before it could get here...
 		potion:=CreateItemInContainer(attacker.backpack, GetObjProperty(attacker, "#LastExplosionShot")); //last one will be pretty dud-like
+		if (!potion)
+			// 2026-12-25: no potion to copy: a lesser one at the attacker's feet, exploder.src uses it up at once
+			potion:=CreateItemAtLocation(attacker.x, attacker.y, attacker.z, 0xdc08, 1, attacker.realm);
+		endif
 	endif
 	
 	

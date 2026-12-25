@@ -42,9 +42,9 @@ program cast_antidote( parms )
 		endif
 	endif
 
+	// 2026-12-24: a helpful spell, so the target's Magic Reflection doesn't turn it back
 	if( !fromhit )
 		EraseObjProperty( caster , "#Casting" );
-		cast_on := Reflected( caster , cast_on , circle );
 	endif
 		//PlayObjectCenteredEffect(cast_on, SPELL_EFFECT_ID, SPELL_EFFECT_SPEED, SPELL_EFFECT_LOOP);
 		PlayObjectCenteredEffectEx( cast_on, SPELL_EFFECT_ID, SPELL_EFFECT_SPEED, 10 );

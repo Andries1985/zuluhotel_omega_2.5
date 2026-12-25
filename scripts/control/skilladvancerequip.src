@@ -29,10 +29,13 @@ program equip( who, it )
 	FixProt(who, it);	
 
 	if( it.objtype == 0x86ef or it.objtype == 0x86df or (GetObjProperty( it , "noloot" ) and !who.npctemplate) )
-		Start_Script( ":shilitems:itemdestroyer" , it );
+		// 2026-12-24: staff only get the refusal, so an item they are testing is not lost
+		if( !who.cmdlevel )
+			Start_Script( ":shilitems:itemdestroyer" , it );
+		endif
 		return 0;
 	endif
-	
+
 	EraseObjProperty(it, "BackPackXYZ");
 	if( it.objtype == 0x204f )
 		if (!EquipStaffRobe( who , it ))
@@ -173,9 +176,8 @@ endfunction
 
 function DoSkillAdvance(who,it)
 
-	if( GetObjProperty( it , "EquippedAlready" ))
-		return 0;
-	endif
+	// 2026-12-24: runs for an item marked EquippedAlready too. The core does not save the skill bonus and
+	// calls this script again for worn items at startup; the total is worked out new, never added up.
 
 	// The skillID that is a prop on the item
 	var skillnum := GetObjProperty(it,"skilladv"); 

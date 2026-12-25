@@ -35,9 +35,10 @@ program createspawntrigger(who, input)
 	if(triggertile_array)
 		if(YesNo(who, "Replace current area?"))
 			foreach tile in triggertile_array
-				DestroyItem(tile);
+				DestroyItem(SystemFindObjectBySerial(tile));	// 2026-12-24: the list holds serials
 			endforeach
 			EraseObjProperty(spawnpoint, "TriggerArea");
+			triggertile_array := {};
 		elseif(!YesNo(who, "Append to current area?"))
 			SendSysMessage( who, "Cancelled area adition.", FONT_NORMAL, 2595);
 			return 0;

@@ -610,7 +610,8 @@ function PrepareToCast(caster, cast_on, spellid)
 	if (!CheckLineOfSight( caster, cast_on ))
 		return 0;
 	endif
-	if(spellid == 60 || spellid == 61 || spellid == 62 || spellid == 63  || spellid == 64 || spellid == 74 || spellid == 93 || spellid == 94 || spellid == 95 || spellid == 06 )
+	// 2026-12-24: 96 is the water spirit
+	if(spellid == 60 || spellid == 61 || spellid == 62 || spellid == 63  || spellid == 64 || spellid == 74 || spellid == 93 || spellid == 94 || spellid == 95 || spellid == 96 )
 		var utterance := Random(4);
 		case (utterance)
 			0: say("Awake, my children! Come forth and take your rightful place!");
@@ -757,17 +758,13 @@ function SummonsShiftingEarth(caster, cast_on)
         	EraseObjProperty( caster, "#Casting" );
         	return;
         endif
-		var prot := GetResultingElementalProt( cast_on, element );
-		if( prot )
-			magery := Cint( magery - ( magery * prot / 10 ) );
-		endif
-		
-		if( magery < 1 )
-			magery := 1;
-		endif
-		
 		EraseObjProperty( caster , "#Casting" );
-		var mod_amount := Resisted( caster, cast_on, circle, GetModAmount( caster ) );
+		// 2026-12-24: the target's earth protection reduces the curse, and full protection stops it
+		var mod_amount := CurseAfterProtection( cast_on, element, GetModAmount( caster ) );
+		if( mod_amount < 1 )
+			return;
+		endif
+		mod_amount := Resisted( caster, cast_on, circle, mod_amount );
 		var duration := GetModDuration( caster );
 		DoTempMod( cast_on, "dex", 0 - mod_amount, duration );
 	endif

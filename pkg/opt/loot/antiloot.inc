@@ -66,15 +66,19 @@ function antilooting( who, corpse, item )
 		SendSysMessage( who, "Only RPers may loot each other.", FONT_NORMAL, 2595  );
 		return 0;
 	else
-		var guild1 := GetObjProperty( who, "guild_id" );
-		if( guild1 )
-			var guild2 := GetObjProperty( who, "guild_id" );
+		// 2026-12-24: "GlobalNoLoot" holds the time it ends, so it also ends when the server restarted meanwhile
+		var rmode := ( CInt(GetGlobalProperty("GlobalNoLoot")) > ReadGameClock() );
+
+		// 2026-12-24: the looter's guild and that of the corpse's owner. Same guild, at war or allied: no crime.
+		// During a no-loot event nobody loots.
+		var guild1 := who.guild;
+		if( guild1 && !rmode )
+			var victim_char := SystemFindObjectBySerial( serial, SYSFIND_SEARCH_OFFLINE_MOBILES );
+			var guild2 := victim_char.guild;
 			if( guild2 )
-				if( guild1 == guild2 )
+				if( guild1.guildid == guild2.guildid )
 					return AddLooter( who, corpse, item );
 				else
-					guild1 := FindGuild( guild1 );
-					guild2 := FindGuild( guild2 );
 					if( guild1.IsEnemyGuild(guild2) )
 						return AddLooter( who, corpse, item );
 					elseif( guild1.IsAllyGuild(guild2) )
@@ -103,8 +107,8 @@ function antilooting( who, corpse, item )
 			endif
 		endif
 	endif
-	var rmode := GetGlobalProperty("GlobalNoLoot");	
-	if (rmode && !who.cmdlevel)
+	// 2026-12-24: the time it ends, as above
+	if (CInt(GetGlobalProperty("GlobalNoLoot")) > ReadGameClock() && !who.cmdlevel)
 		SendSysMessage( who, "You can't loot players during an event - You have been reported for attempting to loot." );
 		return 0;
 	else

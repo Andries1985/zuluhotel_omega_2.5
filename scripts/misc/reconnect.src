@@ -3,14 +3,15 @@ use datafile;
 
 include "include/NameChecker";
 include ":versebook:include/beastalbond";
-
-// Toadstool ADD
-const BANNED_IPS := ":ipban:bannedips";
+include "include/ipban";	// 2026-12-24: CheckIPBan(), one IP ban check for logon, reconnect and .ipban
 
 program reconnect( who )
 
 	EraseObjProperty(who, "#SettingPH");
 	EraseObjProperty(who, "#MerchantID");
+	// 2026-12-24: a spell cursor that was up when the line dropped is gone, its mark stayed
+	EraseObjProperty(who, "#Casting");
+	EraseObjProperty(who, "#SpellMove");
 
 	// Name Check
         var check := CheckName(who.name,who);
@@ -34,53 +35,4 @@ program reconnect( who )
 	SendSysMessage( who, "Reconnected." );
 
 endprogram
-
-////////////////////////////////////////////////////////////////////////
-// Check data file for banned ip and kick
-//
-// This can probably be removed one day since converting to 099
-////////////////////////////////////////////////////////////////////////
-function CheckIPBan(who)
-
-// open banned datafile
-var ipdfile := OpenDataFile( BANNED_IPS );
-
-// open element
-var bannedele := ipdfile.FindElement("BannedIPS");
-var strip := CStr(who.ip);
-
-UnloadDataFile( BANNED_IPS );
-
-var iplist := bannedele.PropNames();
-
-var i := 1;
-var stop;
-
-foreach ip in iplist	
-	if (ip[i] == strip[i]) // If first number is the same, check the whole thing
-
-		repeat
-			// even if this is the first one, it means entire world ban
-			if (CInt(ip[i]) == 2 && CInt(ip[(i+1)]) == 5 && CInt(ip[(i+2)]) == 5)
-				stop := 1;
-				foreach person in EnumerateOnlineCharacters()
-					if (person.cmdlevel > 1)
-						SendSysMessage(person, "Account: "+who.acctname, 3, 53);
-						SendSysMessage(person, "Character: "+who.name, 3, 53);
-						SendSysMessage(person, "Tried logging in but is IP banned. Consider account ban?", 3, 43);
-					endif
-				endforeach
-				DisconnectClient( who );
-			elseif (strip[i] == ip[i])
-				i := i + 1;
-			else
-				stop := 1;
-			endif
-		until (stop || i > 100); //failsafe
-		stop := 0;
-		i := 1;	
-	endif
-endforeach
-
-endfunction
 

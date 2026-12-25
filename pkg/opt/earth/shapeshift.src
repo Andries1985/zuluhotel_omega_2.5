@@ -17,14 +17,15 @@ program shapeshift( caster )
 
 	var circle := GetCircle( SPELLID_SHAPESHIFT );
 
-	if( TryToCast( caster, SPELLID_SHAPESHIFT ) != SUCCESS )
+	// 2026-12-24: every buff that keeps the form's bonus off is refused before mana is spent, for every class
+	if( !CanModNoConflict( caster , "poly" ) )
 		EraseObjProperty( caster , "#Casting" );
+		SendSysMessage( caster , "Another magical effect on you conflicts with that form." );
 		return;
 	endif
 
-	if( (!CanMod(caster, "all") || !CanMod(caster, "ebless") || !CanMod(caster, "poly")) && (!GetObjProperty( caster, CLASSEID_POWERPLAYER) ))
+	if( TryToCast( caster, SPELLID_SHAPESHIFT ) != SUCCESS )
 		EraseObjProperty( caster , "#Casting" );
-		SendSysMessage( caster , "You're already blessed." );
 		return;
 	endif
 
@@ -63,7 +64,14 @@ program shapeshift( caster )
 		return;
 	endif
 
-	if( CheckSkill( caster , SKILLID_MEDITATION , 90 , 400 )) 
+	// 2026-12-24: asked again, a buff may have landed while the menu was open
+	if( !CanModNoConflict( caster , "poly" ) )
+		EraseObjProperty( caster , "#Casting" );
+		SendSysMessage( caster , "Another magical effect on you conflicts with that form." );
+		return;
+	endif
+
+	if( CheckSkill( caster , SKILLID_MEDITATION , 90 , 400 ))
 		SetObjProperty(caster, "old_colah", caster.color);
 		PlayObjectCenteredEffect(caster, SPELL_EFFECT_ID1, SPELL_EFFECT_SPEED, SPELL_EFFECT_LOOP);                            
 		PlayObjectCenteredEffect(caster, SPELL_EFFECT_ID2, SPELL_EFFECT_SPEED, SPELL_EFFECT_LOOP);                              

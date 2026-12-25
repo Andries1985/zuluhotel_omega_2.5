@@ -2,7 +2,15 @@
 use os;
 use uo;
 
+include "include/itemutil";	// IsInOwnPack
+
 program resetwfhdeaths( who, item )
+
+	// 2026-12-24: it works for the one who carries it
+	if (!IsInOwnPack(who, item))
+		SendSysMessage(who, "That has to be in your backpack.");
+		return 0;
+	endif
 
 	if (!ReserveItem(item))
 		return 0;

@@ -24,6 +24,12 @@ OpenWorldBank();
 
 SetGlobalProperty( "#NoNpcLooting" , 1 );
 
+// 2026-12-24: no arena match or Color Wars game survives a restart, so their "in use" marks don't either
+EraseGlobalProperty( "ArenaInUse" );
+EraseGlobalProperty( "cwars" );
+EraseGlobalProperty( "cwarsinit" );
+EraseGlobalProperty( "cwsetup" );
+
 find_or_create_storage("Merchant Storage");
 
 start_script("EquipTemplateValidation");

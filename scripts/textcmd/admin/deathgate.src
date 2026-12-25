@@ -90,13 +90,19 @@ endif
 			SendSysMessage(who, "Cancelled.");
 			return 0;
 	elseif (data[0] == 20)
-	
+
+		// 2026-12-24: no Apply without a destination
+		if (!location[1] && !location[2])
+			SendSysMessage(who, "Set a destination first.");
+			ShowGump(who, npc);
+			return 0;
+		endif
+
 		timer := CInt(GFExtractData(data, 2));
 		colour := CInt(GFExtractData(data, 3));
 		gateprops[1] := location;
 		gateprops[2] := timer;
 		gateprops[3] := colour;
-		Print(gateprops);
 		SetObjProperty(npc, "GateOnDeath", gateprops);
 		
 		SendSysMessage(who, "Gate on death saved.");

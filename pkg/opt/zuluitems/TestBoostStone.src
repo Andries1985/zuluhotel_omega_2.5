@@ -11,8 +11,15 @@ use cfgfile;
 
 include "include/client";
 include "include/attributes";
+include "include/testshard";
 
 program testOnUse_SkillStone( who )
+
+    // 2026-12-24: for everyone on the test shard, for staff only anywhere else
+    if( who.cmdlevel < 3 && !IsTestShard() )
+        SendSysMessage( who, "Nothing happens.", FONT_NORMAL, 2595 );
+        return;
+    endif
 
     var Boosted := GetObjProperty( who, "Boosted" );
 

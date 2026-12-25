@@ -6,21 +6,27 @@ include "include/dotempmods";
 
 program wraithdelay(parms)
 
+	// 2026-12-24: somebody who logged out while frozen is let go too
+	set_script_option( SCRIPTOPT_CAN_ACCESS_OFFLINE_MOBILES , 1 );
+
 	var victims := parms[1];
 	var duration := parms[2];
 	var i := 0;
-	// a fail safe array
-	var victims2 := victims;
+	// 2026-12-24: the numbers of the victims already let go; everyone else is let go at the end
+	var released := {};
 	repeat
-	
+
 		foreach victim in victims
+			if (_victim_iter in released)
+				continue;
+			endif
 			if (ReadGameClock() >= victim[2])
 				if (victim[1].frozen)
 					victim[1].frozen := 0;
 					BuffOff(victim[1],"paralyze");
 					IncRevision(victim[1]);
 				endif
-				victims2.erase(_victim_iter);
+				released.append(_victim_iter);
 			endif
 		endforeach
 
@@ -29,8 +35,11 @@ program wraithdelay(parms)
 
 	until ( i >= duration);
 
-	// If victims2 has a mobile, it unfreeze it, failsafe!
-	foreach victim in victims2
+	// the time is up for everyone who is left
+	foreach victim in victims
+		if (_victim_iter in released)
+			continue;
+		endif
 		if (victim[1].frozen)
 			victim[1].frozen := 0;
 			BuffOff(victim[1],"paralyze");

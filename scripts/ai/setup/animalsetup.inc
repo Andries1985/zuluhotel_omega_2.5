@@ -14,6 +14,7 @@ include "ai/setup/dressCustom";
 		if (npccfg[me.npctemplate].colorrange)
 			var parms := splitwords(npccfg[me.npctemplate].colorrange);
 			me.color := Random(cint(parms[2]) - cint(parms[1]))+cint(parms[1]);
+			me.truecolor := me.color; // 2026-12-24: its own colour, so a dispel leaves it
 			setobjproperty(me,"color",me.color);
 		endif
 
@@ -21,6 +22,7 @@ include "ai/setup/dressCustom";
 			if(!GetObjProperty(me, "nocut"))
 				if(Random(100000) > 90000)
 					me.color := Random(1050)+1;
+					me.truecolor := me.color; // 2026-12-24: its own colour, so a dispel leaves it
 					setobjproperty(me,"color",me.color); 
 				endif
 			endif

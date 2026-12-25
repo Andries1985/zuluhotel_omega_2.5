@@ -3,206 +3,329 @@ Always check Discord announcements for all the patch notes.
 
 ## What Changed
 
-## Gathering - Only What Is Really There
+## Monsters
 
 ### Player Impact
 
-- **The game checks the real ground, not what your client reports.** When you target a tree, a rock, sand, a swamp or water, the server now looks at the map and the objects really at that spot. A spot that has nothing to gather says so: "You can't get any wood from that." or "You can't mine or dig anything there."
-- **This covers every gathering skill.** Lumberjacking, carving kindling with a blade, mining, digging clay and sand, fishing with a pole or a net, filling jugs and pitchers, cleaning bandages and planting seeds.
-- **Other lands work properly.** Mining, digging, fishing, seed planting and filling an empty pitcher outside Britannia read the map of the land you are standing in. Before, some of them read the Britannia map at the same coordinates.
-- **Clicking the ground at the foot of a tree still works.** You don't have to hit the trunk exactly: anything gatherable in the square you click counts.
+- **Monsters react to being hit.** Most monsters ignored hits once a fight had started. They now sometimes turn to whoever hits them, spellcasters heal or cure themselves (at most every 10 seconds), slimes split and doppelgangers change shape.
+- **Badly hurt monsters run away once**, then come back to the fight. They do not come back healed. Bosses stand their ground.
+- **Potion throwers throw potions.** Archers and other monsters that carry explosion potions could never use them. They now throw one at most every 5 seconds, for 18 to 30 fire damage to a player before protections. These fights are harder than before.
+- **Archers put their bow away when you stand next to them** and take it out again when you step back. They no longer pile up spare bows and weapons.
+- **Monsters stay near their spawn.** The limit on how far a spawned monster may wander never worked. A monster that was led away walks back over time.
+- **Rock-throwing ogres come after you**, and their rocks no longer pass through walls.
+- **Every weapon can miss.** Ghosts, bats and a few others always hit.
+- **Town guards** reach you when you stand two tiles away.
+- **Townspeople who fight back now do real damage.** The few that defend themselves hit very hard, so be careful who you pick a fight with.
+- Monsters no longer attack you while you still have protection from a resurrection.
+- Rooted monsters turn to face you and act about once a second, no longer several times.
+- Townsfolk greet their friends by name, always say a line when you talk to them, and no longer change clothes all the time.
 
 ---
 
-## Lumberjacking and Kindling
+## Bosses and Champions
 
 ### Player Impact
 
-- **More trees give wood:** coconut and date palms, yew trees, some leafy tree tops and the Tuscany pine.
-- **Plants that aren't trees no longer give wood.** Grasses, ferns, rushes, weeds, cattails, pampas grass, snake plants, ponytail palms and flowers were on the old list. The juniper bush still gives wood.
-- **Yucca still gives no wood.**
-- **Trees you plant still give wood**, and so do decoration trees. Chopping a tree grown from a tree seed, or carving kindling from it, works as before.
-- Carving kindling with a blade uses the same tree list.
+- **Rikktor and Nyx no longer heal to full when they are almost dead.**
+- **Rikktor, Nyx and the Soul Whisperers get the Intelligence they were meant to have**, so they have more mana for their spells. This goes for newly spawned ones.
+- **The Summoner calls each wave of helpers once**, and they appear next to the boss.
+- **Soul Whisperers** move at their proper speed, find hidden players within 3 tiles and keep one name.
+- **The Kappa** drops its normal amount of gold.
+- **Shrine lords:** with a full backpack your prize lands at your feet. Before, it was lost together with the nine pieces. The Water Lord no longer talks about "Shell piece 0".
+- **Champion gold always arrives.** When there is no good spot for the gold to rain on, it goes into the champion's body.
+- **Champion altars** no longer make extra minions after a restart, and the 2 hour and 1 hour warnings always come, once each.
+- Barracoon's ratman spell lasts 60 seconds.
 
 ---
 
-## Mining, Clay and Sand
+## Weapons, Armor and Skills
 
 ### Player Impact
 
-- **More cave floors give ore.** All the dungeon cave floor tiles now count, along with a few mountain and dirt tiles that were missing.
-- **Dungeon floors give ore, not clay.** On some dungeon floors your pickaxe dug clay instead of ore. Those spots now give ore.
-- **The forest tile at the Occlo bank no longer gives ore.**
-- **Clay comes only from swamp.** Some grass and cave tiles used to give clay. They no longer do.
-- **The sand list matches real sand.** A few beach tiles that are sand were missing and now work; a few that aren't sand no longer do.
-- When a spot has more than one resource, ore is checked first, then clay, then sand.
+- **Skill bonuses from worn items keep working after a restart.** You no longer have to take your gear off and put it on again.
+- **Two protection items:** when you take one off, the other one takes over at once.
+- **"Wind's Breath" armor no longer blocks most of the damage.** Hits on that piece did nothing at all unless its effect went off.
+- **Mana and stamina draining armor works the right way round.** Against critical hits, spellstrike and void weapons it used to feed the attacker.
+- **New Blinding and Fury weapons trigger more often:** at the highest magic level about 29% of hits for Blinding and 19% for Planar and Elemental Fury, up from about 10%. New Poisoned weapons are weaker. Weapons you already own don't change.
+- **Planar Fury weapons hit for the person who holds them.** A cursed one now hurts its owner.
+- **"Elemental Fury" armor** casts its water spell too.
+- **Shepherd's Crooks and the black staves** do their real damage. They always did 1.
+- **A thief's kill with a poisoned weapon counts** as your kill.
+- **A skill set to go down still works while it drops**, and it drops 0.1 at a time.
+- **Weapon tooltips show the right damage and DPS.** Only the numbers you see have changed, not your damage. Found magic weapons also show their hit effect.
+- **Stealing needs empty hands**, as the message always said.
+- **Peacemaking** depends on the creature again: hard ones are hard to calm, easy ones easy.
+- **Training dummies and archery buttes work.** The dummy trains the skill of the weapon you hold, and the butte takes every bow and crossbow.
+- **Lockpicking:** after a failed try that lock can't be tried again for 10 seconds (30 for the Unlock spell). Other locks can.
+- **Remove Trap** needs you to be within 2 tiles.
+- **Herding and enticing** treat all shepherd's crooks the same. Taking any step stops an entice.
 
 ---
 
-## Fishing
+## Spells, Scrolls and Books
 
 ### Player Impact
 
-- **You can only fish in real water.** Fishing with a pole or a net checks for real water at the spot.
-- **The thin strip of water along the shoreline no longer counts as fishable.** You can still cast up to 6 tiles out from the shore into open water.
-- **Waterfalls, fountains, troughs, tubs, barrels and buckets are not fishing spots.**
-- **High-skill fishers no longer reel in nothing.** With more than 129 Fishing, about 1 cast in 7 at 150 skill landed no fish at all. Those casts now give a magic fish, the same as rolls of 100-129.
-- **A fished-out spot says "There's not enough fish here."** Before, a spot could also refuse you now and then even when it still had fish.
+- **Dispel and Mass Dispel work.** Summoned creatures always resisted them. Now they resist by their Magic Resistance. Mass Dispel removes your own and your party's summons as well, so aim it with care.
+- **Paralyze Field holds monsters**, and energy and poison fields hurt them more. Monsters resist fields by their skill and no longer always.
+- **Poison from Mages and Mystic Archers can go above level 4**, up to level 6. Other classes are unchanged.
+- **Area spells no longer hurt you**, the caster, when you play alone.
+- **A scroll that could not be cast is kept.** This goes for scrolls refused because of the place, the target or your class. A fizzle still uses the scroll.
+- **Magic wands work.** Being hit interrupts them, and a refused spell gives the charge back.
+- **Friendly spells reach friends who have Magic Reflection up.** Cure, Invisibility, Nature's Touch and Antidote no longer bounce back.
+- **Blade Spirits and Energy Vortex** can't be cast into houses or boats.
+- **Gates, stone walls and summoned creatures no longer stay for good after a restart.** What a summon was carrying is left on the ground.
+- **You stay hidden.** An old Invisibility timer no longer reveals you after you have hidden again.
+- **Magic Lock** works on every kind of door.
+- **Mark** no longer loses the rune when there is no room.
+- **Runebooks:** runes added while a gate is open are kept, and an interrupted recall by charge no longer changes your next one.
+- **A refused spell or a lost connection no longer leaves you "already casting".** This often blocked books and items until you logged out.
+- **Books cast only what is written in them.**
+- **Paladins** can't cast forbidden spells from scrolls either.
+- **Mystic Archers** get their own version of Summon Mammals.
+- **Polymorph, Liche, Wraith Form and Shapeshift** tell you when another effect is in the way, before they use anything up.
 
 ---
 
-## Water for Pitchers and Bandages
+## Holy and Necromancy
 
 ### Player Impact
 
-- **More kinds of water work.** Waterfalls, fountains, troughs, tubs, barrels and buckets that are part of the map now fill pitchers and clean bandages, not only ones placed as items.
-- **Water inside a container doesn't count.** A trough or barrel has to be out in the world.
+- **Revive is now an attack spell against the undead.** It used to kill most undead outright and did nothing to big ones. It now does normal holy damage, reduced by holy protection and Magic Resistance. Lesser bosses, bosses and super bosses are immune to it.
+- **Song of Salvation no longer halves bosses.** Other undead still lose half their health, and those kills now count for you.
+- **Players in Liche form** are no longer killed by a single Revive.
+- **Liche lasts longer for Mages and ends when you die.** The Mage bonus on its time now counts: about 31 minutes for a level 6 Mage, up from 12.5. It takes half your Dexterity and gives the same amount back.
+- **Wraith Form** lasts as long as its drain, and casting it again no longer adds a second drain.
+- **Necro protection works by its number.** Any protection at all used to count as full immunity against Kill, Control Undead, Spell Bind and Decaying Ray. With 25% protection they now work at 75%. This goes for you as well: a monster's Kill can hurt you when you are only partly protected.
+- **Failing a powerful necromancy spell burns you**, as it was always meant to.
+- **Wrath of God from evil monsters hits players** and no longer the monster itself.
+- **A monster's Holy Bolt hurts your pets.** It used to heal them.
+- **Animate Dead and Corpse Distention** no longer destroy the items on the corpse.
+- **Wraith Breath and Astral Storm** no longer leave anyone frozen for good.
+- **Earth protection** now helps against Shifting Earth.
 
 ---
 
-## Farming
+## Songs and Verses
 
 ### Player Impact
 
-- **Seeds only plant in real fertile dirt or farmland.** Fertile dirt placed as an item, or part of the map, still works.
-- **Cancelling the seed target now simply cancels.**
+- **A bard without a party gets their own Lesser Healing, Shadows and Dragon Skin.**
+- **Bardic Boulders** respects party members, protected areas and physical protection.
+- **Life Balance** evens out health without dropping healthy members to 1 health.
+- **A failed verse no longer blocks your books.**
+- **Song of Cloaking** only reveals people it is still hiding.
+- **An exploding corpse** no longer hurts the bard who played the verse.
+- **Beastal Bond:** a bard whose beast dies comes back safely.
+- **Locked down instruments stay locked down** when you play them.
 
 ---
 
-## Health, Mana and Stamina Regeneration
+## Safe Areas and No-PK Areas
 
 ### Player Impact
 
-- **Your health regeneration no longer gets stuck at 1 point a minute.** When poison or a temporary spell effect wore off, health regeneration could drop to 1 point a minute and stay there. About 1,400 characters were stuck like this. It now goes back to normal, and logging in fixes any character that is still stuck.
-- **Taking off an item no longer lowers your regeneration.** Items with health, mana or stamina regeneration were never adding it when worn, but taking one off still took it away, for good. That is fixed, and logging in puts mana and stamina regeneration back to normal too. Wearing such an item still doesn't change your regeneration.
-- **Creatures regenerate at their own rates.** Every creature has health, mana and stamina regeneration rates, but they were almost never applied. They are now:
-  - 126 creatures heal faster than normal, among them the Tainted Shrines, Gluttons, Chief Paroxysmus, Mounds of Maggots and Kappas.
-  - 68 creatures get mana back faster, among them balrons, golden dragons, fallen angels, the Dragon King and the Soul Whisperers.
-  - The five champion Spawns (of the Earth, Storm, Fire, Water and Dead) heal slower than normal.
-  - Pets keep their own creature's rates.
+- **The same rules now hold everywhere.** Spells, songs, pets, hired warriors, cannons, catapults and similar items can't hurt a player when either side stands in a safe or No-PK area.
+- **Pets stop fighting a player where a protected area begins.** Ordering a pet to attack a player inside a safe area still gets the pet confiscated.
+- **Holy Book attack spells and Ice Strike** can't be cast from inside a safe area.
+- **Healing a player in Liche form** in a protected area is refused and does no harm.
 
 ---
 
-## Pets
+## Pets and Mounts
 
 ### Player Impact
 
-- **Pets pay mana for their special spells.** A tamed creature with a special spell (the water dragon's mass spells, mass Gust of Air, Champfire, the summoning specials and others) now pays the mana of the normal spell it copies. Before, pets cast them for free, without end. Summoned creatures, such as the earth magic spirit elementals, still cast them for free.
-- **Tamed spellcasters wait between spells.** Wild casters wait 2 seconds between spells, but a tamed caster could cast on every step of its fight. Tamed casters now wait 2 seconds too.
-- **New command: `.pets`.** Lists every pet, summon or controlled creature of yours within 20 tiles with its health, mana and stamina, so you can see when a pet is running out of mana for its specials.
+- **Stabling with a full backpack no longer costs you the pet.** The Animal Trainer tells you what is wrong and takes no gold. A pet that carries something has to be emptied first.
+- **What a pet carries is not lost.** It is put on the ground when the pet is mounted, released, confiscated or put back in its stone, and pack animals from the stable leave their load in their corpse.
+- **"All stop", "all stay" and "all come" work**, also in the middle of a fight.
+- **Fire-breathing pets wait until the target is close** and no longer breathe on their owner.
+- **Pets keep their Dexterity in a fight**, so many are faster than before.
+- **A pet that eats from a stack takes one piece** and gives you the rest back. A pack animal eats only when it is hungry; otherwise it carries the food.
+- **Donator mount stones** can be used again by themselves when the mount is gone.
+- **Totem pets:** "vamp" works (once every 10 minutes), "give" keeps the color, name and properties of an item, and a totem that carries something can't be released by accident. `.recalltotem` only uses up its day when the totem really came.
+- **Tamed pets can use house teleporters** where their owner may go.
+- **Animal Trainers teach skills again.** They teach up to a third of their own skill, for 1 gold per 0.1.
 
 ---
 
-## Karma and Fame
+## Warriors for Hire and the High Priest
 
 ### Player Impact
 
-- **Each creature has a set karma and fame value.** What a kill is worth no longer comes from a formula based on the creature's stats, armour and weapons. Every creature now has its own value, in steps of 100, 750, 1,500, 3,000, 6,000, 11,000 and 15,000.
-- **Evil creatures give karma; neutral creatures give fame only.** Before, a typo made every creature count as evil, so killing a deer or a rabbit raised your karma. Neutral animals and creatures now give fame but no karma.
-- **Killing townsfolk or good creatures costs you.** Killing a townsperson, peasant, noble, castle guard and the like, or a good creature, takes 250 karma and 100 fame and gives nothing.
-- **How much you gain is unchanged.** You still gain more from creatures far above your own karma and fame and less as you catch up, and a kill shared by several players is split between them.
-- Only players gain karma and fame from kills: hired warriors and other creatures that join a fight no longer do.
+- **"Recover belongings" with a full backpack** no longer costs 20,000 gold for nothing. Your things stay with the priest, already paid for.
+- **Gear that doesn't fit in one pack** after your warrior dies goes into a second one. Nothing is left out.
+- **Revived warriors appear next to you** in every land.
+- A warrior no longer runs to a dead master, and puts a weapon back on when there is no room for it.
+- Another player's warrior can only be attacked by yours when it is already fighting you.
+- **Small donations to the High Priest** are accepted again after you have used another service.
+- Warrior deeds must be in your backpack.
 
 ---
 
-## Control Undead and Spell Bind
+## Crafting and the Omega Cache
 
 ### Player Impact
 
-- **A freed undead no longer attacks in your name.** When Control Undead ran out, the creature stayed linked to you. Anyone it attacked saw "*Your Name* is attacking you!", and you could be flagged as the aggressor, or as a criminal against an innocent. Freed creatures are now fully wild again, and those already roaming the world are fixed when they next wake.
-- **Control ends on time, even across a server restart.** Before, a restart while a creature was under Control Undead or Spell Bind left it as your pet for good. Casting Control Undead again on your own creature had the same effect. The end time is now kept on the creature.
-- **Releasing a controlled or bound creature in town makes it vanish.** Before, it was confiscated like a pet, and the Animal Trainer gave it back as a real pet. The same happens if you order it to attack in a safe area. A pet you took from another player with Spell Bind goes back to its owner instead.
-- **When Spell Bind ends on someone's pet, it goes back to its owner.** Before, it went wild and the owner lost it.
-- **Pets of players who are offline are protected too.** Spell Bind now checks their owner's taming or magery as well, the same as for players who are online.
-- **These can no longer be taken:** a creature that already has a master (someone's pet, summon or animated dead), a creature already under Control Undead or Spell Bind, a Warrior for Hire, and champion spawn creatures.
-- When a spell takes a creature from a spawn, the spawn makes a new one, as before.
+- **Materials are paid just before the item is made.** When the material runs out, the craft stops.
+- **With a full backpack a crafted item lands at your feet.**
+- **Crafting from the Omega Cache** only works while you stand at the cache and may take from it. Friends who may only look can't deposit.
+- **An item in use** by a running craft can't be taken from the cache. Try again a moment later.
+- **Smelting and unstitching** several items no longer gets harder with each one, and only works on items in your backpack that you are not wearing.
+- **Refining** works on dragon armor, footwear and hide masks, never leaves an item at 0 hit points, and refuses GM items.
+- **Crafting Power Hour:** odd costs are rounded up, and the menus show what you can make at half cost. Alchemists without a class get the half cost too.
+- **Crafting boosts:** the ones made from logs use Carpentry and the ones made from hides use Tailoring. They were swapped.
+- **Runebooks** need 8 blank scrolls in one stack.
+- **Cooking** can use the last batch in the cache. Poisoning and Taste Identification work on every kind of food.
+- **Scissors** only cut things in your own backpack. Pick cloth up first.
+- **Furniture** can only be placed in a house you own or co-own.
 
 ---
 
-## Logging In - Too Many Accounts From One Connection
+## Gathering and Farming
 
 ### Player Impact
 
-- **Logging in no longer freezes for everyone.** You can have 2 accounts online from one connection. Before, a third one still got into the world and was then kicked. Each kick stopped the server letting anyone log in for about 2½ minutes. Game clients that reconnect on their own kept repeating it, and on November 8 almost nobody could log in for about three hours.
-- **The extra account is now refused at the login screen**, with the message "The IGR concurrency limit has been met". Nobody is kicked, and nobody else has to wait.
-- **The limit itself is unchanged:** 2 accounts at once per connection. Staff and accounts that staff have given an extra login are not limited. Logging the same account back in after a disconnect still works.
-- Once an account passes the login screen, it keeps its place for up to 2 minutes while you choose a character. If you cancel there, your other accounts on the same connection can be refused for up to 2 minutes.
-- Login error messages now give the real reason. Before, every refusal said "Incorrect name/password".
+- **Fish grow back three times faster outside towns.** Towns stay as they were.
+- **Seeds and raw reagents are no longer used up for nothing.** Seeds grow, and raw reagents give their product. Nightshade plants give nightshade.
+- **Fruit trees grow their fruit back.** Before, a tree gave one harvest and that was it. Large trees grow a fruit about every 4 minutes, up to 12.
+- **Magic fish** that can't help you right now are kept, and the last teleport fish of a pile works.
+- **Fishing nets** can bring up their rare prize (1 in 10,000 at 150 Fishing).
+- **Gems mined in guarded or safe areas** come one at a time, half of what you find outside.
+- **Cleaning bandages** needs at least two, and a full backpack costs you nothing.
 
 ---
 
-## Areas
+## Potions
 
 ### Player Impact
 
-- **Wrong's third level now follows the same rules as the rest of Wrong.** A mistake in its map area meant level 3 was never recognised, so you could recall into it and mark runes there. Like levels 1, 2 and 4, you can no longer recall to level 3 or mark a rune there.
+- **A potion that can't help you is kept** when you are already under the same influence.
+- **The Rebirth Potion** is kept when the ghost or pet can't be brought back.
+- **Potion kegs** lose nothing when your backpack is full. A keg locked down in a house only serves the people of that house.
+- **Brewing** uses the potion level you choose.
+- **A failed totem** for lack of room keeps both ingredients.
 
 ---
 
-## Escrow - Packages No Longer Lost on a Restart
+## Houses and Boats
 
 ### Player Impact
 
-- **Escrow packages survive server restarts.** Items put in escrow when a house was demolished, a player vendor was dismissed or a Warrior for Hire's corpse decayed could not be found after the next server restart. Claiming them said "That escrow package was not found." and the entry disappeared from your list.
-- **Packages still in storage are being put back.** Staff are re-linking every package that is still there, so it shows up in `.houseescrow`, `.escrow` or at the High Priest again. If an entry vanished from your list after that message, check again after this patch.
-- **Some packages could not be saved.** When two packages had the same kind of house (for example two Small Towers), only one survived the restart. Staff have the list; page staff if you lost a package this way.
+- **The new owner has to accept a house.** When you transfer a house, the other player gets a window with your name and the place of the house, and 60 seconds to answer. You keep the house until they say yes.
+- **A new owner starts clean:** co-owners, friends and bans are cleared.
+- **Demolishing needs room for the deed.** With a full backpack nothing is demolished.
+- **`.redeed` loses nothing.** With a full backpack it stops and tells you. It only works on furniture in a house you own or co-own, so after a sale the furniture you left belongs to the house.
+- **Secure containers must be empty** before you can delete them.
+- **Vendors can only be placed in a house you own, co-own or are a friend of.** Vendors that already stand somewhere stay.
+- **Three-Story Oriental Houses and Square Plaster Houses** get their two pairs of teleporters. Open the house sign once.
+- **Tents have their real lockdown and secure limit.** A tent that is over it keeps everything, but can't add more.
+- **Static houses:** bans hold from every side, and lockdown slots of items that are gone come back when you open the sign.
+- **Bans, ejecting, changing the locks and the friends list** work properly. Friends whose character was deleted show as "(deleted character)" and can be removed.
+- **A locked front door of the classic houses** can be opened from the inside.
+- **New houses can't be centered on farmland or roads.** Existing ones stay.
+- **Pillar travel moves your whole boat**, with everything and everyone on it.
 
 ---
 
-## Player Vendors in Cities
+## Vendors, Banks and Shops
 
 ### Player Impact
 
-- **Vendors in a city now pay the city wage.** Patch 1.1.5 meant vendors standing in a city to pay a higher wage (50,000 gold a month instead of 10,000), but a mistake meant every vendor kept paying the normal wage. City vendors now pay the city wage, about 1,666 gold a day. Make sure your city vendors have enough gold.
-- **Champion relics can't be used in a city.** This 1.1.5 rule never worked for the same reason; it does now.
+- **Bankers cash every cheque.** Cheques under 5,000 and over 5,000,000 used to be refused.
+- **"Deposit" with a nearly full bank** moves what fits and leaves the rest in your backpack.
+- **Selling with a full backpack:** the gold lands at your feet. Before, it was lost.
+- **Player vendors:** stock with the same look and properties joins one stack. "Strip" keeps what you can't carry, with its price. A vendor also handles sales while it follows you, and it is back 5 seconds after an attack. Prices must be at least 1 gold.
+- **The typing window of vendors and bankers looks different.** It has a Cancel button and closes by itself after 60 seconds, so a shop is no longer stuck.
+- **Vanity shop:** the Omega Dye shows you the color first and asks. You are only charged when you say yes. The Soul Pen no longer names items that stack.
+- **Loot bags** stay when their contents don't fit.
+- **The hair shop** gives your gold back when something goes wrong.
+- **Donator recall stones** keep their destination when you press Cancel.
 
 ---
 
-## Warriors for Hire
+## Guilds and Towns
 
 ### Player Impact
 
-- **New command: `.wherewarrior`.** Shows where your warrior is: its coordinates and land. When it is in the same land as you, it also says how far away it is, and in Felucca or Trammel its sextant position.
-- **"<name> drop" works.** Telling your warrior to drop everything did nothing; it now drops its pack at its feet.
-- **A warrior deed works in every land.** Using a Warrior for Hire deed outside Felucca put the warrior in Felucca at your coordinates; it now appears next to you.
+- **Guildmates, allies and guilds at war can loot each other without a crime.** This rule existed but never worked. Fighting between them doesn't count against anyone either.
+- **The guild windows were rebuilt** and no longer stop working after many clicks.
+- **You can change only the name or only the abbreviation of your guild.** The wait between changes is now really 7 days for the name and 24 hours for the color.
+- **Forming a guild** takes the gold last, when everything else is in order. A house beyond your fifth can be the guild house too.
+- **A disbanded guild** leaves nothing behind: its house, applicants and open requests are freed.
+- **Guild uniforms** can only be entwined with clothing you wear or carry.
+- **Town stones can be used by several people at once.**
+- **Votes stay with their candidate** when another candidate leaves. A poll that ends in a tie or without votes really ends.
+- **Deleted characters** no longer stay on as citizens, candidates or mayors.
+- **All towns count as cities**, Vesper and Trinsic included. Mount stones work there, and looting innocents and placing beehives are refused.
 
 ---
 
-## Other Fixes
+## Color Wars, King of the Hill and Duels
 
 ### Player Impact
 
-- **No more "your uniform is gone, page staff!" for everyone.** When one player's entwined guild uniform went missing, that message went to every player online, again each time they died. Only that player sees it now, once.
-- **Vortex Minions** no longer stop working after chasing players at the edge of their sight. They now notice players at 19 tiles instead of 24.
-- **Earthquake outside Felucca** hits the creatures around you. It used to look for them at the same coordinates in Felucca.
-- **Guild applicants list fixed.** From the second page of Manage Guild Applicants on, accepting, removing or banning an applicant acted on the next applicant in the list. Each applicant's buttons now act on that applicant.
-- **Elemental weapons no longer drop you out of war mode.** Killing a creature in a No-PK area (Ocllo, Scourge Outlands, Randorin and others) with the Bow of the Air Element, the War Fork of the Water Element, or another weapon whose elemental damage lands the killing blow took you out of war mode. You now stay in war mode. Damage is unchanged.
-- **A poisoned weapon no longer loses a swing when its poison runs out.** The hit after the last poison charge did no damage at all. That hit now lands normally, and the poison comes off the weapon as soon as the last charge is used.
-- **Knives repair every bow.** Composite bows, repeating crossbows and yumis, magic ones included, can now be repaired with a knife and logs like other bows. Before, the knife did nothing on them.
-- **Repairs always use at least one piece of material.** A small repair with high-quality logs, ingots or hides used to cost nothing. It now uses one piece.
+- **King of the Hill has 40 starting places** (it had 12, and everybody after that got an error). When it is full you are told before you pay.
+- **King of the Hill has one winner and one prize**, and standing on the hill really heals you.
+- **Monsters in a Color Wars match** appear when the match starts, stand still until then, and are gone afterwards.
+- **Prizes and refunds are paid by cheque**, into your bank box when your backpack is full. A cancelled match gives back the fee you paid.
+- **About 90 seconds after a match** everybody is paid and moved out.
+- **PvP stone, matches for gold:** both players see the bet before they accept, and an unanswered challenge ends after a minute. Leaving the ring or logging out counts as losing, and the winner is paid. After 10 minutes without a winner everybody gets their bet back.
+- **The champion score** is now wins minus losses.
+- **Bomberman:** the arena keeps shrinking until one player is left.
+
+---
+
+## Loot, Treasure and Events
+
+### Player Impact
+
+- **Some monsters and chests had parts of their loot missing.** Level 2 treasure chests and about a dozen loot lists give everything on their list now, scrolls of circle 1 to 4 included.
+- **Groups that roll several items** no longer waste a roll on the same item twice.
+- **The very best loot (magic level 11, from Rikktor and Nyx)** gets the top tier 40% of the time, as intended. It was 70%.
+- **Treasure maps** must be in your backpack to dig, and decoding one with a full backpack loses nothing.
+- **Artifacts pulled from now on expire** on the date in their tooltip. Before, a restart removed the date. Artifacts you already own don't expire.
+- **Artifact boxes, Ancient Tomes and Christmas presents** are not lost when your backpack is full.
+- **Santa** remembers after a restart who already got a present. If your backpack is full, make room and ask again.
+- **"Loot your corpse"** tells you when something stayed behind, and the window comes back until you have it all.
+- **A bag in the trash** keeps its contents until its 60 seconds are over.
+- **A weekly power hour** missed because of a restart comes later.
+
+---
+
+## Logging In and Commands
+
+### Player Impact
+
+- **After a restart, nobody can log in for the first 3 minutes.** The server checks all equipment in that time. Just try again.
+- **Five wrong passwords in a row** lock that account for your connection for 10 minutes. This does not lock out the owner from somewhere else.
+- **Email:** the address book opens at once and shows who is online, your text is kept, and the block list works.
+- **`.msg`** shows your oldest message, and `.clearmsglog` keeps all of them.
+- **`.skills`** buttons work.
+- **`.classinfo`** gives Powerplayers a readable line.
+- **`.disarm` and `.undressme`** check each hand's own item for a curse. A cursed item in your second hand stays on, an uncursed one comes off.
+- **`.hungry`, `.showclasse`, `.trashlb` and `.password`** show the right thing.
+- **Hair dye, paralyzed tooltips, light sources, death music and titles from the title master** were repaired as well.
 
 ---
 
 ## Summary
 
-- Every gathering skill (lumberjacking, kindling, mining, clay, sand, fishing, nets, pitchers, bandages, seeds) checks what is really at the spot instead of trusting the client, and reads the right map outside Britannia.
-- Wood: palms, yews, some leaves and the Tuscany pine added; grasses, ferns, flowers and other plants removed; yucca stays out; planted and decoration trees still give wood.
-- Mining: more cave floors give ore; dungeon floors give ore instead of clay; the Occlo bank forest tile gives nothing; clay only from swamp; sand list corrected.
-- Fishing: only real fishable water; shoreline strips, waterfalls, fountains and troughs are out; casts above 129 skill no longer come up empty.
-- Pitchers and bandages accept waterfalls, fountains, troughs, tubs, barrels and buckets on the map.
-- Seeds plant only in real fertile dirt or farmland.
-- Health regeneration no longer gets stuck at 1 a minute, and taking off items no longer lowers regeneration; logging in repairs both.
-- Creatures regenerate health and mana at their own rates.
-- Pets pay mana for special spells, and tamed casters wait 2 seconds between spells.
-- Every creature has a set karma and fame value: evil gives karma, neutral gives fame only, townsfolk and good creatures cost 250 karma and 100 fame.
-- Control Undead and Spell Bind: freed creatures no longer attack in your name, control ends on time even after a restart, no more permanent pets from town releases, stolen pets go back to their owner, and champion spawns can't be taken.
-- A third account from one connection is refused at the login screen instead of being kicked from the world, which froze logins for everyone for about 2½ minutes each time.
-- Wrong level 3 now blocks recalling in and marking runes, like the other levels of Wrong.
-- Escrow packages (house demolish, player vendor, Warrior for Hire) survive restarts again, and packages still in storage are being put back.
-- Vendors in a city pay the city wage, and champion relics can't be used in a city.
-- `.pets` shows your pets' health, mana and stamina; `.wherewarrior` shows where your Warrior for Hire is; "drop" works; a deed used outside Felucca puts the warrior next to you.
-- The missing guild uniform message no longer goes to everyone; Vortex Minions no longer freeze; Earthquake works outside Felucca.
-- Elemental weapons no longer drop you out of war mode on a kill in a No-PK area; a poisoned weapon no longer loses the swing after its last charge.
-- Knives repair composite bows, repeating crossbows and yumis; every repair uses at least one piece of material.
+- About 450 repairs in every part of the shard. Almost no new content.
+- Monsters react to hits, run once when badly hurt, throw their potions, use their bows properly and stay near their spawn.
+- Rikktor and Nyx no longer heal to full near death. Boss prizes and champion gold are never lost.
+- Skill bonuses survive a restart. "Wind's Breath" armor no longer blocks most damage. New Blinding and Fury weapons trigger more often.
+- Dispel, Paralyze Field and magic wands work. Refused scrolls are kept. You no longer get stuck "already casting".
+- Revive does holy damage to the undead and Song of Salvation spares bosses. Liche lasts longer for Mages and ends at death. Partial necro protection is no longer immunity.
+- Protected areas follow one rule for spells, songs, pets and siege weapons.
+- Pets listen to stop, stay and come, keep their Dexterity in fights and never take their load with them.
+- Crafting pays just before the item is made. A full backpack no longer eats what you make, sell, win or open.
+- Fish grow back three times faster outside towns. Fruit trees, seeds and raw reagents work.
+- A house changes hands only when the new owner accepts. Demolishing and `.redeed` lose nothing.
+- Bankers cash every cheque.
+- Guildmates, allies and warring guilds can loot each other without a crime. Several people can use a town stone at once.
+- King of the Hill has 40 places. Color Wars and duels pay everybody what they are owed.
+- Artifacts pulled from now on expire on their date.
+- Logins open 3 minutes after a restart.
 
 Thanks for playing Zuluhotel Omega 2.5.

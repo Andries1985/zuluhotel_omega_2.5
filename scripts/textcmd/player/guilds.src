@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 use uo;
+use os;
 use guilds;
 
 include ":guilds:include/guilds";
@@ -18,22 +19,98 @@ const PROPID_MOBILE_BROWSING := "#BrowsingGuild";
 Set_Script_Option( SCRIPTOPT_CAN_ACCESS_OFFLINE_MOBILES, 1 );
 Set_Script_Option( SCRIPTOPT_NO_RUNAWAY, 1 );
 
+// 2026-12-24: the window to open next. The windows ask for each other through here and one loop opens
+// them, so the script never gets deeper however many windows are clicked through.
+var guild_screen_queue := 0;
+
 program Guilds(who)
 
-if( GetObjProperty( who, PROPID_MOBILE_BROWSING) )
+// 2026-12-24: only refused while the script that set the mark is still running
+if( IsGuildMenuRunning(who) )
 	SendSysMessage( who, "You're already browsing the guild menu." );
 	return 0;
-else
-	SetObjProperty( who, PROPID_MOBILE_BROWSING, 1 );
 endif
 
 if (!who.guild)
-	GuildListGump(who, 0);
+	GuildQueueScreen("GuildListGump", {0, 1});
 else
-	GuildGump(who);
+	GuildQueueScreen("GuildGump", {0});
 endif
 
+RunGuildScreens(who);
+EraseObjProperty( who, PROPID_MOBILE_BROWSING );
+
 endprogram
+
+////////////////////////////////////////////////////////////////////////////////////////////////
+//
+// 2026-12-24: the mark on the player holds this script's pid and name, so a mark left by a script
+// that is gone does not block a new window.
+//
+////////////////////////////////////////////////////////////////////////////////////////////////
+function MarkGuildMenuRunning(who)
+	SetObjProperty( who, PROPID_MOBILE_BROWSING, {GetPid(), GetProcess(GetPid()).name} );
+endfunction
+
+function IsGuildMenuRunning(who)
+	var mark := GetObjProperty( who, PROPID_MOBILE_BROWSING );
+	if (!mark)
+		return 0;
+	endif
+	var proc := GetProcess( CInt(mark[1]) );
+	if (proc)
+		if (proc.name == mark[2])
+			return 1;
+		endif
+	endif
+	return 0;
+endfunction
+
+////////////////////////////////////////////////////////////////////////////////////////////////
+//
+// 2026-12-24: GuildQueueScreen() names the window to open next, RunGuildScreens() opens them until
+// none is asked for. args are the window's parameters after who, all of them.
+//
+////////////////////////////////////////////////////////////////////////////////////////////////
+function GuildQueueScreen(screen_name, args)
+	guild_screen_queue := {screen_name, args};
+	return 0;
+endfunction
+
+function RunGuildScreens(who)
+	while (guild_screen_queue)
+		var screen_name := guild_screen_queue[1];
+		var args := guild_screen_queue[2];
+		guild_screen_queue := 0;
+		// some of the windows take the mark off when they are answered
+		MarkGuildMenuRunning(who);
+		case (screen_name)
+			"GuildGump": GuildGump(who, args[1]);
+			"GuildListGump": GuildListGump(who, args[1], args[2]);
+			"GuildMasterGump": GuildMasterGump(who);
+			"ViewGuildRelations": ViewGuildRelations(who, args[1], args[2], args[3], args[4]);
+			"SetGuildColour": SetGuildColour(who, args[1]);
+			"ManageGuildMembers": ManageGuildMembers(who, args[1]);
+			"ManageGuildRelations": ManageGuildRelations(who, args[1]);
+			"ManageGuildRecruits": ManageGuildRecruits(who, args[1]);
+		endcase
+	endwhile
+endfunction
+
+////////////////////////////////////////////////////////////////////////////////////////////////
+//
+// 2026-12-24: StillGuildMaster() is asked when a guild master window opens and again after every
+// answer. If who does not lead that guild (any more) they are told and sent to the GUILD page.
+//
+////////////////////////////////////////////////////////////////////////////////////////////////
+function StillGuildMaster(who, guild)
+	if (IsMasterOfGuild(who, guild))
+		return 1;
+	endif
+	SendSysMessage(who, "You are not the Guild Master.", 3, 43);
+	GuildQueueScreen("GuildGump", {0});
+	return 0;
+endfunction
 
 ////////////////////////////////////////////////////////////////////////////////////////////////
 // Toadstool
@@ -131,12 +208,12 @@ function GuildListGump(who, ginfo := 0, startat := 1)
 	var data := GFSendGump(who, gump);
 	case (data[0])
 		0: EraseObjProperty( who, PROPID_MOBILE_BROWSING );	
-		10: GuildListGump(who, 0, startat-perpage);
-		20: GuildListGump(who, 0, startat+perpage);	
+		10: GuildQueueScreen("GuildListGump", {0, startat-perpage});
+		20: GuildQueueScreen("GuildListGump", {0, startat+perpage});
 	endcase
 
 	if (data[0] == 2)
-		return GuildGump(who);
+		return GuildQueueScreen("GuildGump", {0});
 		
 	// View guild infio
 	elseif (data[0] > 2000)
@@ -195,7 +272,7 @@ function DisplayGuildInfo(who, guild, startat)
 		endif
 	endforeach
 
-	return GuildListGump(who, "<BASEFONT COLOR=DARKBLUE><CENTER><big><u>"+guildname+"</u></big></CENTER><BASEFONT ALIGN=LEFT><BASEFONT COLOR=black><br>Guild Master: "+guildmaster+"<br><br>Guild Abbreviation: "+guildabv+"<br><br>Guild Colour: "+guildcolour+"<br><br>Member List:<br>"+guildmembers, startat);
+	return GuildQueueScreen("GuildListGump", {"<BASEFONT COLOR=DARKBLUE><CENTER><big><u>"+guildname+"</u></big></CENTER><BASEFONT ALIGN=LEFT><BASEFONT COLOR=black><br>Guild Master: "+guildmaster+"<br><br>Guild Abbreviation: "+guildabv+"<br><br>Guild Colour: "+guildcolour+"<br><br>Member List:<br>"+guildmembers, startat});
 
 endfunction
 
@@ -424,19 +501,25 @@ else
 endif
 
 var data := GFSendGump(who, gump);
+
+// 2026-12-24: 10 to 45 are for members, who can have left the guild while the window was open
+if (!who.guild && data[0] >= 10 && data[0] <= 45)
+	return GuildQueueScreen("GuildGump", {0});
+endif
+
 case (data[0])
 	// Guild List button pressed
-	2: return GuildListGump(who, 0);
+	2: return GuildQueueScreen("GuildListGump", {0, 1});
 	// Create A Guild Button pressed
 	100: FormGuild(who, data);
-	10: GuildGump(who);
-	15: ViewGuildRelations(who);
+	10: GuildQueueScreen("GuildGump", {0});
+	15: GuildQueueScreen("ViewGuildRelations", {1, 1, 1, 1});
 	20: RecruitMember(who);
 	25: ResignFromGuild(who);
 	30: RequestTitle(who);
 	35: ToggleTitle(who);
 	40:	PurchaseUniform(who);
-	45: GuildMasterGump(who);
+	45: GuildQueueScreen("GuildMasterGump", {});
 	1: EraseObjProperty( who, PROPID_MOBILE_BROWSING );		
 	0: EraseObjProperty( who, PROPID_MOBILE_BROWSING );		
 endcase
@@ -534,9 +617,9 @@ function PurchaseUniform(who)
 	var data := GFSendGump(who, gump);
 
 	case (data[0])
-		2: return GuildListGump(who);
-		3: return GuildGump(who);
-		0: GuildGump(who);
+		2: return GuildQueueScreen("GuildListGump", {0, 1});
+		3: return GuildQueueScreen("GuildGump", {0});
+		0: GuildQueueScreen("GuildGump", {0});
 	endcase
 
 	// If its greater than 10 its a purchase!
@@ -548,6 +631,12 @@ function PurchaseUniform(who)
 endfunction
 
 function ConfirmUniformPurchase(who, uniform)
+
+	// 2026-12-24: only the clothing on the guild uniform list is for sale
+	if (!(uniform in GetGuildClothing()))
+		SendSysMessage(who, "That is not a guild uniform.");
+		return 0;
+	endif
 
 	var gump := GFCreateGump(20, 20, 180, 170);
 	GFResizePic(gump, 20, 20, 9260, 180, 170);
@@ -565,13 +654,20 @@ function ConfirmUniformPurchase(who, uniform)
 	var data := GFSendGump(who, gump);
 
 	if (data[0] == 10)
+		// 2026-12-24: the uniform is made first, so nothing is charged when it does not fit
+		uniform := CreateItemInBackpack( who, uniform, 1 );
+		if (!uniform)
+			SendSysMessage(who, "There is no room for the uniform in your backpack.");
+			return 0;
+		endif
+
 		if (!who.spendgold(GUILD_UNIFORM_PRICE))
+			DestroyItem(uniform);
 			SendSysMessage(who, "You don't have enough gold coins.");
 			EraseObjProperty( who, PROPID_MOBILE_BROWSING );
 			return 0;
 		endif
-		
-		uniform := CreateItemInBackpack( who, uniform, 1 );
+
 		SetObjProperty(uniform, "GuildUniform", 1);
 		SetObjProperty(uniform, "Graphic", uniform.graphic);
 		uniform.newbie := 1;
@@ -594,6 +690,12 @@ endfunction
 //
 ////////////////////////////////////////////////////////////////////////////////////////////////
 function GuildMasterGump(who)
+
+// 2026-12-24: this page and everything behind it is for the guild master
+var guild := who.guild;
+if (!StillGuildMaster(who, guild))
+	return 0;
+endif
 
 // Main Window
 var gump := GFCreateGump(0, 0, 540, 540);
@@ -657,18 +759,26 @@ GFHTMLArea(gump, 90, 340, 420, 130, "This is the main guildmaster menu. Here you
 
 
 var data := GFSendGump(who, gump);
+
+// 2026-12-24: asked again, the leadership can have changed while the page was open
+if (data[0] > 3)
+	if (!StillGuildMaster(who, guild))
+		return 0;
+	endif
+endif
+
 case (data[0])
-	2: GuildListGump(who);
-	3: GuildGump(who);
-	4: SetGuildColour(who);
+	2: GuildQueueScreen("GuildListGump", {0, 1});
+	3: GuildQueueScreen("GuildGump", {0});
+	4: GuildQueueScreen("SetGuildColour", {1});
 	5: ChangeGuildName(who);
-	6: ManageGuildMembers(who);
-	10: ManageGuildRelations(who);
+	6: GuildQueueScreen("ManageGuildMembers", {1});
+	10: GuildQueueScreen("ManageGuildRelations", {1});
 	11: RemoveGuild(who);
 	12: ChangeGuildHouse(who);
-	13: ManageGuildRecruits(who);
+	13: GuildQueueScreen("ManageGuildRecruits", {0});
 	14: ChangeGuildMasterss(who);
-	0: GuildGump(who);
+	0: GuildQueueScreen("GuildGump", {0});
 endcase
 
 endfunction
@@ -682,6 +792,11 @@ endfunction
 function ManageGuildMembers(who, startat := 1)
 
 var guild := who.guild;
+// 2026-12-24: for the guild master only. listed is the list as shown, a join or leave shifts guild.members
+if (!StillGuildMaster(who, guild))
+	return 0;
+endif
+var listed := guild.members;
 var perpage := 7;
 // Main Window
 var gump := GFCreateGump(0, 0, 540, 540);
@@ -731,7 +846,7 @@ if (startat >= perpage)
 
 endif
 
-if (startat+perpage <= guild.members.size())
+if (startat+perpage <= listed.size())
 	// down arrow, next page
 	GFAddButton(gump, 495, 290, 5602, 5606, 1,20);
 endif
@@ -747,8 +862,8 @@ repeat
 	// The actual page
 	GFPage(gump, page);
 	// Add each button on the current page
-	foreach member in (guild.members)
-	
+	foreach member in listed
+
 		if (_member_iter >= startat && _member_iter < startat+perpage)
 
 			if ((i+1) == page)
@@ -775,7 +890,7 @@ repeat
 		GFTextLine(gump, 115, 394, 78, "Kick From Guild");
 		GFAddbutton(gump, 85, 394, 9026, 9027, 1, (3000+startat+z));
 		
-		var member := guild.members[startat+z];
+		var member := listed[startat+z];
 
 		GFHTMLArea(gump, 250, 340, 265, 130, DisplayGuildMember(member) ,1,1 );
 	endif
@@ -789,12 +904,19 @@ until (page == (perpage+2));
 var data := GFSendGump(who, gump);
 
 case (data[0])
-	2: GuildListGump(who);
-	3: GuildMasterGump(who);
-	10: ManageGuildMembers(who, startat-perpage);
-	20: ManageGuildMembers(who, startat+perpage);
-	0: return GuildMasterGump(who);
+	2: GuildQueueScreen("GuildListGump", {0, 1});
+	3: GuildQueueScreen("GuildMasterGump", {});
+	10: GuildQueueScreen("ManageGuildMembers", {startat-perpage});
+	20: GuildQueueScreen("ManageGuildMembers", {startat+perpage});
+	0: return GuildQueueScreen("GuildMasterGump", {});
 endcase
+
+// 2026-12-24: titles and kicks, asked again after the answer
+if (data[0] > 3000)
+	if (!StillGuildMaster(who, guild))
+		return 0;
+	endif
+endif
 
 //Grant title
 if (data[0] > 4000)
@@ -802,7 +924,11 @@ if (data[0] > 4000)
 	// These are the only allowed characters in names
 	var chars := {"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", " ", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"};
 
-	var member := guild.members[data[0]-4000];
+	var member := listed[data[0]-4000];
+	if (!guild.ismember(member))
+		SendSysMessage(who, "That player is not in your guild.", 3, 43);
+		return GuildQueueScreen("ManageGuildMembers", {1});
+	endif
 
 	var gump := GFCreateGump(20, 20, 330, 270);
 	GFResizePic(gump, 20, 20, 9260, 330, 270);
@@ -824,7 +950,7 @@ if (data[0] > 4000)
 	if (data[0] == 10)
 		if(Len(GFExtractData(data, TEXT_ENTRY_GUILDNAME)) > 20)
 			SendSysMessage(who, "The title can be max 20 characters long.");
-			return ManageGuildMembers(who);
+			return GuildQueueScreen("ManageGuildMembers", {1});
 		endif
 		
 		// Cycle through each character and compare with allowed characters for guild name, then the guild abv
@@ -840,7 +966,15 @@ if (data[0] > 4000)
 		until (i > len(GFExtractData(data, TEXT_ENTRY_GUILDNAME)) || valid == 0);
 		if (valid == 0)
 			SendSysMessage(who, "The title contains illegal characters, use only letters and numbers.");
-			return ManageGuildMembers(who);
+			return GuildQueueScreen("ManageGuildMembers", {1});
+		endif
+
+		// 2026-12-24: the same guild master, and the player is still a member
+		if (!StillGuildMaster(who, guild))
+			return 0;
+		elseif (!guild.ismember(member))
+			SendSysMessage(who, "That player is not in your guild.", 3, 43);
+			return GuildQueueScreen("ManageGuildMembers", {1});
 		endif
 
 		member.setprop("GuildTitle", GFExtractData(data, TEXT_ENTRY_GUILDNAME));
@@ -848,19 +982,22 @@ if (data[0] > 4000)
 		SendSysMessage(who, "Cancelled.");
 	endif
 
-	return ManageGuildMembers(who);
+	return GuildQueueScreen("ManageGuildMembers", {1});
 endif
 
 // kick
 if (data[0] > 3000)
-	var member := guild.members[data[0]-3000];
-	if (member == who)
+	var member := listed[data[0]-3000];
+	if (member.serial == who.serial)
 		SendSysMessage(member, "You can't kick yourself from your own guild!");
-		return ManageGuildMembers(who, startat);
-	endif	
+		return GuildQueueScreen("ManageGuildMembers", {startat});
+	elseif (!guild.ismember(member))
+		SendSysMessage(who, "That player is not in your guild.", 3, 43);
+		return GuildQueueScreen("ManageGuildMembers", {1});
+	endif
 	SendSysMessage(member, "You have been kicked from the guild!", 3, 43);
 	RemoveMember(member);
-	return ManageGuildMembers(who);
+	return GuildQueueScreen("ManageGuildMembers", {1});
 endif
 
 endfunction
@@ -873,11 +1010,13 @@ endfunction
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 function ChangeGuildName(who)
 
-var settime := who.guild.getprop(GUILD_NAME_TIME_SET);
+var guild := who.guild;
+var settime := guild.getprop(GUILD_NAME_TIME_SET);
 
-if (  ((GUILD_NAME_TIME*24)*60)+settime > ReadGameClock() )
+// 2026-12-24: GUILD_NAME_TIME is in days, the game clock counts seconds
+if ( (GUILD_NAME_TIME*86400)+CInt(settime) > ReadGameClock() )
 	SendSysMessage(who, "You can only change your guild name every "+GUILD_NAME_TIME+" days.");
-	return GuildMasterGump(who);
+	return GuildQueueScreen("GuildMasterGump", {});
 endif
 
 var gump := GFCreateGump(20, 20, 330, 270);
@@ -907,13 +1046,22 @@ if (data[0] == 10)
 	var guildname := GFExtractData(data, TEXT_ENTRY_GUILDNAME);
 	var guildabv := GFExtractData(data, TEXT_ENTRY_GUILDABV);
 
+	// 2026-12-24: asked again after the answer
+	if (!StillGuildMaster(who, guild))
+		return 0;
+	endif
+
+	// 2026-12-24: nothing was changed, so the waiting time does not start
+	if (guildname == guild.getprop(GUILD_NAME) && guildabv == guild.getprop(GUILD_ABV))
+		SendSysMessage(who, "The guild already has that name and abbreviation.");
+		return GuildQueueScreen("GuildMasterGump", {});
+	endif
+
 	if (!CheckGuildName(who, guildname, guildabv))
 		SendSysMessage(who, "Cancelled.");
-		return GuildMasterGump(who);
+		return GuildQueueScreen("GuildMasterGump", {});
 	endif
-	
-	var guild := who.guild;
-	
+
 	var name;
 	var newtitle := "";
 	foreach member in (guild.members)
@@ -941,7 +1089,7 @@ else
 	SendSysMessage(who, "Cancelled.");
 endif
 
-return GuildMasterGump(who);
+return GuildQueueScreen("GuildMasterGump", {});
 
 endfunction
 
@@ -952,6 +1100,11 @@ endfunction
 //
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 function SetGuildColour(who, startat := 1)
+
+// 2026-12-24: for the guild master only
+if (!StillGuildMaster(who, who.guild))
+	return 0;
+endif
 
 /*
 var gump := GFCreateGump(0, 0, 468, 550);
@@ -1106,10 +1259,10 @@ var data := GFSEndGump(who, gump);
 if (data[0] > 1000)
 	BuyGuildColour(who, data[0]);
 elseif(data[0] < 998 && data[0] > 0)
-	SetGuildColour(who, data[0]);
+	GuildQueueScreen("SetGuildColour", {data[0]});
 else
 	SendSysMessage(who, "Cancelled.");
-	return GuildMasterGump(who);
+	return GuildQueueScreen("GuildMasterGump", {});
 endif
 endfunction
 
@@ -1121,31 +1274,46 @@ endfunction
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 function BuyGuildColour(who, colour)
 
+	// 2026-12-24: for the guild master only, and only the colours on offer
+	var ownguild := who.guild;
+	if (!StillGuildMaster(who, ownguild))
+		return 0;
+	elseif (!(colour in GetGuildColours()))
+		SendSysMessage(who, "That is not a guild colour.");
+		return GuildQueueScreen("GuildMasterGump", {});
+	endif
+
 	var setcolourtime := who.guild.getprop("TimeGuildColour");
 	var currentcolour := who.guild.getprop("GuildColour");
 
-	if ( ((GUILD_COLOUR_TIME * 60)+ setcolourtime) > ReadGameClock() )
+	// 2026-12-24: GUILD_COLOUR_TIME is in hours, the game clock counts seconds
+	if ( ((GUILD_COLOUR_TIME * 3600)+ CInt(setcolourtime)) > ReadGameClock() )
 		SendSysMessage(who, "You have already set your guild colour within the last "+GUILD_COLOUR_TIME+" hours.");
-		return GuildMasterGump(who);
+		return GuildQueueScreen("GuildMasterGump", {});
 	endif
 
 	// picked the same colour
 	if (currentcolour == colour)
 		SendSysMessage(who, "Cancelled.");
-		return GuildMasterGump(who);
+		return GuildQueueScreen("GuildMasterGump", {});
 	endif
 
 	foreach guild in ListGuilds()
 		// picked a taken colour
 		if (guild.getprop("GuildColour") == colour)
 			SendSysMessage(who, "That guild colour is already taken by "+guild.getprop("GuildName")+"!", 3, 43);
-			return GuildMasterGump(who);
+			return GuildQueueScreen("GuildMasterGump", {});
 		endif
 	endforeach
 
 	if (!YesNoguild(who, "Select <BASEFONT COLOR=DARKBLUE>"+colour+"<BASEFONT COLOR=white> Guild Colour?", "Selecting this colour will make it unique to your guild.  You will have to wait "+GUILD_COLOUR_TIME+" hours before being able to choose a different one.", -10))
 		SendSysMessage(who, "Cancelled.");
-		return GuildMasterGump(who);
+		return GuildQueueScreen("GuildMasterGump", {});
+	endif
+
+	// 2026-12-24: asked again after the answer
+	if (!StillGuildMaster(who, ownguild))
+		return 0;
 	endif
 
 	// another check for the guild colour being taken. Incase another guild pauses at yes/no so possible to dupe colors.
@@ -1153,7 +1321,7 @@ function BuyGuildColour(who, colour)
 		// picked a taken colour
 		if (guild.getprop("GuildColour") == colour)
 			SendSysMessage(who, "That guild colour is already taken by "+guild.getprop("GuildName")+"!", 3, 43);
-			return GuildMasterGump(who);
+			return GuildQueueScreen("GuildMasterGump", {});
 		endif
 	endforeach
 
@@ -1179,7 +1347,7 @@ function BuyGuildColour(who, colour)
 			SendSysMessage(member, "Your guild colour has been changed.", 3, 53);
 		endforeach
 	endif
-	return GuildMasterGump(who);
+	return GuildQueueScreen("GuildMasterGump", {});
 
 endfunction
 
@@ -1318,15 +1486,15 @@ until (page == perpage+1);
 var data := GFSendGump(who, gump);
 
 case (data[0])
-	10: ViewGuildRelations(who, startat-perpage);
-	15: ViewGuildRelations(who, startat+perpage);
-	20: ViewGuildRelations(who, startat, startat2-perpage);
-	25: ViewGuildRelations(who, startat, startat2+perpage);
-	30: ViewGuildRelations(who, startat, startat2, startat3-perpage);
-	35: ViewGuildRelations(who, startat, startat2, startat3+perpage);
-	40: ViewGuildRelations(who, startat, startat2, startat3, startat4-perpage);
-	45: ViewGuildRelations(who, startat, startat2, startat3, startat4+perpage);
-	0: return GuildGump(who);
+	10: GuildQueueScreen("ViewGuildRelations", {startat-perpage, 1, 1, 1});
+	15: GuildQueueScreen("ViewGuildRelations", {startat+perpage, 1, 1, 1});
+	20: GuildQueueScreen("ViewGuildRelations", {startat, startat2-perpage, 1, 1});
+	25: GuildQueueScreen("ViewGuildRelations", {startat, startat2+perpage, 1, 1});
+	30: GuildQueueScreen("ViewGuildRelations", {startat, startat2, startat3-perpage, 1});
+	35: GuildQueueScreen("ViewGuildRelations", {startat, startat2, startat3+perpage, 1});
+	40: GuildQueueScreen("ViewGuildRelations", {startat, startat2, startat3, startat4-perpage});
+	45: GuildQueueScreen("ViewGuildRelations", {startat, startat2, startat3, startat4+perpage});
+	0: return GuildQueueScreen("GuildGump", {0});
 endcase
 endfunction
 
@@ -1418,14 +1586,16 @@ endforeach
 
 var recruits := "<BASEFONT COLOR=DARKBLUE>Recruits/Applicants:<BaseFont COLOR=black>";
 
-foreach recruit in (guild.getprop("Recruits"))
-	recruits := recruits+"<br>"+SystemFindObjectBySerial(recruit[1], SYSFIND_SEARCH_OFFLINE_MOBILES).name;
-	if (recruit[2])
-		recruits := recruits+" - Recruited";
-	else
-		recruits := recruits+" - Applicant";
-	endif
-endforeach
+// 2026-12-24: applicants are kept in JoinGuildRequest, a list of serials
+var applicants := guild.getprop("JoinGuildRequest");
+if (applicants)
+	foreach recruit in applicants
+		var applicant := SystemFindObjectBySerial(CInt(recruit), SYSFIND_SEARCH_OFFLINE_MOBILES);
+		if (applicant)
+			recruits := recruits+"<br>"+applicant.name+" - Applicant";
+		endif
+	endforeach
+endif
 	
 members := members+online+"<br><br>"+offline+"<br><br>"+recruits;
 return members;
@@ -1454,7 +1624,7 @@ else
 	SendSysMessage(who, "Your guild title is now on", 3, 53);
 endif
 
-return GuildGump(who);
+return GuildQueueScreen("GuildGump", {0});
 
 endfunction
 
@@ -1466,32 +1636,39 @@ endfunction
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 function RecruitMember(who)
 
-var recruits := who.guild.getprop("JoinGuildRequest");
+var guild := who.guild;
 SendSysMessage(who, "Select the player you want to recruit to the guild.");
 var what := Target(who, TGTOPT_NOCHECK_LOS);
 
+// 2026-12-24: who can have left the guild while the cursor was up
+if (!who.guild || who.guild.guildid != guild.guildid)
+	return GuildQueueScreen("GuildGump", {0});
+endif
+var recruits := guild.getprop("JoinGuildRequest");
+
 if (!what.acct)
 	SendSysMessage(who, "You must target a player to recruit.");
-	return GuildGump(who);
+	return GuildQueueScreen("GuildGump", {0});
 	
 elseif (what.guild)
 	SendSysMessage(who, "The player you selected already has a guild!");
-	return GuildGump(who);
+	return GuildQueueScreen("GuildGump", {0});
 endif
 
 // Player is already a recruit.
 foreach recruit in recruits
-	if (what.serial == recruit[1])
+	// 2026-12-24: the list holds plain serials
+	if (what.serial == CInt(recruit))
 		if (who.guild.getprop("GuildMaster") == who.serial)
 			SendSysMessage(what, "The guild master of "+who.guild.getprop("GuildName")+" has accepted you into the guild!", 3, 67);
 			var success := AddGuildMember(who.guild, what);
 			if(!success)
 				SendSysMessage(who, "The player you selected already has a guild!");
 			endif
-			return GuildGump(who);
+			return GuildQueueScreen("GuildGump", {0});
 		else
 			SendSysMessage(who, "That player has already been recruited, awaiting the guild master approval.");
-			return GuildGump(who);
+			return GuildQueueScreen("GuildGump", {0});
 		endif
 	endif
 endforeach
@@ -1500,7 +1677,12 @@ SendSysMessage(who, "Recruitment offer sent to "+what.name);
 // The guild master asked, make him a member
 if (who.guild.getprop("GuildMaster") == who.serial)
 	if (YesNoguild(what, "Join Recruit List?", who.guild.getprop("GuildName")+" want you to become a member of the guild. Clicking 'Okay' will cause you to become a member!", -10))
-		var successs := AddGuildMember(who.guild, what);
+		// 2026-12-24: the offer only counts while who still leads the guild
+		if (!StillGuildMaster(who, guild))
+			SendSysMessage(what, "That offer is no longer valid.");
+			return 0;
+		endif
+		var successs := AddGuildMember(guild, what);
 			if(!successs)
 				SendSysMessage(what, "You already have a guild!");
 			endif
@@ -1511,16 +1693,31 @@ if (who.guild.getprop("GuildMaster") == who.serial)
 	
 // A normal guild member recruiting someone
 elseif (YesNoguild(what, "Join Recruit List?", who.guild.getprop("GuildName")+" want to recruit you.  If their GM accepts, you will become a member. You can be a recruit in multiple guilds.", -10))
-	JoinGuildRequest(what, who.guild);
-	SendSysMessage(who, what.name+" is now a recruit in your guild!", 3, 67);
-	SendSysMEssage(what, "You are now a recruit in "+who.guild.getprop("GuildName")+".", 3, 67);
-	SendSysMEssage(what, "The guild master will either accept or reject you for membership.", 3, 67);
+	// 2026-12-24: the recruit has said yes, so they go on the list without a second question, and both
+	// are only told so when that happened
+	var banned := guild.getprop("BanReq");
+	var waiting := guild.getprop("JoinGuildRequest");
+	if (!who.guild || who.guild.guildid != guild.guildid)
+		SendSysMessage(what, "That offer is no longer valid.");
+	elseif (what.guild)
+		SendSysMessage(who, "The player you selected already has a guild!");
+	elseif (what.serial in banned)
+		SendSysMessage(who, "Your guild has banned "+what.name+" from applying.");
+		SendSysMessage(what, "The guild has banned you from requesting to them again.");
+	else
+		if (!(what.serial in waiting))
+			RequestJoinGuild(what, guild);
+		endif
+		SendSysMessage(who, what.name+" is now a recruit in your guild!", 3, 67);
+		SendSysMEssage(what, "You are now a recruit in "+guild.getprop("GuildName")+".", 3, 67);
+		SendSysMEssage(what, "The guild master will either accept or reject you for membership.", 3, 67);
+	endif
 else
 	SendSysMessage(who,what.name+" did not accept to become a recruit of your guild.");
 	SendSysMessage(what, "You turn down the offer of recruitment.");
 endif
 
-return GuildGump(who);
+return GuildQueueScreen("GuildGump", {0});
 	
 endfunction
 
@@ -1608,7 +1805,12 @@ var guild := who.guild;
 // Only person in guild, leaving. Disband guild
 if (guild.members.size() < 2)
 	if (YesNoguild(who, "Leave the Guild?", "Since you are the only member, leaving the guild will disband the guild."))
-		DisbandGuild(who.guild);
+		// 2026-12-24: still in that guild, and still the only one in it
+		if (!who.guild || who.guild.guildid != guild.guildid || guild.members.size() > 1)
+			SendSysMessage(who, "Your guild has changed meanwhile.");
+			return GuildQueueScreen("GuildGump", {0});
+		endif
+		DisbandGuild(guild);
 		EraseObjProperty( who, PROPID_MOBILE_BROWSING );
 		return 1;
 	else
@@ -1629,6 +1831,11 @@ elseif (guild.getprop("GuildMaster") == who.serial)
 // Not the GM, piss off buddy!
 else
 	if (YesNoguild(who, "Leave the Guild?", "This will remove your title, and guild specific abilities such as guild chat, and wearing uniforms"))
+		// 2026-12-24: still in that guild, and not made its guild master meanwhile
+		if (!who.guild || who.guild.guildid != guild.guildid || guild.getprop("GuildMaster") == who.serial)
+			SendSysMessage(who, "Your guild has changed meanwhile.");
+			return GuildQueueScreen("GuildGump", {0});
+		endif
 		RemoveMember(who);
 		SendSysMessage(who, "You are no longer a member of "+guild.getprop("GuildName"), 3, 43);
 		foreach person in (guild.members)
@@ -1641,7 +1848,7 @@ else
 	endif
 endif
 
-return GuildGump(who);
+return GuildQueueScreen("GuildGump", {0});
 
 endfunction
 
@@ -1663,26 +1870,52 @@ GFAddButton(gump, 50, 150, 2128, 2129, 1, 10);
 GFAddButton(gump, 270, 150, 2119, 2120, 1, 0);
 var data := GFSendGump(who, gump);
 
+// 2026-12-24: the mark stays, the script that set it takes it off (who can be the player being recruited)
 if (data[0] == 10)
-	EraseObjProperty( who, PROPID_MOBILE_BROWSING );
 	return 1;
 else
-	EraseObjProperty( who, PROPID_MOBILE_BROWSING );
 	return 0;
 endif
 
 endfunction
 
+////////////////////////////////////////////////////////////////////////////////////////////////
+//
+// 2026-12-24: CanBeGuildHouse() - 1 when the selected house (see FindSelectedHouse) exists, belongs
+// to who and is not a guild house already. Tells who what is wrong otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////////////////////
+function CanBeGuildHouse(who, house)
+
+	if (house == 2)
+		SendSysMessage(who, "You are not standing in a house you own.");
+		return 0;
+	elseif (!house)
+		SendSysMessage(who, "You have to select a house.");
+		return 0;
+	elseif (GetObjProperty(house, "ownerserial") != who.serial)
+		SendSysMessage(who, "This house doesn't belong to you.");
+		return 0;
+	elseif (IsGuildHouseInUse(house))
+		SendSysMessage(who, "This house already belongs to a guild.");
+		return 0;
+	endif
+
+	return 1;
+
+endfunction
+
 function FormGuild(who, data);
+
+// 2026-12-24: guild and house are checked here and again after the confirmation, before the gold is taken
+if (who.guild)
+	SendSysMessage(who, "You are already in a guild.");
+	return 0;
+endif
 
 var house := FindSelectedHouse(who, data);
 
-if (house == 2)
-	SendSysMessage(who, "Error: You are not standing in a house you own.");
-	EraseObjProperty( who, PROPID_MOBILE_BROWSING );
-	return 0;
-elseif (house == 0)
-	SendSysMessage(who, "There was a problem setting the guild house, contact staff.");
+if (!CanBeGuildHouse(who, house))
 	EraseObjProperty( who, PROPID_MOBILE_BROWSING );
 	return 0;
 endif
@@ -1709,13 +1942,15 @@ if (!CheckGuildName(who, guildname, guildabv))
 	return 0;
 endif
 
-// Take players gold and double check the house is still valid
-if (!who.spendgold(GUILD_PRICE))
-	SendSysMessage(who, "You don't have enough gold!");
+// Double check the guild and the house are still valid, the gold is taken last
+if (who.guild)
+	SendSysMessage(who, "You are already in a guild.");
+	return 0;
+elseif (!CanBeGuildHouse(who, house))
 	EraseObjProperty( who, PROPID_MOBILE_BROWSING );
 	return 0;
-elseif (GetObjProperty(house, "ownerserial") != who.serial)
-	SendSysMessage(who, "Troubles at home?");
+elseif (!who.spendgold(GUILD_PRICE))
+	SendSysMessage(who, "You don't have enough gold!");
 	EraseObjProperty( who, PROPID_MOBILE_BROWSING );
 	return 0;
 endif
@@ -1818,7 +2053,16 @@ if (valid == 0)
 	return 0;
 endif
 // -- End name checks
+var ownguildid := 0;
+if (who.guild)
+	ownguildid := who.guild.guildid;
+endif
 foreach guild in ListGuilds()
+	// 2026-12-24: a guild may keep its own name or abbreviation when it changes the other one
+	if (guild.guildid == ownguildid)
+		continue;
+	endif
+
 	if (lower(guild.getprop("GuildName")) == lower(guildname))
 		SendSysMessage(who, "The guild name you chose is already in use.");
 		EraseObjProperty( who, PROPID_MOBILE_BROWSING );
@@ -1888,8 +2132,14 @@ endfunction
 ////////////////////////////////////////////////////////////////////////////////////////////////
 function ManageGuildRelations(who, startat := 1)
 //print("startat "+startat);
+// 2026-12-24: for the guild master only. listed is the list as shown, a new or disbanded guild shifts it
+var ownguild := who.guild;
+if (!StillGuildMaster(who, ownguild))
+	return 0;
+endif
+var listed := ListGuilds();
 var count := 0;
-foreach gcnt in ListGuilds()
+foreach gcnt in listed
 		count := count + 1;
 endforeach
 
@@ -1959,7 +2209,7 @@ repeat
 	// The actual page
 	GFPage(gump, page);
 	// Add each button on the current page
-	foreach member in ListGuilds()
+	foreach member in listed
 			if (_member_iter >= startat && _member_iter < startat+perpage)
 				if ((i+1) == page)
 					GFTextLine(gump, 120, y,59, member.getprop("GuildName"));
@@ -1979,7 +2229,7 @@ repeat
 		GFHTMLArea(gump, 85, 340, 430, 130, text ,1,1 );
 	else
 			i := 1;
-			var member := ListGuilds()[Cnting];
+			var member := listed[Cnting];
 			//print("Cnting "+Cnting);
 			//print("member "+member);
 			//print("membergn "+member.GuildName);
@@ -2108,7 +2358,7 @@ repeat
 	Cnting := Cnting+1;
 			
 	i := 1;
-	foreach member in ListGuilds()
+	foreach member in listed
 		if (_member_iter >= startat && _member_iter < startat+perpage)
 			if ((i+1) == page)
 				GFHTMLArea(gump, 250, 340, 265, 130, DisplayGuildMembers(member) ,1,1 );
@@ -2129,73 +2379,86 @@ until (page == (perpage+2));
 var data := GFSendGump(who, gump);
 
 case (data[0])
-	2: GuildListGump(who);
-	3: GuildMasterGump(who);
-	0: return GuildMasterGump(who);
-	10: ManageGuildRelations(who, startat-perpage);
-	20: ManageGuildRelations(who, startat+perpage);
+	2: GuildQueueScreen("GuildListGump", {0, 1});
+	3: GuildQueueScreen("GuildMasterGump", {});
+	0: return GuildQueueScreen("GuildMasterGump", {});
+	10: GuildQueueScreen("ManageGuildRelations", {startat-perpage});
+	20: GuildQueueScreen("ManageGuildRelations", {startat+perpage});
 endcase
+
+// 2026-12-24: asked again after the answer. The clicked guild (the number above the thousands) still has to
+// exist and be another one than who's own
+if (data[0] > 3000)
+	if (!StillGuildMaster(who, ownguild))
+		return 0;
+	endif
+	var clicked := listed[data[0] - (CInt(data[0]/1000)*1000)];
+	if (!clicked || clicked.guildid == ownguild.guildid)
+		SendSysMessage(who, "That guild no longer exists.", 3, 43);
+		return GuildQueueScreen("ManageGuildRelations", {1});
+	endif
+endif
 
 // Cancel Request War/Peace \\
 if (data[0] > 12000)
-	var guild := ListGuilds();
+	var guild := listed;
 	var thatguild := guild[data[0]-12000];
 	CancelRequest(who.guild, thatguild, "RequestPeace");
 	CancelRequest(who.guild, thatguild, "RequestBreakup");
-return ManageGuildRelations(who, startat);
+return GuildQueueScreen("ManageGuildRelations", {startat});
 endif
 
 // Request To Remove War \\
 if (data[0] > 11000)
-	var guild := ListGuilds();
+	var guild := listed;
 	var thatguild := guild[data[0]-11000];
 	RequestStatus(who, thatguild, "RequestPeace");
-return ManageGuildRelations(who, startat);
+return GuildQueueScreen("ManageGuildRelations", {startat});
 endif
 
 // Request To Remove Alliance \\
 if (data[0] > 10000)
-	var guild := ListGuilds();
+	var guild := listed;
 	var thatguild := guild[data[0]-10000];
 	RequestStatus(who, thatguild, "RequestBreakup");
-return ManageGuildRelations(who, startat);
+return GuildQueueScreen("ManageGuildRelations", {startat});
 endif
 
 // Cancel Request War \\
 if (data[0] > 9000)
-	var guild := ListGuilds();
+	var guild := listed;
 	var thatguild := guild[data[0]-9000];
 	CancelRequest(who.guild, thatguild, "RequestWar");
-return ManageGuildRelations(who, startat);
+return GuildQueueScreen("ManageGuildRelations", {startat});
 endif
 
 // Request War \\
 if (data[0] > 8000)
-	var guild := ListGuilds();
+	var guild := listed;
 	var thatguild := guild[data[0]-8000];
 	RequestStatus(who, thatguild, "RequestWar");
-return ManageGuildRelations(who, startat);
+return GuildQueueScreen("ManageGuildRelations", {startat});
 endif
 
 // Cancel Request Ally \\
 if (data[0] > 7000)
-	var guild := ListGuilds();
+	var guild := listed;
 	var thatguild := guild[data[0]-7000];
 	CancelRequest(who.guild, thatguild, "RequestAlly");
-return ManageGuildRelations(who, startat);
+return GuildQueueScreen("ManageGuildRelations", {startat});
 endif
 
 // Request Ally \\
 if (data[0] > 6000)
-	var guild := ListGuilds();
+	var guild := listed;
 	var thatguild := guild[data[0]-6000];
 	RequestStatus(who, thatguild, "RequestAlly");
-return ManageGuildRelations(who, startat);
+return GuildQueueScreen("ManageGuildRelations", {startat});
 endif
 
 // Accept War \\
 if (data[0] > 5000)
-	var guild := ListGuilds();
+	var guild := listed;
 	var thatguild := guild[data[0]-5000];
 	if(CheckStatus(thatguild, who.guild, "RequestWar"))
 		who.guild.AddEnemyGuild(thatguild);
@@ -2203,12 +2466,12 @@ if (data[0] > 5000)
 	else
 		SendSysMessage(who, "That guild have revoked their request.");
 	endif
-return ManageGuildRelations(who, startat);
+return GuildQueueScreen("ManageGuildRelations", {startat});
 endif
 
 // Accept Ally \\
 if (data[0] > 4000)
-	var guild := ListGuilds();
+	var guild := listed;
 	var thatguild := guild[data[0]-4000];
 	if(CheckStatus(thatguild, who.guild, "RequestAlly"))
 		who.guild.AddAllyGuild(thatguild);
@@ -2216,12 +2479,12 @@ if (data[0] > 4000)
 	else
 		SendSysMessage(who, "That guild have revoked their request.");
 	endif
-return ManageGuildRelations(who, startat);
+return GuildQueueScreen("ManageGuildRelations", {startat});
 endif
 
 // Remove Relations \\
 if (data[0] > 3000)
-	var guild := ListGuilds();
+	var guild := listed;
 	var thatguild := guild[data[0]-3000];
 	if(CheckStatus(thatguild, who.guild, "RequestPeace") || CheckStatus(thatguild, who.guild, "RequestBreakup"))
 		ClearAllRequests(who, thatguild);
@@ -2235,7 +2498,7 @@ if (data[0] > 3000)
 	else
 		SendSysMessage(who, "That guild have revoked their request.");
 	endif
-return ManageGuildRelations(who, startat);
+return GuildQueueScreen("ManageGuildRelations", {startat});
 endif
 
 endfunction
@@ -2248,14 +2511,19 @@ endfunction
 //
 ////////////////////////////////////////////////////////////////////////////////////////////////
 function RemoveGuild(who)
+	// 2026-12-24: the guild master disbands the guild the question was about
+	var guild := who.guild;
 	if(YesNoguild(who, "Disband the guild?.", "Disbanding the guild will remove all members and completely remove the guild from britannia!"))
-		
-		DisbandGuild(who.guild);
+		if (!StillGuildMaster(who, guild))
+			return 0;
+		endif
+
+		DisbandGuild(guild);
 		EraseObjProperty( who, PROPID_MOBILE_BROWSING );
 		return 1;
 	else
 		SendSysMessage(who, "Cancelled.");
-		GuildMasterGump(who);
+		GuildQueueScreen("GuildMasterGump", {});
 	endif
 endfunction
 
@@ -2271,12 +2539,12 @@ function RequestTitle(who)
 /*var settime := who.getprop("GuildTitleDelay");
 if((24*60)+settime > ReadGameClock())
 	SendSysMessage(who, "You can only request a personal guild title once every 24 hours.");
-	return GuildGump(who);
+	return GuildQueueScreen("GuildGump", {0});
 endif*/
 
 if(who.serial == who.guild.getprop("GuildMaster"))
 	SendSysMessage(who, "You are the guild master and do not need to use this service.");
-	return GuildGump(who);
+	return GuildQueueScreen("GuildGump", {0});
 endif
 
 // These are the only allowed characters in names
@@ -2302,7 +2570,7 @@ var data := GFSendGump(who, gump);
 if (data[0] == 10)
 	if(Len(GFExtractData(data, TEXT_ENTRY_GUILDNAME)) > 20)
 		SendSysMessage(who, "Your title can be max 20 characters long.");
-		return GuildGump(who);
+		return GuildQueueScreen("GuildGump", {0});
 	endif
 	
 	// Cycle through each character and compare with allowed characters for guild name, then the guild abv
@@ -2344,7 +2612,7 @@ if (data[0] == 10)
 else
 	SendSysMessage(who, "Cancelled.");
 endif
-	return GuildGump(who);
+	return GuildQueueScreen("GuildGump", {0});
 endfunction
 
 ////////////////////////////////////////////////////////////////////////////////////////////////
@@ -2354,6 +2622,8 @@ endfunction
 //
 ////////////////////////////////////////////////////////////////////////////////////////////////
 function ChangeGuildHouse(who)
+
+var guild := who.guild;
 
 // Main Window
 var gump := GFCreateGump(0, 0, 540, 540);
@@ -2398,7 +2668,7 @@ GFTextLine(gump, 243, 48, 990, "Change Guild House.");
 		var y := 105;
 		foreach house in GetObjProperty(who, "Houses")
 			house := SystemFindObjectBySerial(house);
-			if(!GetObjProperty(house, "GuildHouse"))
+			if(!IsGuildHouseInUse(house))
 				if (_house_iter > 15)
 					break;
 				endif
@@ -2428,7 +2698,7 @@ GFTextLine(gump, 243, 48, 990, "Change Guild House.");
 		GFHTMLArea(gump, 80, 390, 440, 80, "" , 1,1 );
 	else
 		SendSysMessage(who, "You don't have another house available to choose from.");
-		return GuildMasterGump(who);
+		return GuildQueueScreen("GuildMasterGump", {});
 	endif
 	// Buttons - guild list
 	GFAddBUtton(gump, 65, 480, 2440, 2440, 1, 2);
@@ -2451,41 +2721,33 @@ GFTextLine(gump, 243, 48, 990, "Change Guild House.");
 
 var data := GFSendGump(who, gump);
 case (data[0])
-	2: return GuildListGump(who, 0);
-	10: return GuildGump(who);	
-	0: return GuildMasterGump(who);		
+	2: return GuildQueueScreen("GuildListGump", {0, 1});
+	10: return GuildQueueScreen("GuildGump", {0});	
+	0: return GuildQueueScreen("GuildMasterGump", {});		
 endcase
 
+	// 2026-12-24: asked again after the answer, and the new house is checked before the old one loses its tag
+	if (!StillGuildMaster(who, guild))
+		return 0;
+	endif
+
 	var house := FindSelectedHouse(who, data);
-	if(GetObjProperty(house, "GuildHouse"))
-		SendSysMessage(who, "This house already belongs to a guild.");
-		return GuildMasterGump(who);
-	endif
-	if(!who.multi && house == 2)
-		SendSysMessage(who, "You are not standing in a house.");
-		return GuildMasterGump(who);
-	endif
-	if(house == 2)
-		SendSysMessage(who, "This house doesn't belong to you.");
-		return GuildMasterGump(who);
+	if (!CanBeGuildHouse(who, house))
+		return GuildQueueScreen("GuildMasterGump", {});
 	endif
 
-	foreach house in GetObjProperty(who, "Houses")
-		house := SystemFindObjectBySerial(house);
-		if(GetObjProperty(house, "GuildHouse"))
-			EraseObjProperty(house, "GuildHouse");
+	// 2026-12-24: only the tag of this guild's own house comes off
+	var oldhouse := SystemFindObjectBySerial(CInt(guild.getprop("GuildHouse")));
+	if (oldhouse)
+		if (CInt(GetObjProperty(oldhouse, "GuildHouse")) == guild.guildid)
+			EraseObjProperty(oldhouse, "GuildHouse");
 		endif
-	endforeach
-
-	house := FindSelectedHouse(who, data);
-	if(house)
-		SetObjProperty(house, "GuildHouse", who.guild.guildid);
-		who.guild.setprop("GuildHouse", house.serial);
-		SendSysMessage(who, "You have successfully changed the guild house.");
-	else
-		
 	endif
-	return GuildMasterGump(who);
+
+	SetObjProperty(house, "GuildHouse", guild.guildid);
+	guild.setprop("GuildHouse", house.serial);
+	SendSysMessage(who, "You have successfully changed the guild house.");
+	return GuildQueueScreen("GuildMasterGump", {});
 
 endfunction
 
@@ -2509,7 +2771,7 @@ function JoinGuildRequest(who, guild)
 			foreach player in banlist
 				if(player == who.serial)
 					SendSysMessage(who, "The guild has banned you from requesting to them again.");
-					return GuildListGump(who);	
+					return GuildQueueScreen("GuildListGump", {0, 1});	
 				endif
 			endforeach
 		endif
@@ -2521,7 +2783,7 @@ function JoinGuildRequest(who, guild)
 			SendSysMessage(who, "Cancelled.");
 		endif
 	endif
-	return GuildListGump(who);
+	return GuildQueueScreen("GuildListGump", {0, 1});
 endfunction
 
 
@@ -2532,9 +2794,15 @@ endfunction
 //	
 ////////////////////////////////////////////////////////////////////////////////////////////////
 function ManageGuildRecruits(who, startat := 0)
+	// 2026-12-24: for the guild master only
+	var guild := who.guild;
+	if (!StillGuildMaster(who, guild))
+		return 0;
+	endif
+
 	if(!who.guild.getprop("JoinGuildRequest"))
 		SendSysMessage(who, "You don't have any requests yet.");
-		return GuildMasterGump(who);
+		return GuildQueueScreen("GuildMasterGump", {});
 	else
 		var list := who.guild.getprop("JoinGuildRequest");
 		var perpage := 7;
@@ -2659,39 +2927,63 @@ function ManageGuildRecruits(who, startat := 0)
 		var data := GFSendGump(who, gump);
 
 		case (data[0])
-			2: GuildListGump(who);
-			3: GuildMasterGump(who);
-			10: ManageGuildRecruits(who, startat-perpage);
-			20: ManageGuildRecruits(who, startat+perpage);
-			0: return GuildMasterGump(who);
+			2: return GuildQueueScreen("GuildListGump", {0, 1});
+			3: return GuildQueueScreen("GuildMasterGump", {});
+			10: return GuildQueueScreen("ManageGuildRecruits", {startat-perpage});
+			20: return GuildQueueScreen("ManageGuildRecruits", {startat+perpage});
+			0: return GuildQueueScreen("GuildMasterGump", {});
 		endcase
+
+		// 2026-12-24: asked again after the answer, and the clicked applicant (the number above the thousands)
+		// still has to exist and be on the guild's list
+		if (data[0] < 2000 || !StillGuildMaster(who, guild))
+			return 0;
+		endif
+
+		var picked := list[data[0] - (CInt(data[0]/1000)*1000)];
+		if (!(picked in guild.getprop("JoinGuildRequest")))
+			SendSysMessage(who, "That player is no longer applying.", 3, 43);
+			return GuildQueueScreen("GuildMasterGump", {});
+		endif
+
+		var recruit := SystemFindObjectBySerial(CInt(picked), SYSFIND_SEARCH_OFFLINE_MOBILES);
+		if (!recruit)
+			SendSysMessage(who, "That player no longer exists and is taken off the list.", 3, 43);
+			ForgetApplicant(guild, picked);
+			return GuildQueueScreen("GuildMasterGump", {});
+		endif
 
 		//Accept Recruit
 		if (data[0] >= 4000)
-			var recruit:=SystemFindObjectBySerial(list[data[0]-4000]);
-			if(!recruit)
-			  recruit:=SystemFindObjectBySerial(list[data[0]-4000],SYSFIND_SEARCH_OFFLINE_MOBILES);
-			endif
-			AddGuildMember(who.guild, recruit);
+			AddGuildMember(guild, recruit);
 			ClearJoinGuildRequest(recruit);
 		elseif(data[0] >= 3000)
-			var recruit:=SystemFindObjectBySerial(list[data[0]-3000]);
-			if(!recruit)
-			  recruit:=SystemFindObjectBySerial(list[data[0]-3000],SYSFIND_SEARCH_OFFLINE_MOBILES);
-			endif
-			ClearJoinGuildRequest(recruit);	
+			ClearJoinGuildRequest(recruit);
 		elseif(data[0] >= 2000)
-			var recruit:=SystemFindObjectBySerial(list[data[0]-2000]);
-			if(!recruit)
-			  recruit:=SystemFindObjectBySerial(list[data[0]-2000],SYSFIND_SEARCH_OFFLINE_MOBILES);
-			endif
-			ClearJoinGuildRequest(recruit);	
-			BanReq(recruit, who.guild);
+			ClearJoinGuildRequest(recruit);
+			BanReq(recruit, guild);
 		endif
-		return GuildMasterGump(who);
+		return GuildQueueScreen("GuildMasterGump", {});
 	endif
 endfunction 
 
+
+// 2026-12-24: takes the serial of a deleted character off the guild's list of applicants
+function ForgetApplicant(guild, serial)
+
+	var remaining := {};
+	foreach entry in (guild.getprop("JoinGuildRequest"))
+		if (entry != serial)
+			remaining.append(entry);
+		endif
+	endforeach
+	if (remaining.size() > 0)
+		guild.setprop("JoinGuildRequest", remaining);
+	else
+		guild.eraseprop("JoinGuildRequest");
+	endif
+
+endfunction
 
 function ChangeGuildMasterss( who )
 
@@ -2704,7 +2996,7 @@ function ChangeGuildMasterss( who )
 			return 1;
 		else
 			SendSysMessage(who, "Cancelled.");
-			return GuildMasterGump(who);
+			return GuildQueueScreen("GuildMasterGump", {});
 		endif
 	endif
 

@@ -30,13 +30,18 @@ function TryPartialStack(char, item, target_serial)
 	if(!targetStack)
 		return 0;
 	endif
-
-	if(!CanStack(item, targetStack))
+	// 2026-12-24: only an item has an amount; a drop on a person goes to the core.
+	if(!targetStack.isa(POLCLASS_ITEM))
 		return 0;
 	endif
 
+	// 2026-12-24: the amount first, CanStack compares every property of both stacks.
 	var combined := item.amount + targetStack.amount;
 	if(combined <= 60000)
+		return 0;
+	endif
+
+	if(!CanStack(item, targetStack))
 		return 0;
 	endif
 
@@ -49,7 +54,10 @@ function TryPartialStack(char, item, target_serial)
 	    SendSysMessage( char, "Partial Stack filling " + space + " into target (amount=" + targetStack.amount + "), leaving " + (item.amount - space) + " in source");
 	endif
 
-	AddAmount(targetStack, space);
+	// 2026-12-24: take only what the target stack really got (its container can be too heavy).
+	if(!AddAmount(targetStack, space))
+		return 0;
+	endif
 	SubtractAmount(item, space);
 
 	// Put the reduced source stack back in backpack
@@ -69,10 +77,19 @@ Exported Function CheckDrop(char, ByRef packet)
 		return CORE_OK;
 	endif */
 
-	if(!char.cmdlevel && IsInBox(char, 5125, 7167, 0, 2303) && packet.GetInt32(10) == -1)
-		var item := SystemFindObjectBySerial( packet.GetInt32(1) );
+	// 2026-12-24: only the item in the character's hand counts; any other serial goes to the bad-packet count below
+	var serial := packet.getint32(1);
+	var inhand := char.getgottenitem();
+	var is_held := 0;
+	if(serial and inhand and inhand.serial == serial)
+		is_held := 1;
+	endif
+
+	if(is_held && !char.cmdlevel && IsInBox(char, 5125, 7167, 0, 2303) && packet.GetInt32(10) == -1)
+		var item := inhand;
 		var conf := ReadConfigFile( "::tiles" );
-		var element := FindConfigElem( conf , item.objtype );
+		// 2026-12-24: tiles.cfg is keyed by graphic
+		var element := FindConfigElem( conf , item.graphic );
 		if( element )
 			var material := element.Blocking;
 			if(!material)
@@ -85,9 +102,11 @@ Exported Function CheckDrop(char, ByRef packet)
 		return CORE_OK;
 	endif
 
-  var serial := packet.getint32(1);
-  var inhand := char.getgottenitem();
-  If (serial and inhand and inhand.serial == serial)
+  If (is_held)
+    // 2026-12-24: the item is let go here, so the pickup hook has no unknown drop to log for staff
+    if(char.cmdlevel)
+        EraseObjProperty(char, "#PickUpItem");
+    endif
     var target_serial := packet.GetInt32(10);
     if(TryPartialStack(char, inhand, target_serial))
         return CORE_IGNORE;
@@ -135,10 +154,19 @@ Exported Function CheckDrop6017(char, ByRef packet)
 		return CORE_OK;
 	endif */
 
-	if(!char.cmdlevel && IsInBox(char, 5125, 7167, 0, 2303) && packet.GetInt32(11) == -1)
-		var item := SystemFindObjectBySerial( packet.GetInt32(1) );
+	// 2026-12-24: only the item in the character's hand counts; any other serial goes to the bad-packet count below
+	var serial := packet.getint32(1);
+	var inhand := char.getgottenitem();
+	var is_held := 0;
+	if(serial and inhand and inhand.serial == serial)
+		is_held := 1;
+	endif
+
+	if(is_held && !char.cmdlevel && IsInBox(char, 5125, 7167, 0, 2303) && packet.GetInt32(11) == -1)
+		var item := inhand;
 		var conf := ReadConfigFile( "::tiles" );
-		var element := FindConfigElem( conf , item.objtype );
+		// 2026-12-24: tiles.cfg is keyed by graphic
+		var element := FindConfigElem( conf , item.graphic );
 		if( element )
 			var material := element.Blocking;
 			if(!material)
@@ -151,9 +179,11 @@ Exported Function CheckDrop6017(char, ByRef packet)
 		return CORE_OK;
 	endif
 
-  var serial := packet.getint32(1);
-  var inhand := char.getgottenitem();
-  If (serial and inhand and inhand.serial == serial)
+  If (is_held)
+    // 2026-12-24: the item is let go here, so the pickup hook has no unknown drop to log for staff
+    if(char.cmdlevel)
+        EraseObjProperty(char, "#PickUpItem");
+    endif
     var target_serial := packet.GetInt32(11);
     if(TryPartialStack(char, inhand, target_serial))
         return CORE_IGNORE;
@@ -230,9 +260,31 @@ exported Function OnTarget( who, byref Packet )
 			SetObjProperty( who, "#TargetRejected", 1 );
 			return CORE_OK;
 		endif
-		return CORE_IGNORE;
+		// 2026-12-24: pass a refused click on as a cancelled cursor, so the waiting Target() always ends
+		packet.SetInt32(7, 0);
+		packet.SetInt16(11, 0xFFFF);
+		packet.SetInt16(13, 0xFFFF);
+		return CORE_OK;
 	endif
-	if((!who.cmdlevel && obj.isa(POLCLASS_MOBILE) && !obj.isa(POLCLASS_NPC) && obj != who) && (ATKisRPer != DEFisRPer))
+	// 2026-12-24: harmful targets obey safe areas like No-PK areas, on both sides
+	noPKatk := GetObjProperty(who, "InSafeArea");
+	noPKdef := GetObjProperty(obj, "InSafeArea");
+	if((!who.cmdlevel && obj.isa(POLCLASS_MOBILE) && !obj.isa(POLCLASS_NPC) && obj != who) && (noPKatk || noPKdef) && (!target_type))
+		SendSysMessage(who, "You can't target players from or in a safe zone!", FONT_NORMAL, 2595 );
+		CancelTarget( who );
+		if(is_casting)
+			EraseObjProperty( who , "#Casting" );
+			SetObjProperty( who, "#TargetRejected", 1 );
+			return CORE_OK;
+		endif
+		// 2026-12-24: a refused click goes on as a cancelled cursor (see above)
+		packet.SetInt32(7, 0);
+		packet.SetInt16(11, 0xFFFF);
+		packet.SetInt16(13, 0xFFFF);
+		return CORE_OK;
+	endif
+	// 2026-12-24: harmful cursors only, so healing, trading and party invites work between both groups
+	if((!who.cmdlevel && obj.isa(POLCLASS_MOBILE) && !obj.isa(POLCLASS_NPC) && obj != who) && (ATKisRPer != DEFisRPer) && (!target_type))
 		SendSysMessage(who, "Only players with the [RPer] tag can attack each other!", FONT_NORMAL, 2595 );
 		CancelTarget( who );
 		if(is_casting)
@@ -240,7 +292,10 @@ exported Function OnTarget( who, byref Packet )
 			SetObjProperty( who, "#TargetRejected", 1 );
 			return CORE_OK;
 		endif
-		return CORE_IGNORE;
+		packet.SetInt32(7, 0);
+		packet.SetInt16(11, 0xFFFF);
+		packet.SetInt16(13, 0xFFFF);
+		return CORE_OK;
 	endif
 
 	EraseObjProperty( who, "#TargetRejected" );

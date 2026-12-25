@@ -16,10 +16,14 @@ program textcmd_disconnectBot( mobile )
                 return 0;
         endif
 
-        var kill_bots := BOT_GetProcess().Kill();
-        if( kill_bots.errortext )
-                SendSysMessage( mobile, "Error couldn't kill bots -->"+kill_bots.errortext );
-                return 0;
+        // 2026-12-24: a script that has already stopped is simply started again
+        var old_process := BOT_GetProcess();
+        if( old_process )
+                var kill_bots := old_process.Kill();
+                if( kill_bots.errortext )
+                        SendSysMessage( mobile, "Error couldn't kill bots -->"+kill_bots.errortext );
+                        return 0;
+                endif
         endif
         
         var script := Start_Script( ":onlineCount:cheatCount" );

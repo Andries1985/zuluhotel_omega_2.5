@@ -16,10 +16,16 @@ program seedling(parms)
 		return;
 	endif
 
-	var checkloc := ListItemsNearLocation( x,y,z, 0 );
+	// 2026-12-24: placed fertile dirt (0x31F4-0x31FB) is what the seed goes in, it doesn't block the spot; realm passed
+	var blocked := 0;
+	foreach thing in ListItemsNearLocation( x, y, z, 0, where.realm )
+		if( thing.graphic < 0x31F4 or thing.graphic > 0x31FB )
+			blocked := 1;
+		endif
+	endforeach
 	sleep(1);
-	if(len(checkloc) == 0)
-		plantseed := createitematlocation(x, y, z, what, 1);
+	if(!blocked)
+		plantseed := createitematlocation(x, y, z, what, 1, where.realm);
 		SetObjProperty(plantseed, "RegrowTime", ReadGameClock() + cfg[plantseed.objtype].replenishperiod);
 		SetObjProperty(plantseed, "#amt", cfg[plantseed.objtype].maxamount);
 	endif

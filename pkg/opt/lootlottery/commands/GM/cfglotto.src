@@ -96,16 +96,16 @@ program textcmd_cfglotto(who)
 	GFResizePic(LottoLotteryGump, 172, 229, 9500, 86, 25);
 	GFTextEntry(LottoLotteryGump, 179, 232, 86, 20, 134, Lotto_item, 4);
 
-	//Single Winner
+	//Single Winner (2026-12-24: the box shows its own setting)
 	GFTextLine(LottoLotteryGump, 124, 264, 51, "Single Winner");
-	GFCheckBox(LottoLotteryGump, 93, 263, 210, 211, Lotto_item, 5);
+	GFCheckBox(LottoLotteryGump, 93, 263, 210, 211, Lotto_single, 5);
 
 	//Loot Bag
 	GFTextLine(LottoLotteryGump, 124, 296, 51, "Loot in a Bag");
 	GFCheckBox(LottoLotteryGump, 93, 294, 210, 211, Lotto_lootbag, 6);
 
 	//Apply
-	GFAddButton(LottoLotteryGump, 183, 357, 239, 240, GF_CLOSE_BTN, 1);
+	GFAddButton(LottoLotteryGump, 183, 357, 239, 240, GF_CLOSE_BTN, 7);
 	
 	//Cancel
 	GFAddButton(LottoLotteryGump, 85, 357, 243, 241, GF_CLOSE_BTN, 2);
@@ -115,7 +115,7 @@ program textcmd_cfglotto(who)
 	
 	var ret := GFSendGump(who, LottoLotteryGump);
 	
-	if (ret[0] == 1) // Config as requested
+	if (ret[0] == 7) // Config as requested (2026-12-24: 7, a right-click close comes back as 1)
 		SendSysmessage(who, thing_type+" configured to run loot lottery.", color:=51);
 		SetObjProperty(thing, "LottoDrops", 1);
 		SetObjProperty(thing, "LottoTrigger", CInt(GFExtractData(ret,1)));

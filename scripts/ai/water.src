@@ -233,7 +233,6 @@ endif
 
 if(checkforall(who)==1)
    gotitem :=BuildPrizeGump(who,0);
-   if (gotitem>1 && gotitem<5) clearitems(who); endif
 endif
 endfunction
 
@@ -241,14 +240,12 @@ endfunction
 // Added by Terence 07-08-2002
 function claim(who)
 var gotitem;
-var temp := 0;
 if(checkforall(who)==1)
    gotitem :=BuildPrizeGump(who,0);
-   if (gotitem>1 && gotitem<5) clearitems(who); endif
 endif
-if(setshells(who,temp)==1)
+// 2026-12-24: a claim only looks whether the shell set is complete, it adds no piece.
+if(checkshells(who)==1)
 	gotitem :=BuildPrizeGump(who,1);
-	if (gotitem>1 && gotitem<5) clearshells(who); endif
 endif
 // End Add
 
@@ -305,6 +302,17 @@ sleep(2);
 
 var res := SendDialogGump( who, layout, data );
 
+// 2026-12-24: the pieces are checked again and used up before the prize is made.
+if (res[0]>1 && res[0]<5)
+   if (fish)
+      if (checkshells(who)!=1) return; endif
+      clearshells(who);
+   else
+      if (checkforall(who)!=1) return; endif
+      clearitems(who);
+   endif
+endif
+
 case (res[0])
 	2: MakeWeapon(who,fish);
 	3: MakeArmor(who,fish);
@@ -318,6 +326,16 @@ return res[0];
 endfunction
 
 
+// 2026-12-24: a prize the backpack has no room for is put at the player's feet.
+function GivePrize(who,prizetype,amt)
+var prize :=CreateItemInContainer(who.backpack, prizetype, amt);
+if (!prize)
+   prize :=CreateItemAtLocation(who.x, who.y, who.z, prizetype, amt, who.realm);
+   SendSysMessage( who,  "Your backpack is full, the item was placed at your feet.");
+endif
+return prize;
+endfunction
+
 function MakeWeapon(who,fish)
 var item;
 say( "I will create your items."); sleep(1);
@@ -329,7 +347,7 @@ PlaySoundEffect( me, 0x0014);
 SendSysMessage( who,  "The Ground Begins to Rumble");
 PlaySoundEffect( me, 0x0029);
 
-item :=CreateItemInContainer( who.backpack, 0x759c, 1 );
+item :=GivePrize( who, 0x759c, 1 );
 if (fish) item.color:=1174; endif
 endfunction
 
@@ -345,22 +363,22 @@ PlaySoundEffect( me, 0x0014);
 SendSysMessage( who,  "The Ground Begins to Rumble");
 PlaySoundEffect( me, 0x0029);
 PerformAction( me, ANIM_CAST_DIR );	
-item :=CreateItemInContainer( who.backpack, 0x7595, 1);
+item :=GivePrize( who, 0x7595, 1);
 if (fish) item.color:=1174; endif
 PlaySoundEffect( me, 0x0014); sleep(1);
-item :=CreateItemInContainer( who.backpack, 0x7596, 1 );
+item :=GivePrize( who, 0x7596, 1 );
 if (fish) item.color:=1174; endif
 PlaySoundEffect( me, 0x0014); sleep(1); 
-item :=CreateItemInContainer( who.backpack, 0x7597, 1 );
+item :=GivePrize( who, 0x7597, 1 );
 if (fish) item.color:=1174; endif
 PlaySoundEffect( me, 0x0014); sleep(1);
-item :=CreateItemInContainer( who.backpack, 0x7598, 1 );
+item :=GivePrize( who, 0x7598, 1 );
 if (fish) item.color:=1174; endif
 PlaySoundEffect( me, 0x0014); sleep(1);
-item :=CreateItemInContainer( who.backpack, 0x7599, 1 );
+item :=GivePrize( who, 0x7599, 1 );
 if (fish) item.color:=1174; endif
 PlaySoundEffect( me, 0x0014); sleep(1);
-item :=CreateItemInContainer( who.backpack, 0x75a0, 1 );
+item :=GivePrize( who, 0x75a0, 1 );
 if (fish) item.color:=1174; endif
 
 endfunction
@@ -376,22 +394,22 @@ PlaySoundEffect( me, 0x0014);
 SendSysMessage( who,  "The Ground Begins to Rumble");
 PlaySoundEffect( me, 0x0029);
 PerformAction( me, ANIM_CAST_DIR );	
-item :=CreateItemInContainer( who.backpack, 0x7591, 1 );
+item :=GivePrize( who, 0x7591, 1 );
 if (fish) item.color:=1174; endif
 PlaySoundEffect( me, 0x0014); sleep(1);
-item :=CreateItemInContainer( who.backpack, 0x7592, 1 );
+item :=GivePrize( who, 0x7592, 1 );
 if (fish) item.color:=1174; endif
 PlaySoundEffect( me, 0x0014); sleep(1); 
-item :=CreateItemInContainer( who.backpack, 0x7594, 1 );
+item :=GivePrize( who, 0x7594, 1 );
 if (fish) item.color:=1174; endif
 PlaySoundEffect( me, 0x0014); sleep(1);
-item :=CreateItemInContainer( who.backpack, 0x759a, 1 );
+item :=GivePrize( who, 0x759a, 1 );
 if (fish) item.color:=1174; endif
 PlaySoundEffect( me, 0x0014); sleep(1);
-item :=CreateItemInContainer( who.backpack, 0x759b, 1 );
+item :=GivePrize( who, 0x759b, 1 );
 if (fish) item.color:=1174; endif
 PlaySoundEffect( me, 0x0014); sleep(1);
-item :=CreateItemInContainer( who.backpack, 0x7593, 1 );
+item :=GivePrize( who, 0x7593, 1 );
 if (fish) item.color:=1174; endif
 
 endfunction
@@ -458,7 +476,6 @@ endif
 
 if(setshells(who,shell)==1)
 gotitem :=BuildPrizeGump(who,1);
-if (gotitem>1 && gotitem<5) clearshells(who); endif
 endif
 
 endfunction
@@ -466,6 +483,11 @@ endfunction
 function setshells(who,i)
 setobjproperty (who, "shell"+i, 1);
 say("You found Shell piece " + i + " of 9.");
+return checkshells(who);
+
+endfunction
+
+function checkshells(who)
 
 if ((getobjproperty (who, "shell1")==1) && (getobjproperty (who, "shell2")==1) && (getobjproperty (who, "shell3")==1) && (getobjproperty (who, "shell4")==1) && (getobjproperty (who, "shell5")==1) && (getobjproperty (who, "shell6")==1) && (getobjproperty (who, "shell7")==1) && (getobjproperty (who, "shell8")==1) && (getobjproperty (who, "shell9")==1))
 return 1;

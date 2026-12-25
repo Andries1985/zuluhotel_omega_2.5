@@ -44,7 +44,8 @@ function AwardSkillPoints( who, skillid, points )
 	
 	// Skill is set to drop
 	if( skill_state == "d" )
-		var baseskill := GetBaseSkill( who, skillid );
+		// 2026-12-24: 0.1 per check, counted in tenths so the fraction of the skill is kept
+		var baseskill := GetBaseSkillBaseValue( who, skillid );
 		var amount   := 1;
 		//amount to drop is more than the skill he has, set skill to 0 and LOCK the skill
 		if( amount > baseskill )
@@ -53,7 +54,7 @@ function AwardSkillPoints( who, skillid, points )
 			SetObjProperty( who, "SkillsState", skills_state_array );
 		endif
 		// Reduce skill points
-		SetBaseSkill( who, skillid, Cint(baseskill - amount) );
+		SetBaseSkillBaseValue( who, skillid, Cint(baseskill - amount) );
 		return 0;
 		
 		// Skill is set to locked, just return 0

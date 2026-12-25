@@ -1,5 +1,7 @@
 use uo;
 use os;
+use datafile;
+use cfgfile;
 
 // Town citizens - Patch 1.1.5. A townstone's "citizen" CProp lists one entry per character,
 // {character serial, account name}, so any number of characters on an account can join a town,
@@ -104,4 +106,80 @@ function IsVoteRuneOf(runa, character)
 		return (Lower(voter) == Lower(CStr(character.acctname)));
 	endif
 	return (CInt(voter) == CInt(character.serial));
+endfunction
+
+// 2026-12-24: takes a candidate off the list. A vote rune holds its candidate's place in the list, so
+// the votes for this one are dropped and the votes for the later ones move up with them. Returns how
+// many votes were dropped (the caller takes them off "votos"). For elections only, not for polls.
+function WithdrawCandidate(item, byref candidate_list, serial)
+	var dropped := 0;
+	var i;
+	for(i := 1; i <= candidate_list.size(); i := i + 2)
+		if(CInt(candidate_list[i]) == CInt(serial))
+			var place := CInt((i + 1) / 2);
+			candidate_list.erase(i + 1);
+			candidate_list.erase(i);
+			SetObjProperty(item, "candidatos", candidate_list);
+
+			foreach runa in EnumerateItemsInContainer(item)
+				if(runa.objtype == 0xa321)
+					var voto := CInt(GetObjProperty(runa, "opcao"));
+					if(voto == place)
+						if(DestroyItem(runa))
+							dropped := dropped + 1;
+						endif
+					elseif(voto > place)
+						SetObjProperty(runa, "opcao", voto - 1);
+					endif
+				endif
+			endforeach
+			return dropped;
+		endif
+	endfor
+	return dropped;
+endfunction
+
+// 2026-12-24: the town (as playertowns.cfg and the town stones write it) for a "Type City" region of
+// regions.cfg, which spells some of them differently. "" for a region that is no town of its own (isles,
+// farmlands, mines).
+function TownNameOfRegion(region_name)
+	var town_name := CStr(region_name);
+	case(Lower(town_name))
+		"nujel'm":			town_name := "Nujelm"; break;
+		"occlo":			town_name := "Ocllo"; break;
+		"papau":			town_name := "Papua"; break;
+		"serpents hold":		town_name := "Serpent's Hold"; break;
+		"lord british castle":		town_name := "Lord British's Castle"; break;
+		"lord blackthornes castle":	town_name := "Lord Blackthorne's Castle"; break;
+	endcase
+
+	var towns_cfg := ReadConfigFile(":townstone:playertowns");
+	foreach town_key in (GetConfigStringKeys(towns_cfg))
+		var town_elem := FindConfigElem(towns_cfg, town_key);
+		if(Lower(CStr(GetConfigString(town_elem, "RegionName"))) == Lower(town_name))
+			return town_name;
+		endif
+	endforeach
+
+	return "";
+endfunction
+
+// 2026-12-24: the town stones the townstone datafile knows (stone_serial of each region)
+function FindTownstonesFromDatafile()
+	var found_stones := {};
+	var stone_df := OpenDataFile(":townstone:townstone_data");
+	if(!stone_df)
+		return found_stones;
+	endif
+	foreach region_key in (stone_df.Keys())
+		var region_elem := stone_df.FindElement(region_key);
+		if(region_elem)
+			var stone_item := SystemFindObjectBySerial(CInt(region_elem.GetProp("stone_serial")));
+			if(stone_item and stone_item.objtype == 0xa320)
+				found_stones.append(stone_item);
+			endif
+		endif
+	endforeach
+	UnloadDataFile(":townstone:townstone_data");
+	return found_stones;
 endfunction

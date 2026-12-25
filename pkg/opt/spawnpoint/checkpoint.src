@@ -13,6 +13,7 @@ include ":spawnpoint:customnpc";
 include ":lootlottery:include/lootlottery";
 
 const VALIDATE_INTERVAL	:= 4 * TIMEID_SECONDS_PER_HOUR;
+const MAX_MISSED_CHECKS	:= 5;	// 2026-12-24: checks in a row without a usable spot before a point is switched off
 
 program CheckPoint( point )
 
@@ -46,10 +47,13 @@ program CheckPoint( point )
 
 	// Check for expiry based on time.
 	if( pt_data[10] )
-		// Calculate how much time left.
-		if( Cint(GetObjProperty(point, PROPID_SPAWNPOINT_CREATION_TIME)) + Cint(pt_data[10]) * 60 >= ReadGameClock() )
-			DestroyItem(point);
-			return 0;
+		// 2026-12-24: the minutes run from the moment the setting was saved (spawnpoint.src); no stamp, no expiry
+		var created := Cint(GetObjProperty(point, PROPID_SPAWNPOINT_CREATION_TIME));
+		if( created )
+			if( created + Cint(pt_data[10]) * 60 <= ReadGameClock() )
+				DestroyItem(point);
+				return 0;
+			endif
 		endif
 	endif
 
@@ -76,15 +80,9 @@ program CheckPoint( point )
 	// Check for expiry based on number.
 	var deleterune	:= 0;
 	var expirenum	:= Cint(pt_data[11]);
-	if( expirenum )
-		var expireleft := expirenum - numtospawn;
-		if( expireleft <= 0 )
-			numtospawn := expirenum;
-			deleterune := 1;
-		else
-			pt_data[11] := expireleft;
-			SetObjProperty( point, PROPID_SPAWNPOINT_SETTING, pt_data );
-		endif
+	// 2026-12-24: counted down below, one for each spawn that really appears
+	if( expirenum && numtospawn > expirenum )
+		numtospawn := expirenum;
 	endif
 
 	// Check if grouping, otherwise stagger.
@@ -108,12 +106,31 @@ program CheckPoint( point )
 		endcase
 	
 		if( ret == error )
-			if( ret.errortext["Invalid spawning location."] )
-				pt_data[7] := 1;
-				SetObjProperty( point, PROPID_SPAWNPOINT_SETTING, pt_data );
+			// 2026-12-24: matches all the "Invalid spawning location" texts. The point is switched off after
+			// MAX_MISSED_CHECKS checks in a row that found no spot, so one unlucky check doesn't stop it
+			if( ret.errortext["Invalid spawning location"] )
+				var missed := Cint(GetObjProperty(point, "#MissedChecks")) + 1;
+				if( missed >= MAX_MISSED_CHECKS )
+					EraseObjProperty( point, "#MissedChecks" );
+					pt_data[7] := 1;
+					SetObjProperty( point, PROPID_SPAWNPOINT_SETTING, pt_data );
+				else
+					SetObjProperty( point, "#MissedChecks", missed );
+				endif
 				return ret;
 			elseif( ret.errortext["Can't spawn any more npcs."] )
 				return ret;
+			endif
+		elseif( ret )
+			EraseObjProperty( point, "#MissedChecks" );
+			// 2026-12-24: the point goes after its last allowed spawn
+			if( expirenum )
+				expirenum := expirenum - 1;
+				pt_data[11] := expirenum;
+				SetObjProperty( point, PROPID_SPAWNPOINT_SETTING, pt_data );
+				if( expirenum <= 0 )
+					deleterune := 1;
+				endif
 			endif
 		endif
 		set_critical(0);
@@ -156,39 +173,30 @@ function CanSpawn( byref point, byref pt_data )
 	var start_hr := Cint(pt_data[12]);
 	var end_hour := Cint(pt_data[13]);
 	if( start_hr || end_hour )
-		var delaying;
+		// 2026-12-24: hours past midnight (20 to 6) count before midnight too, and frequency 0 spawns inside the hours
 		var current_time := GetCurrentTimeData();
 		var current_hour := Cint(current_time.hour);
+		var in_hours := 0;
 		if( start_hr < end_hour )
-			if( current_hour >= start_hr )
-				if( current_hour < end_hour )
-					if( pt_data[6] )
-						SetObjProperty( point, PROPID_SPAWNPOINT_NEXT_SPAWNING, ReadGameClock()+(Cint(pt_data[6])*TIMEID_SECONDS_PER_MINUTE) );
-						return 1;
-					endif
-				else
-					delaying := 24 - current_hour + start_hr;
-				endif
-			else
-				delaying := start_hr - current_hour;
+			if( current_hour >= start_hr && current_hour < end_hour )
+				in_hours := 1;
 			endif
-		else
-			end_hour	:= end_hour + 24;
-			current_hour	:= current_hour + 24;
-			if( current_hour >= start_hr )
-				if( current_hour < end_hour )
-					if( pt_data[6] )
-						SetObjProperty( point, PROPID_SPAWNPOINT_NEXT_SPAWNING, ReadGameClock()+(Cint(pt_data[6])*TIMEID_SECONDS_PER_MINUTE) );
-						return 1;
-					endif
-				else
-					delaying := 24 - current_hour + start_hr;
-				endif
-			else
-				delaying := start_hr - current_hour;
-			endif
+		elseif( current_hour >= start_hr || current_hour < end_hour )
+			in_hours := 1;
 		endif
-		
+
+		if( in_hours )
+			if( pt_data[6] )
+				SetObjProperty( point, PROPID_SPAWNPOINT_NEXT_SPAWNING, ReadGameClock()+(Cint(pt_data[6])*TIMEID_SECONDS_PER_MINUTE) );
+			endif
+			return 1;
+		endif
+
+		var delaying := start_hr - current_hour;
+		if( delaying <= 0 )
+			delaying := delaying + 24;
+		endif
+
 		DespawnAll(point); // Despawn all, can't spawn now.
 		delaying := delaying * TIMEID_SECONDS_PER_HOUR;
 		delaying := delaying - (current_time.minutes*TIMEID_SECONDS_PER_MINUTE);
@@ -376,8 +384,8 @@ function CreateSpawnPointItem( byref point, byref pt_data )
 		if( range )
 			x := point.x + Cint( RandomInt((range*2)+1) - range );
 			y := point.y + Cint( RandomInt((range*2)+1) - range );
-			z := Cint( GetWorldHeight( x, y ) );
 			realm := point.realm;
+			z := Cint( GetWorldHeight( x, y, realm ) );	// 2026-12-24: height of the point's own map
 		else
 			x := point.x;
 			y := point.y;
@@ -386,6 +394,13 @@ function CreateSpawnPointItem( byref point, byref pt_data )
 		endif
 		
 		item := CreateItemAtLocation( x, y, z, objtype, amount, realm);
+		// 2026-12-24: at most 3 tries, and one piece of an item that does not stack
+		try := try + 1;
+		if( !item )
+			if( item.errortext["not stackable"] )
+				amount := 1;
+			endif
+		endif
 	endwhile
 
 	if( !item )
@@ -472,7 +487,7 @@ function CreateSpawnPointNpc( byref point, byref template, byref pt_data )
 	
 	var standing := GetStandingHeight( x, y, z, point.realm);
 	var count := 1;
-	var maxcount := 10000;
+	var maxcount := 50;	// 2026-12-24: no other script runs during these tries, so keep it short
 	while( count <= maxcount )
 		if( standing )
 			if( !standing.multi )
@@ -589,7 +604,7 @@ function CreateSpawnPointNpcFromGroup( byref point, byref pt_data )
 	
 	var standing := GetStandingHeight( x, y, z, point.realm);
 	var count := 1;
-	var maxcount := 10000;
+	var maxcount := 50;	// 2026-12-24: no other script runs during these tries, so keep it short
 	while( count <= maxcount )
 		if( standing )
 			if( !standing.multi )
@@ -743,6 +758,10 @@ function CreateCustomNPC(point, template)
 	var NPCProps := GetObjProperty(point, "NPCProps");
 	var vits := GetObjProperty(point, "NPCVits"); 
 	var overw := GetObjProperty(point, "overw");
+	// 2026-12-24: points saved before today hold the strength as objtype; the real one is stored next to it
+	if (overw.trueobjtype)
+		overw.objtype := overw.trueobjtype;
+	endif
 
 	var critter := CreateNpcFromTemplate( template, 5283, 1184, 0, overw, point.realm);
 

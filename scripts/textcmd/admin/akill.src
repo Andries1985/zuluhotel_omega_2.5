@@ -1,4 +1,4 @@
-// Synopsis: Instantly kill all NPCs within a tile range; add "credit" to count champion minions as your kills
+// Synopsis: Instantly kill all NPCs within a tile range, except pets, hirelings and player vendors; add "credit" to count champion minions as your kills
 //Edited August 25, 2024
 
 use os;
@@ -23,19 +23,19 @@ program akill( who, text )
 
 	var credited := 0;
 	foreach mob in ListMobilesNearLocation( who.x, who.y, LIST_IGNORE_Z, dist, who.realm )
-		if (mob != who && !mob.cmdlevel)
+		if (AKillAllowed( mob ))
 			credited := credited + AKillMobile( who, mob, credit );
 		endif
 	endforeach
 
 	foreach mob in ListMobilesNearLocationEx( who.x, who.y, LIST_IGNORE_Z, dist, LISTEX_FLAG_HIDDEN, who.realm )
-		if (mob != who && !mob.cmdlevel)
+		if (AKillAllowed( mob ))
 			credited := credited + AKillMobile( who, mob, credit );
 		endif
 	endforeach
 
 	foreach mob in ListMobilesNearLocationEx( who.x, who.y, LIST_IGNORE_Z, dist, LISTEX_FLAG_CONCEALED, who.realm )
-		if (mob != who && !mob.cmdlevel)
+		if (AKillAllowed( mob ))
 			credited := credited + AKillMobile( who, mob, credit );
 		endif
 	endforeach
@@ -44,6 +44,37 @@ program akill( who, text )
 		LogCommand(who, GetProcess(GetPid()).name, "credit, range " + dist + ": " + credited + " champion minions");
 	endif
 endprogram
+
+// 2026-12-24: only NPCs die. Players, and NPCs that belong to a player (pets, summons,
+// Warriors for Hire, player vendors), are left alone.
+function AKillAllowed( mob )
+
+	if (!mob.isa(POLCLASS_NPC))
+		return 0;
+	endif
+
+	if (mob.npctemplate == "playervendor")
+		return 0;
+	endif
+
+	var ownerserials := { CInt(GetObjProperty(mob, "master")) };
+	var npcmaster := mob.master;
+	if (npcmaster)
+		ownerserials.append(CInt(npcmaster.serial));
+	endif
+
+	foreach ownerserial in ownerserials
+		if (ownerserial)
+			var npcowner := SystemFindObjectBySerial(ownerserial, SYSFIND_SEARCH_OFFLINE_MOBILES);
+			if (npcowner.isa(POLCLASS_MOBILE) && !npcowner.isa(POLCLASS_NPC))
+				return 0;
+			endif
+		endif
+	endforeach
+
+	return 1;
+
+endfunction
 
 // Kills mob; returns 1 when it was a champion minion credited to who.
 function AKillMobile( who, mob, credit )

@@ -31,11 +31,21 @@ program cleanbandages( who, item )
         	return 0;
 	endif
 
+	// 2026-12-24: two dirty ones make one clean one, and they are only used up when the clean ones exist
 	var amount := Cint(item.amount/2);
+	if( amount < 1 )
+		SendSysMessage( who, "You need at least two bandages to get a clean one." );
+		return 0;
+	endif
+
+	if( !CreateItemInBackpack( who, UOBJ_BANDAGE, amount ) )
+		SendSysMessage( who, "Your backpack is full." );
+		return 0;
+	endif
+
 	Destroyitem(item);
 	PlaySoundEffect( who, SFX_12 );
 	PerformAction( who, ANIM_FIDGET_2 );
-	CreateItemInBackpack( who, UOBJ_BANDAGE, amount );
 
 endprogram
 

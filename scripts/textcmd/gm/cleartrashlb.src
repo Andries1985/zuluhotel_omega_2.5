@@ -20,6 +20,8 @@ program clearlb(who)
 		SleepMS(5);
 	endforeach
 
+	EraseGlobalProperty("#TrashBoard"); // 2026-12-24: .trashlb keeps its list for ten minutes
+
     SendSysMessage(who, "Done");
 	return;
 endprogram

@@ -12,7 +12,8 @@ include ":gumps:requestgump";
 
 program command_RemoveDoors( who )
 
-	foreach thing in ( ListObjectsInBox( 3516, 2443, -20, 3765, 2744, 50, "britannia" ))
+	// 2026-12-24: a box around everything in autodeco.cfg and autosanta.cfg (x 3598-3779, y 2464-2696); widen it when those grow
+	foreach thing in ( ListObjectsInBox( 3516, 2400, -20, 3900, 2800, 60, "britannia" ))
 
 		if( GetObjProperty(thing, "ChristmasDeco") )
 			DestroyItem( thing );

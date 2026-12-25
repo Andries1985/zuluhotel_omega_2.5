@@ -20,6 +20,10 @@ program cast_shifting_earth( parms )
 
 	if (parms[1] == "#MOB")
 		caster := parms[2];
+		// 2026-12-24: not from inside a safe area, as the attack spells of the earth book
+		if(IsInSafeArea(caster))
+			return;
+		endif
 		cast_on := parms[3];
 		if (parms[4])
 			circle := parms[4];
@@ -31,6 +35,12 @@ program cast_shifting_earth( parms )
 		Send_Attack( cast_on , caster , SPELLID_KARMA_BLAST );
 	else
 		caster := parms;
+		// 2026-12-24
+		if(IsInSafeArea(caster))
+			SendSysMessage(caster, "This spell can not be cast here.");
+			EraseObjProperty( caster , "#Casting" );
+			return;
+		endif
 		if( TryToCast( caster, SPELLID_KARMA_BLAST ) != SUCCESS )
 			EraseObjProperty( caster , "#Casting" );
 			return;
@@ -72,12 +82,15 @@ program cast_shifting_earth( parms )
 	if (!castonkarma)
 		castonkarma := 0;
 	endif
-	var dif;
+	// 2026-12-24: an NPC always strikes its target, by the size of the karma gap; only a player's
+	// spell comes back from superior karma
+	var npc_caster := caster.isa(POLCLASS_NPC);
+	var dif := 0;
 	if (casterkarma > castonkarma)
 		dif := casterkarma - castonkarma;
 	elseif (castonkarma > casterkarma)
 		dif := castonkarma - casterkarma;
-	elseif (castonkarma == casterkarma)
+	elseif (!npc_caster)
 		SendSysmessage( caster , "You are of equal Karma!" );
 		ApplyPlanarDamage( caster , cast_on , circle , 0 , plane );
 		return;
@@ -87,10 +100,11 @@ program cast_shifting_earth( parms )
 	if (dmg > 175)
 		dmg := 175;
 	endif
-	if (casterkarma > castonkarma)
+	if (npc_caster || casterkarma > castonkarma)
 		ApplyPlanarDamage( caster , cast_on , circle , dmg , plane );
 	else
-		ApplyPlanarDamage( cast_on , caster , circle , dmg , plane );
+		// 2026-12-24: the spell that comes back is the caster's own
+		ApplyPlanarDamage( caster , caster , circle , dmg , plane );
 		SendSysmessage( caster , "Their superior Karma reflects the spell!" );
    	endif
 	EraseObjProperty( caster , "#Casting" );

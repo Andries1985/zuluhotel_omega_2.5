@@ -31,7 +31,7 @@ program logon( who )
 	var hunger := GetObjProperty( who, "hunger" );
 	
 	if (hunger > 9)
-		who.hunger := 9;
+		SetObjProperty( who, "hunger", 9 );	// 2026-12-24: hunger is a property, not a member
 	endif
 
 	set_critical(1);
@@ -105,6 +105,8 @@ program logon( who )
 							SendSysmessage(who, "You have " + timeremaining + " day(s) "+ timerh +" hour(s) "+ timerm +" minute(s) and "+ timers +" second(s) left in jail.", FONT_NORMAL, 2595 );
 						else
 							acc.setprop("Release",0);
+							// 2026-12-24: or logon.src moves the freed player to jail once more
+							acc.eraseprop("acctjail");
 		 					MoveObjectToLocation( who, 3682, 2517, 0, who.realm, MOVEOBJECT_FORCELOCATION);
 		 					SendSysmessage(who, "You are freed.");
 							who.frozen := 0;

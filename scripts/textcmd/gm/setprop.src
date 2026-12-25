@@ -42,10 +42,24 @@ if (!pval)
 	return 0;
 endif
 
+// 2026-12-24: command levels are not set with this command
+if (Lower(pname) == "cmdlevel")
+	SendSysMessage(who, "You can't set a command level with this command.");
+	return 0;
+endif
+
 var targ := Target(who, TGTOPT_NOCHECK_LOS);
 
 if (!targ)
 	return 0;
+endif
+
+// 2026-12-24: not on staff of your own level or higher (level 5 excepted); yourself is fine
+if (targ.isa(POLCLASS_MOBILE) && targ.serial != who.serial && who.cmdlevel < 5)
+	if (targ.cmdlevel >= who.cmdlevel)
+		SendSysMessage(who, "You can't do that to staff of your own level or higher.");
+		return 0;
+	endif
 endif
 
 // Again we basically only care about ints and strings

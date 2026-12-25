@@ -20,8 +20,13 @@ exported function ShilCheckSkill( who, skillid, difficulty, points )
 
     var skills_state_array   := GetObjProperty( who, "SkillsState" );
 	var skill_state := skills_state_array[skillid+1];
+	// 2026-12-24: a skill set to drop loses its bit here, once per check, and the check then goes on
+	// as normal without points to gain
+	var dropping := 0;
 	if( skill_state == "d" )
-		return AwardSkillPoints(who, skillid, 0); // fixed here, should drop on skill fail
+		AwardSkillPoints(who, skillid, 0);
+		dropping := 1;
+		points := 0;
     endif
 
 	if( who.IsA(POLCLASS_NPC) && skillid != SKILLID_DETECTINGHIDDEN )
@@ -29,10 +34,12 @@ exported function ShilCheckSkill( who, skillid, difficulty, points )
 	elseif( who.cmdlevel )
 		return 1;
 	elseif( difficulty == 0 )
-		AwardSkillPoints(who, skillid, 0); // In case they have the skill arrow down. no work 
+		if( !dropping )
+			AwardSkillPoints(who, skillid, 0);
+		endif
 		return 1;
 	elseif( difficulty < 0 )
-		return SkillAsPercentSkillCheck( who, skillid, difficulty, points );
+		return SkillAsPercentSkillCheck( who, skillid, difficulty, points, dropping );
 	else
 		return DifficultySkillCheck( who, skillid, difficulty, points );
 	endif
@@ -130,7 +137,7 @@ endfunction
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-function SkillAsPercentSkillCheck( who, skillid, difficulty, points )
+function SkillAsPercentSkillCheck( who, skillid, difficulty, points, dropping := 0 )
 
 	var skill	:= GetEffectiveSkill( who, skillid );
 	if( skill == 0 )
@@ -163,7 +170,7 @@ function SkillAsPercentSkillCheck( who, skillid, difficulty, points )
 			check := RandomInt(100);
 			if( check >= chance )
 				// less than 10 skill points, give them half?
-				if( chance < 10 )
+				if( chance < 10 && !dropping )
 					AwardSkillPoints( who, skillid, Cint(points/2) );
 				endif
 				return 0;
@@ -171,7 +178,7 @@ function SkillAsPercentSkillCheck( who, skillid, difficulty, points )
 				points := 0;
 			endif
 		else
-			if( chance < 10 )
+			if( chance < 10 && !dropping )
 				AwardSkillPoints( who, skillid, Cint(points/2) );
 			endif
 			return 0;

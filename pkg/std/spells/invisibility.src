@@ -44,9 +44,9 @@ program cast_invis( parms, spell_id )
 		endif
 	endif
 
+	// 2026-12-24: a helpful spell, so the target's Magic Reflection doesn't turn it back
 	if( !fromhit )
 		detach();
-		cast_on := Reflected( caster , cast_on , circle );
 	endif
 
         PlaySoundEffect(caster, SFX_SPELL_INVISIBILITY);
@@ -55,8 +55,29 @@ program cast_invis( parms, spell_id )
 		SetObjProperty(cast_on, "StealthCD", ReadGameClock()+10);
         cast_on.hidden := 1;
 
+	// 2026-12-24: #InvisPid says which spell, potion or song hides the target. This timer ends as soon as the
+	// target is revealed or hidden by something newer (hiding.src clears the mark)
+	var my_pid := GetPid();
+	SetObjProperty( cast_on, "#InvisPid", my_pid );
+
 	detach();
-	sleep (ModifyWithMagicEfficiency( caster , Cint(GetEffectiveSkill(caster, SKILLID_MAGERY))));
-        cast_on.hidden := 0;
-	
+	var time_left := CInt( ModifyWithMagicEfficiency( caster , Cint(GetEffectiveSkill(caster, SKILLID_MAGERY))) );
+	while( time_left > 0 )
+		sleep( 1 );
+		time_left := time_left - 1;
+		if( cast_on )
+			if( GetObjProperty( cast_on, "#InvisPid" ) != my_pid )
+				return;
+			elseif( !cast_on.hidden )
+				EraseObjProperty( cast_on, "#InvisPid" );
+				return;
+			endif
+		endif
+	endwhile
+
+	if( GetObjProperty( cast_on, "#InvisPid" ) == my_pid )
+		EraseObjProperty( cast_on, "#InvisPid" );
+		cast_on.hidden := 0;
+	endif
+
 endprogram

@@ -73,6 +73,11 @@ program superprovoke(who, crook)
 		if(!difficulty && targ.isa(POLCLASS_NPC))
 			difficulty := Cint(GetIntelligence(targ));
 		endif
+		// 2026-12-24: a value set on this one creature wins, as in provocation.src; 0 = it can't be provoked
+		var custom_provoke := GetObjProperty(targ, "provoke");
+		if(custom_provoke != error)
+			difficulty := Cint(custom_provoke);
+		endif
 
 		if(targ.isa(POLCLASS_NPC) && elem && elem.Privs != "invul" && difficulty && targ != provtarg)
 			if(i < amt)

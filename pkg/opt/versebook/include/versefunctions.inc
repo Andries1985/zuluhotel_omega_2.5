@@ -224,6 +224,13 @@ endfunction
 
 function InterruptedPlaying(who, x, y, Stamina, hp)
 
+	// dead bard. 2026-12-24: asked first, a dead bard has no stamina or health left and got the wrong message
+	if (who.dead)
+		SendSysMessage(who, "Death silences your music.");
+		EraseObjProperty(who, "#Casting");
+		return 1;
+	endif
+
 	// bard moved - if x and y are 0 wel allow moving....
 	if (x && y)
 		if ((who.x != x) || (who.y != y))
@@ -241,12 +248,6 @@ function InterruptedPlaying(who, x, y, Stamina, hp)
 	// bard hp lost
 	if (GetHP(who) < hp)
 		SendSysMessage(who, "The inflicted pain breaks your concentration and you stop playing.");
-		EraseObjProperty(who, "#Casting");
-		return 1;
-	endif
-	// dead bard
-	if (who.dead)
-		SendSysMessage(who, "Death silences your music.");
 		EraseObjProperty(who, "#Casting");
 		return 1;
 	endif
@@ -551,8 +552,12 @@ function ApplyBardicDamage(who, person, verse_elements, damage)
 	foreach element in verse_elements
 
 		// physical protection, check for class bonus and phys prot items
-		if (element == 0x0100)
-			damage := AdjustForPhysicalDamage(person, damage);
+		// 2026-12-24: the cfg gives text, so it is compared as a number, and this element's own share is adjusted
+		if (CInt(element) == 0x0100)
+			var phys_share := AdjustForPhysicalDamage(person, dmg_div);
+			if (phys_share > 0)
+				damage += phys_share;
+			endif
 		else
 			var resultprot := GetResultingElementalProt( person, CInt(element) );
 			if( resultprot < 100 )
@@ -657,12 +662,15 @@ function SmartSongAoE(who, person)
 		return 0;
 	elseif ((!person.isa(POLCLASS_NPC)) && who.party && (person.party == who.party))
 		return 0;
+	// 2026-12-24: the pets of party members too, as in SmartAoE
+	elseif ((person.isa(POLCLASS_NPC)) && person.master && who.party && (person.master.party == who.party))
+		return 0;
 	endif
-	
+
 	if (!person.isa(POLCLASS_NPC) && !who.isa(POLCLASS_NPC) && !who.cmdlevel)
 		
-		var who_noPK := GetObjProperty(who, "NOPKAREA");
-		var person_noPK := GetObjProperty(person, "NOPKAREA");
+		var who_noPK := PvpOffAt(who);	// 2026-12-24: safe areas count as well as No-PK areas
+		var person_noPK := PvpOffAt(person);
 		
 		var who_CW := GetObjProperty(who, "cwarring");
 		var same_CWcolor := 0;
@@ -688,6 +696,11 @@ endfunction
 //////////////////////////////////////////////////////////////////////////////////////
 
 function SmartSongBoost(who, person)
+
+	// 2026-12-24: bards always count for their own verses, in a party or not
+	if (person.serial == who.serial)
+		return 1;
+	endif
 
 	if ((person.isa(POLCLASS_NPC)) && (person.master == who))
 		return 1;

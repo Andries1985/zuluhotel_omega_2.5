@@ -54,6 +54,12 @@ program dig_treasure( character , unused shovel )
 		return;
 	endif
 
+	// 2026-12-24: only a map from the digger's own backpack will do
+	if( !MapIsInBackpack( character , map ) )
+		SendSysmessage( character , "The map must be in your backpack." );
+		return;
+	endif
+
 	var chestx := GetObjProperty( map , "chestx" );
 	var chesty := GetObjProperty( map , "chesty" );
 	var chestz := GetObjProperty( map , "chestz" );
@@ -74,7 +80,13 @@ program dig_treasure( character , unused shovel )
 		SendSysmessage( character , "Canceled." );
 		return;
 	endif
-	
+
+	// 2026-12-24: and it still has to be there after the second target cursor
+	if( !MapIsInBackpack( character , map ) )
+		SendSysmessage( character , "The map must be in your backpack." );
+		return;
+	endif
+
 	var distt := coordist( character.x , character.y , dig.x , dig.y );
 	if( distt > 2 )
 		SendSysmessage( character , "That is too far away." );
@@ -227,6 +239,19 @@ program dig_treasure( character , unused shovel )
 
 endprogram
 
+function MapIsInBackpack( who , map )
+
+	foreach thing in EnumerateItemsInContainer( who.backpack )
+		if( thing.serial == map.serial )
+			return 1;
+		endif
+	endforeach
+
+	return 0;
+
+endfunction
+
+
 function CreateTreasureChest( lvl , x , y , z , digger )
 
 	var chest := CreateItemAtLocation( x , y , z , UOBJECT_TREASURE_CHEST , 1 );
@@ -294,9 +319,20 @@ function CreateGuardian( template, x , y , z )
 	endif
 
     var nasty := CreateNpcFromTemplate( template , x , y , z );
+
+	// 2026-12-24: a blocked spot: try a few tiles around it, and only then place it on the spot itself no matter what
+	var tries := 0;
+	while( !nasty and tries < 10 )
+		tries := tries + 1;
+		nasty := CreateNpcFromTemplate( template , x + Random( 5 ) - 2 , y + Random( 5 ) - 2 , z );
+	endwhile
 	if( !nasty )
-		CreateGuardian( template, x, y, z );
-	else
+		nasty := CreateNpcFromTemplate( template , x , y , z , 0 , REALM_BRITANNIA , 1 );
+	endif
+
+	if( nasty )
+		// 2026-12-24: a guardian only exists for this dig, so it isn't saved; a restart can't leave it behind
+		nasty.saveonexit := 0;
 		guardians.append( nasty );
 		SetObjProperty( nasty, "untamable", 1 );
 		SetObjProperty( nasty, "guardkill", 1 );

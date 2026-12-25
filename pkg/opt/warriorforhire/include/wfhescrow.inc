@@ -34,7 +34,8 @@ const WFH_ESCROW_EXPIRE_SECONDS := 7776000; // 90 days
 // Parks payout_pack (a backpack holding the corpse's gear) in escrow for ownerserial.
 // sourceserial is the corpse the gear came from; it keys the owner's per-vendor index.
 // Returns 1 when the gear is safely in storage, 0 when it is still where it was.
-function WFH_SaveToEscrow(payout_pack, ownerserial, sourceserial)
+// 2026-12-24: feepaid is set for a warrior's second and later packs, the fee is asked once for each warrior.
+function WFH_SaveToEscrow(payout_pack, ownerserial, sourceserial, feepaid := 0)
 
 	ownerserial := CInt(ownerserial);
 	sourceserial := CInt(sourceserial);
@@ -58,6 +59,9 @@ function WFH_SaveToEscrow(payout_pack, ownerserial, sourceserial)
 	SetObjProperty(escrow_root, "vendorserial", sourceserial);
 	SetObjProperty(escrow_root, "vendorname", ESCROW_WFH_VENDOR_NAME);
 	SetObjProperty(escrow_root, "created", created);
+	if (feepaid)
+		SetObjProperty(escrow_root, "wfhfeepaid", 1);
+	endif
 
 	if (!MoveItemToContainer(payout_pack, escrow_root))
 		DestroyItem(escrow_root);
@@ -263,10 +267,28 @@ function WFH_ClaimEscrowEntry(who, entry)
 		DestroyRootItemInStorageArea(area, escrow_name);
 		WFH_RemoveEscrowEntryById(who.serial, entry_id);
 		WFH_UnregisterEscrowEntry(entry_id);
+	else
+		SetObjProperty(escrowroot, "wfhfeepaid", 1);	// 2026-12-24: the fee covers the whole package
 	endif
 
 	MerchantEscrowLog("WFH escrow: claimant=" + who.serial + " claimed entry_id=" + entry_id + " moved=" + moved);
 	return moved;
+
+endfunction
+
+// 2026-12-24: 1 when this package is still there and needs no fee (any more): an earlier claim paid for it but
+// could not hand over everything, or it is an extra pack of the same warrior.
+function WFH_EscrowFeePaid(entry)
+
+	var area := FindStorageArea(ESCROW_STORAGE_NAME);
+	if (!area)
+		return 0;
+	endif
+	var escrowroot := FindRootItemInStorageArea(area, EntryEscrowName(entry));
+	if (!escrowroot)
+		return 0;
+	endif
+	return CInt(GetObjProperty(escrowroot, "wfhfeepaid"));
 
 endfunction
 

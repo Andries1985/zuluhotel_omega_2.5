@@ -66,18 +66,19 @@ program on_fletch( character, shafts )
             endif
 
             if(choice.objtype)
-                var arrows := CreateItemInBackpack( character, choice.objtype, num_to_make );
-                if (arrows.amount > 0)
-                    // Consume shafts directly from the targeted stack
-                    ConsumeResource( character, shaftRequest, num_to_make );
-                    ConsumeResource( character, featherRequest, num_to_make );
+                // 2026-12-24: shafts and feathers are paid together after the answer, then the arrows are made
+                if( !ConsumeTwoResources( character, shaftRequest, num_to_make, featherRequest, num_to_make ) )
+                    return;
+                endif
+                var arrows := CreateInPackOrAtFeet( character, choice.objtype, num_to_make );
+                if (arrows)
                     SendSysMessage( character, "You create some arrows and put them in your pack." );
                 endif
             endif
         else
-            ConsumeResource( character, shaftRequest, 1 );
-            ConsumeResource( character, featherRequest, 1 );
-            SendSysMessage( character, "You destroy some materials." );
+            if( ConsumeTwoResources( character, shaftRequest, 1, featherRequest, 1 ) )
+                SendSysMessage( character, "You destroy some materials." );
+            endif
         endif
     else
         SendSysMessage( character, "I can't seem to find either the shafts or the feathers!" );

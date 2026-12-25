@@ -13,7 +13,8 @@ program infernotrap(who, item)
     return;
   endif
   var charges := GetObjProperty(item,"charges");
-  if (!charges)
+  // 2026-12-24: only a trap that never had charges gets its first 10; one at 0 is used up
+  if (charges == error)
     SetObjProperty(item,"charges", 10);
     charges := 10;
   endif

@@ -270,9 +270,8 @@ function TryToCreateKeg( character , use_on )
 
 	if( CheckSkill( character , cint(SKILLID_CARPENTRY) , cint(skill) , cint(points) ) )
 
-		var theitem := CreateItemInBackpack( character , choice );
+		var theitem := CreateInPackOrAtFeet( character , choice );	// 2026-12-24: the parts are already used up
 		if( !theitem )
-			SendSysMessage( character , "Your backpack is full." );
 			return;
 		endif
 
@@ -323,9 +322,10 @@ function TryToCreateItem( character , use_on , item , sfx := CARPENTER_SOUND )
 	endif
 	//Require half resources during Crafting PH
 	if(GetGlobalProperty("PHC") || GetObjProperty(character, "#PPHC"))
-		material := CInt(Ceil(material/2));
+		// 2026-12-24: half is rounded up, never below 1
+		material := CInt(Ceil(CDbl(material)/2));
 		if( use_with or secondaryRequest )
-			material2 := CInt(Ceil(material2/2));
+			material2 := CInt(Ceil(CDbl(material2)/2));
 		endif
 	endif
 
@@ -433,25 +433,15 @@ function TryToCreateItem( character , use_on , item , sfx := CARPENTER_SOUND )
 			to_be_destroyed	:= 1;
 		endif
 
-		ConsumeResource( character , logRequest , to_be_destroyed );
-
-		if( secondaryRequest and material2 )
-			var to_be_destroyed2	:= Cint( material2 * destroy / 100 );
-			if( to_be_destroyed2 < 1 )
-				to_be_destroyed2	:= 1;
-			endif
-			ConsumeResource( character , secondaryRequest , to_be_destroyed2 );
-			SendSysmessage( character , "You destroyed some resources." );
-		elseif( use_with )
-			var to_be_destroyed2	:= Cint( material2 * destroy / 100 );
-			if( to_be_destroyed2 < 1 )
-				to_be_destroyed2	:= 1;
-			endif
-			SubtractAmount( use_with , to_be_destroyed2 );
-			SendSysmessage( character , "You destroyed some resources." );
-		else
-			SendSysmessage( character , "You destroyed some resources." );
+		// 2026-12-24: both materials are one payment; the loop ends when it can't be made
+		var to_be_destroyed2	:= Cint( material2 * destroy / 100 );
+		if( to_be_destroyed2 < 1 )
+			to_be_destroyed2	:= 1;
 		endif
+		if( !ConsumeTwoResources( character , logRequest , to_be_destroyed , secondaryRequest , to_be_destroyed2 ) )
+			break;
+		endif
+		SendSysmessage( character , "You destroyed some resources." );
 
 	// if first check goes OK then GO ON
 	else
@@ -473,17 +463,14 @@ function TryToCreateItem( character , use_on , item , sfx := CARPENTER_SOUND )
 				to_be_destroyed	:= 1;
 			endif
 
-			ConsumeResource( character , logRequest , to_be_destroyed );
-
 			var to_be_destroyed2	:= Cint( material2 * destroy / 100 );
 			if( to_be_destroyed2 < 1 )
 				to_be_destroyed2	:= 1;
 			endif
 
-			if(secondaryRequest)
-				ConsumeResource( character , secondaryRequest , to_be_destroyed2 );
-			elseif(use_with)
-				SubtractAmount( use_with , to_be_destroyed2 );
+			// 2026-12-24: both materials are one payment; the loop ends when it can't be made
+			if( !ConsumeTwoResources( character , logRequest , to_be_destroyed , secondaryRequest , to_be_destroyed2 ) )
+				break;
 			endif
 			SendSysmessage( character , "You destroyed some resources." );
 
@@ -546,9 +533,20 @@ function TryToCreateItem( character , use_on , item , sfx := CARPENTER_SOUND )
 		var theitem;
 		var item_cfg := ReadConfigFile( ":*:itemdesc" );
 
+		// 2026-12-24: the wood's own colour; the Omega Cache is a crate, its colour never goes on the item
+		var use_on_color := 0;
+		if( use_on.objtype != OMEGACACHE_OBJTYPE )
+			use_on_color := use_on.color;
+		endif
+
+		// 2026-12-24: paid before the item is made, both materials or none; without payment nothing is made
+		if( !ConsumeTwoResources( character , logRequest , material , secondaryRequest , material2 ) )
+			break;
+		endif
+
 		if( give_deed )
 				var sell_price := item_cfg[give_deed].VendorBuysFor;
-				theitem := CreateItemInBackpack( character , give_deed );
+				theitem := CreateInPackOrAtFeet( character , give_deed );
 				SetObjProperty( theitem , "ItemBaseName" , itemname );
 				SetObjProperty( theitem , "ItemQuality" , result_qual );
 				itemname := "deed for : " + itemname;
@@ -574,7 +572,7 @@ function TryToCreateItem( character , use_on , item , sfx := CARPENTER_SOUND )
 				endif
 				*/
 		else
-			theitem := CreateItemInBackpack( character , item );
+			theitem := CreateInPackOrAtFeet( character , item );
 			theitem.movable := 1;
 			if( theitem.quality and result_qual )
 				if( theitem.skillid )
@@ -593,7 +591,7 @@ function TryToCreateItem( character , use_on , item , sfx := CARPENTER_SOUND )
 				SetObjProperty(theitem, "lockable","1");
 				var lockid := AllocLockId();
 				theitem.locked := 1;
-				var thekey := CreateItemInBackpack( character, UOBJ_COPPER_KEY );
+				var thekey := CreateInPackOrAtFeet( character, UOBJ_COPPER_KEY );	// 2026-12-24: a locked box always comes with its key
 				SetObjProperty( thekey ,  "lockid" , lockid );
 				SetObjProperty( theitem , "lockid" , lockid );
 				SendSysmessage( character , "You will find the key in your backpack.");
@@ -636,8 +634,8 @@ function TryToCreateItem( character , use_on , item , sfx := CARPENTER_SOUND )
 			result_color := use_with.color;
 		elseif( logRequest.color )
 			result_color := logRequest.color;
-		elseif( use_on.color != 0 )
-			result_color := use_on.color;
+		elseif( use_on_color )
+			result_color := use_on_color;
 		endif
 
 		if( result_color and !undyeable )
@@ -649,19 +647,12 @@ function TryToCreateItem( character , use_on , item , sfx := CARPENTER_SOUND )
 				if(logRequest.color)
 					theitem.color := logRequest.color;
 				else
-					theitem.color := use_on.color;
+					theitem.color := use_on_color;
 				endif
 			endif
 			/************************************/
 
 		SetName( theitem , itemname );
-
-		ConsumeResource( character , logRequest , material );
-		if( secondaryRequest and material2 )
-			ConsumeResource( character , secondaryRequest , material2 );
-		elseif( use_with )
-			SubtractAmount( use_with , material2 );
-		endif
 
 
 	// endif for first check else
@@ -826,7 +817,7 @@ function CanMake( who , key , ressource )
 		var material := carpenter_cfg[key].Material;
 		//Require half resources during Crafting PH
 		if(GetGlobalProperty("PHC") || GetObjProperty(who, "#PPHC"))
-			material := CInt(Ceil(material/2));
+			material := CInt(Ceil(CDbl(material)/2));	// 2026-12-24: half is rounded up
 		endif
 		// Check primary material (logs) availability
 		var log_avail := 0;
@@ -849,7 +840,7 @@ function CanMake( who , key , ressource )
 					var material2 := carpenter_cfg[key].CoMaterial;
 					//Require half resources during Crafting PH
 					if(GetGlobalProperty("PHC") || GetObjProperty(who, "#PPHC"))
-						material2 := CInt(Ceil(material2/2));
+						material2 := CInt(Ceil(CDbl(material2)/2));	// 2026-12-24: half is rounded up
 					endif
 					// Check secondary material availability
 					var sec_avail := 0;
@@ -877,7 +868,7 @@ function MakeYoungOakStaff( character , oak, oakRequest := 0 )
 	var ammount_required := 15;
 	//Require half resources during Crafting PH
 	if(GetGlobalProperty("PHC") || GetObjProperty(character, "#PPHC"))
-		ammount_required := CInt(Ceil(ammount_required/2));
+		ammount_required := CInt(Ceil(CDbl(ammount_required)/2));	// 2026-12-24: half is rounded up
 	endif
 
 	if(!oakRequest)
@@ -898,9 +889,12 @@ function MakeYoungOakStaff( character , oak, oakRequest := 0 )
 
 	var diff := 100;
 	SendSysmessage( character , "Difficulty: "+diff );
-	ConsumeResource( character , oakRequest , ammount_required );
+	// 2026-12-24: without payment nothing is made
+	if( !ConsumeResource( character , oakRequest , ammount_required ) )
+		return;
+	endif
 	if( CheckSkill( character , cint(SKILLID_CARPENTRY) , cint(diff) , cint(diff * POINTS_MULTIPLIER) ) )
-		CreateItemInBackpack( character , 0xBA28 );
+		CreateInPackOrAtFeet( character , 0xBA28 );
 		SendSysMessage( character , "You successfully crafted a young oak staff." );
 	else
 		SendSysMessage( character , "You failed in your attemp to create a young oak staff." );

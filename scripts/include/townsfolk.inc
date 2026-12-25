@@ -2,45 +2,46 @@
 // SayRandomFromArray - says a random string from the given array
 /////////////////////////////////////////////////////////////////////////////
 function SayRandomFromArray(arr)
-        var idx := Random(10);
+        // 2026-12-24: the tables below hold lines 1 to 10
+        var idx := Random(10) + 1;
         say(arr[idx]);
 endfunction
 // Shared sayings for disengaged event (dynamic array assignment)
-var DISENGAGED_SAYINGS;
-DISENGAGED_SAYINGS[0] := "Is it over?";
-DISENGAGED_SAYINGS[1] := "Thank the heavens!";
-DISENGAGED_SAYINGS[2] := "I survived... somehow.";
-DISENGAGED_SAYINGS[3] := "That was too close!";
-DISENGAGED_SAYINGS[4] := "I hope they're gone for good.";
-DISENGAGED_SAYINGS[5] := "Back to safety at last.";
-DISENGAGED_SAYINGS[6] := "I need a drink after that!";
-DISENGAGED_SAYINGS[7] := "I thought I was done for.";
-DISENGAGED_SAYINGS[8] := "Maybe I should lay low for a while.";
-DISENGAGED_SAYINGS[9] := "Thank you, whoever helped me!";
+var DISENGAGED_SAYINGS := array{};	// 2026-12-24: an array from the start, filled from 1
+DISENGAGED_SAYINGS[1] := "Is it over?";
+DISENGAGED_SAYINGS[2] := "Thank the heavens!";
+DISENGAGED_SAYINGS[3] := "I survived... somehow.";
+DISENGAGED_SAYINGS[4] := "That was too close!";
+DISENGAGED_SAYINGS[5] := "I hope they're gone for good.";
+DISENGAGED_SAYINGS[6] := "Back to safety at last.";
+DISENGAGED_SAYINGS[7] := "I need a drink after that!";
+DISENGAGED_SAYINGS[8] := "I thought I was done for.";
+DISENGAGED_SAYINGS[9] := "Maybe I should lay low for a while.";
+DISENGAGED_SAYINGS[10] := "Thank you, whoever helped me!";
 // Shared sayings for random responses (dynamic array assignment)
-var ENGAGED_SAYINGS;
-ENGAGED_SAYINGS[0] := "Help! Help! I'm being attacked!";
-ENGAGED_SAYINGS[1] := "Somebody stop this madness!";
-ENGAGED_SAYINGS[2] := "Guards! Guards!";
-ENGAGED_SAYINGS[3] := "Why are you doing this?";
-ENGAGED_SAYINGS[4] := "Please, I mean no harm!";
-ENGAGED_SAYINGS[5] := "No! Stay away from me!";
-ENGAGED_SAYINGS[6] := "Mercy! Mercy!";
-ENGAGED_SAYINGS[7] := "What did I do to deserve this?";
-ENGAGED_SAYINGS[8] := "Leave me alone!";
-ENGAGED_SAYINGS[9] := "I just want to live!";
+var ENGAGED_SAYINGS := array{};	// 2026-12-24: as above
+ENGAGED_SAYINGS[1] := "Help! Help! I'm being attacked!";
+ENGAGED_SAYINGS[2] := "Somebody stop this madness!";
+ENGAGED_SAYINGS[3] := "Guards! Guards!";
+ENGAGED_SAYINGS[4] := "Why are you doing this?";
+ENGAGED_SAYINGS[5] := "Please, I mean no harm!";
+ENGAGED_SAYINGS[6] := "No! Stay away from me!";
+ENGAGED_SAYINGS[7] := "Mercy! Mercy!";
+ENGAGED_SAYINGS[8] := "What did I do to deserve this?";
+ENGAGED_SAYINGS[9] := "Leave me alone!";
+ENGAGED_SAYINGS[10] := "I just want to live!";
 
-var DAMAGED_SAYINGS;
-DAMAGED_SAYINGS[0] := "Ouch! Heeelp!";
-DAMAGED_SAYINGS[1] := "That hurts! Stop it!";
-DAMAGED_SAYINGS[2] := "Aaaagh! Why?!";
-DAMAGED_SAYINGS[3] := "By the virtues, that stings!";
-DAMAGED_SAYINGS[4] := "No more, please!";
-DAMAGED_SAYINGS[5] := "I'm bleeding!";
-DAMAGED_SAYINGS[6] := "You fiend!";
-DAMAGED_SAYINGS[7] := "Is this the end for me?";
-DAMAGED_SAYINGS[8] := "I need a healer!";
-DAMAGED_SAYINGS[9] := "Someone, save me!";
+var DAMAGED_SAYINGS := array{};	// 2026-12-24: as above
+DAMAGED_SAYINGS[1] := "Ouch! Heeelp!";
+DAMAGED_SAYINGS[2] := "That hurts! Stop it!";
+DAMAGED_SAYINGS[3] := "Aaaagh! Why?!";
+DAMAGED_SAYINGS[4] := "By the virtues, that stings!";
+DAMAGED_SAYINGS[5] := "No more, please!";
+DAMAGED_SAYINGS[6] := "I'm bleeding!";
+DAMAGED_SAYINGS[7] := "You fiend!";
+DAMAGED_SAYINGS[8] := "Is this the end for me?";
+DAMAGED_SAYINGS[9] := "I need a healer!";
+DAMAGED_SAYINGS[10] := "Someone, save me!";
 /////////////////////////////////////////////////////////////////////////////
 //
 // townsfolk.inc - Shared logic for city-bound civilian NPCs.
@@ -123,7 +124,8 @@ function RunFromOpponent( opponent, HALT_THRESHOLD )
 					if (ev.source.serial != opponent.serial)
 						SayRandomFromArray(ENGAGED_SAYINGS);
 					else
-						if (ev.type == "damage")
+						// 2026-12-24: the event's type is a number
+						if (ev.type == SYSEVENT_DAMAGED)
 							SayRandomFromArray(DAMAGED_SAYINGS);
 						endif
 					endif

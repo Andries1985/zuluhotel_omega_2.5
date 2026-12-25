@@ -21,27 +21,42 @@ program use_scroll(who, scroll)
 	if (scroll.amount)
 		var SpellID := GetObjProperty(scroll, "SpellID");
 		SpellID := Cint(SpellID);
-		SubtractAmount(scroll, 1);
-		
-		// Do a skill check to not even try to cast if we can't
-		SetObjProperty(who, CASTINGOPT_PROP_NAME, {CASTINGOPT_NO_REAGENTS, CASTINGOPT_SCROLL_SKILL_GAIN, CASTINGOPT_USE_SCROLL});
-		
-		var spell := GetScript( SpellID );
 
+		// 2026-12-24: asked before the scroll is touched
 		if(!GetObjProperty(who, "#Casting"))
 			SetObjProperty( who , "#Casting" , 1 );
 		else
 			SendSysMessage(who,"You are already casting something!");
 			return;
 		endif
-		
+
+		// Do a skill check to not even try to cast if we can't
+		SetObjProperty(who, CASTINGOPT_PROP_NAME, {CASTINGOPT_NO_REAGENTS, CASTINGOPT_SCROLL_SKILL_GAIN, CASTINGOPT_USE_SCROLL});
+
+		var spell := GetScript( SpellID );
+
 		SetObjProperty(who,"CastingNecro",1);
-	
-		Start_Script( spell , who );
-		
+
+		// 2026-12-24: the scroll is used up only when the spell really began, and neither the flag nor the
+		// casting options stay behind when it didn't
+		EraseObjProperty( who , "#OptsTaken" );
+		var spell_process := Start_Script( spell , who );
+		if( spell_process.errortext )
+			EraseObjProperty( who , "#Casting" );
+			EraseObjProperty( who , CASTINGOPT_PROP_NAME );
+			return;
+		endif
+
+		if( ScrollSpellReachedCast( who , spell_process ) )
+			SubtractAmount(scroll, 1);
+		else
+			EraseObjProperty( who , "#Casting" );
+		endif
+
 		while( GetObjProperty( who , "#Casting" ) )
 			Sleepms( 250 );
 		endwhile
+		EraseObjProperty( who , CASTINGOPT_PROP_NAME );
 	endif
 	
 endprogram

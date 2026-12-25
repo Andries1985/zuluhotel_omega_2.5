@@ -39,6 +39,11 @@ program walk_on_moongate( mobile , gate )
 	var x := GetObjProperty( gate, "GateDestX" );
 	var y := GetObjProperty( gate, "GateDestY" );
 	var z := GetObjProperty( gate, "GateDestZ" );
+	// 2026-12-24: a gate without a stored realm leads to britannia
+	var destrealm := GetObjProperty( gate, "GateDestRealm" );
+	if( !destrealm )
+		destrealm := "britannia";
+	endif
 
 	if( !x or !y )
 		return;
@@ -65,7 +70,7 @@ program walk_on_moongate( mobile , gate )
 	endif
 	
 	set_critical(1);
-	if( MoveObjectToLocation( mobile , x , y , z ) )
+	if( MoveObjectToLocation( mobile , x , y , z , destrealm ) )
 		SetObjProperty( mobile, "JustGated", 1 );
 	endif
 	

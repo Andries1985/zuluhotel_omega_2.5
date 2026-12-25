@@ -94,7 +94,7 @@ program textcmd_untile( who, input )
 
     while ( startX <= endX )
         while ( startY <= endY )
-           var items := ListItemsAtLocation (startX, startY, startZ);
+           var items := ListItemsAtLocation (startX, startY, startZ, who.realm);	// 2026-12-24: on the caller's map
   
              foreach thing in items
                  if (thing.graphic == startG)	//ok

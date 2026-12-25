@@ -228,7 +228,6 @@ endif
 
 if(checkforall(who)==1)
    gotitem :=BuildPrizeGump(who,0);
-   if (gotitem>1 && gotitem<5) clearitems(who); endif
 endif
 
 endfunction
@@ -238,7 +237,6 @@ function claim(who)
 var gotitem;
 if(checkforall(who)==1)
    gotitem :=BuildPrizeGump(who,0);
-   if (gotitem>1 && gotitem<5) clearitems(who); endif
 endif
 endfunction
 // End Add
@@ -294,6 +292,12 @@ sleep(2);
 
 var res := SendDialogGump( who, layout, data );
 
+// 2026-12-24: the pieces are checked again and used up before the prize is made.
+if (res[0]>1 && res[0]<5)
+   if (checkforall(who)!=1) return; endif
+   clearitems(who);
+endif
+
 case (res[0])
 	2: MakeWeapon(who,fish);
 	3: MakeArmor(who,fish);
@@ -307,6 +311,16 @@ return res[0];
 endfunction
 
 
+// 2026-12-24: a prize the backpack has no room for is put at the player's feet.
+function GivePrize(who,prizetype,amt)
+var prize :=CreateItemInContainer(who.backpack, prizetype, amt);
+if (!prize)
+   prize :=CreateItemAtLocation(who.x, who.y, who.z, prizetype, amt, who.realm);
+   SendSysMessage( who,  "Your backpack is full, the item was placed at your feet.");
+endif
+return prize;
+endfunction
+
 function MakeWeapon(who,fish)
 var item;
 say( "I will create your items."); sleep(1);
@@ -318,7 +332,7 @@ PlaySoundEffect( me, 0x0014);
 SendSysMessage( who,  "The Ground Begins to Rumble");
 PlaySoundEffect( me, 0x0029);
 
-item :=CreateItemInContainer( who.backpack, 0xf096, 1 );
+item :=GivePrize( who, 0xf096, 1 );
 
 endfunction
 
@@ -334,17 +348,17 @@ PlaySoundEffect( me, 0x0014);
 SendSysMessage( who,  "The Ground Begins to Rumble");
 PlaySoundEffect( me, 0x0029);
 PerformAction( me, ANIM_CAST_DIR );	
-item :=CreateItemInContainer( who.backpack, 0xf103, 1);
+item :=GivePrize( who, 0xf103, 1);
 PlaySoundEffect( me, 0x0014); sleep(1);
-item :=CreateItemInContainer( who.backpack, 0xf104, 1 );
+item :=GivePrize( who, 0xf104, 1 );
 PlaySoundEffect( me, 0x0014); sleep(1); 
-item :=CreateItemInContainer( who.backpack, 0xf105, 1 );
+item :=GivePrize( who, 0xf105, 1 );
 PlaySoundEffect( me, 0x0014); sleep(1);
-item :=CreateItemInContainer( who.backpack, 0xf106, 1 );
+item :=GivePrize( who, 0xf106, 1 );
 PlaySoundEffect( me, 0x0014); sleep(1);
-item :=CreateItemInContainer( who.backpack, 0xf107, 1 );
+item :=GivePrize( who, 0xf107, 1 );
 PlaySoundEffect( me, 0x0014); sleep(1);
-item :=CreateItemInContainer( who.backpack, 0xf108, 1 );
+item :=GivePrize( who, 0xf108, 1 );
 
 endfunction
 
@@ -359,16 +373,16 @@ PlaySoundEffect( me, 0x0014);
 SendSysMessage( who,  "The Ground Begins to Rumble");
 PlaySoundEffect( me, 0x0029);
 PerformAction( me, ANIM_CAST_DIR );	
-item :=CreateItemInContainer( who.backpack, 0xf097, 1 );
+item :=GivePrize( who, 0xf097, 1 );
 PlaySoundEffect( me, 0x0014); sleep(1);
-item :=CreateItemInContainer( who.backpack, 0xf098, 1 );
+item :=GivePrize( who, 0xf098, 1 );
 PlaySoundEffect( me, 0x0014); sleep(1); 
-item :=CreateItemInContainer( who.backpack, 0xf099, 1 );
+item :=GivePrize( who, 0xf099, 1 );
 PlaySoundEffect( me, 0x0014); sleep(1);
-item :=CreateItemInContainer( who.backpack, 0xf100, 1 );
+item :=GivePrize( who, 0xf100, 1 );
 PlaySoundEffect( me, 0x0014); sleep(1);
-item :=CreateItemInContainer( who.backpack, 0xf101, 1 );
+item :=GivePrize( who, 0xf101, 1 );
 PlaySoundEffect( me, 0x0014); sleep(1);
-item :=CreateItemInContainer( who.backpack, 0xf102, 1 );
+item :=GivePrize( who, 0xf102, 1 );
 
 endfunction
