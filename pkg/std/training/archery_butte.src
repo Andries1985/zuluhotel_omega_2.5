@@ -15,6 +15,7 @@
 use attributes;
 use uo;
 use os;
+use cfgfile;
 
 // move to a master include file ? example include/client ?
 // or split to object, animation, sound, ... file
@@ -32,6 +33,7 @@ var used_arrows;
 var used_bolts;
 
 include "include/client";
+include "include/attributes";	// 2026-12-24: GetSkillIdByAttributeId
 
 program training_archery( who , butte )
 
@@ -61,21 +63,20 @@ program training_archery( who , butte )
 	var panim;
         var effect;
 
-	var skillid := who.weapon.skillid;
+	// 2026-12-24: a weapon names its skill by attribute, it has no skillid
+	var skillid := GetSkillIdByAttributeId( who.weapon.attribute );
 
 	if( skillid == SKILLID_ARCHERY )
-		var itemtype := GetObjType( who.weapon );
-
-		if ( itemtype == 0x13b2 ) // bow
-			ammunitiontype := UOBJECT_ARROW;
+		// 2026-12-24: ammunition, swing and flying picture come from the weapon's own entry, so every bow and crossbow works
+		var bow_desc := FindConfigElem( ReadConfigFile( ":*:itemdesc" ), who.weapon.objtype );
+		ammunitiontype := GetConfigInt( bow_desc, "ProjectileType" );
+		panim := GetConfigInt( bow_desc, "Anim" );
+		effect := GetConfigInt( bow_desc, "ProjectileAnim" );
+		if( !panim )
 			panim := ANIM_ATTACK_BOW;
-                        effect := GFX_ARROW_FLIGHT;		
 		endif
-
-		if (( itemtype == 0xf4f ) or ( itemtype == 0x13fd )) //xbow
-			ammunitiontype := UOBJECT_BOLT;
-			panim := ANIM_ATTACK_XBOW;
-                        effect := GFX_BOLT_FLIGHT;	
+		if( !effect )
+			effect := GFX_ARROW_FLIGHT;
 		endif
 
 		var found := checkforammunition( who, ammunitiontype );
@@ -133,24 +134,36 @@ function theshot ( who, panim, butte , effect )
 		SendSysmessage( who, "You miss." );
 	endif
 
-	SubtractAmount( projectile, 1 );
+	// 2026-12-24: the type is noted before the last one is used up, only a shot that was really taken from the pack
+	// lands in the butte, and the butte's count is read right before it is written
+	var ammo_type := projectile.objtype;
+	if( !SubtractAmount( projectile, 1 ) )
+		return;
+	endif
 
-        if( projectile.objtype == UOBJECT_ARROW )
-           SetObjProperty( butte , "arrows" , used_arrows + 1 );
-        elseif( projectile.objtype == UOBJECT_BOLT )
-           SetObjProperty( butte , "bolts" , used_bolts + 1 );
+        if( ammo_type == UOBJECT_ARROW )
+           SetObjProperty( butte , "arrows" , CInt( GetObjProperty( butte , "arrows" ) ) + 1 );
+        elseif( ammo_type == UOBJECT_BOLT )
+           SetObjProperty( butte , "bolts" , CInt( GetObjProperty( butte , "bolts" ) ) + 1 );
         endif
 
 endfunction
 
 function GrabAmmo( who , butte );
 
-    CreateItemInBackpack( who , UOBJECT_ARROW , used_arrows/2 );
-    CreateItemInBackpack( who , UOBJECT_BOLT , used_bolts/2 );
+    // 2026-12-24: the butte is only emptied of what the player really got
+    var got_arrows := 0;
+    var got_bolts := 0;
 
-    SendSysmessage( who , "You grab " + used_arrows/2 + " arrows and " + used_bolts/2 + " bolts from the butte." );
+    if( CreateItemInBackpack( who , UOBJECT_ARROW , CInt( used_arrows/2 ) ) )
+        got_arrows := CInt( used_arrows/2 );
+        SetObjProperty( butte , "arrows" , 0 );
+    endif
+    if( CreateItemInBackpack( who , UOBJECT_BOLT , CInt( used_bolts/2 ) ) )
+        got_bolts := CInt( used_bolts/2 );
+        SetObjProperty( butte , "bolts" , 0 );
+    endif
 
-    SetObjProperty( butte , "arrows" , 0 );
-    SetObjProperty( butte , "bolts" , 0 );
+    SendSysmessage( who , "You grab " + got_arrows + " arrows and " + got_bolts + " bolts from the butte." );
 
 endfunction

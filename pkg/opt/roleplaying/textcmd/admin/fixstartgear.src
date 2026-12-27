@@ -73,8 +73,18 @@ program textcmd_fixstartgear(who)
         CLASSEID_CRAFTER:    
                         SetObjProperty(targ, "RPerStartClass", "Crafter" );
                         createRPerCrafterBag(targ.backpack);
-        default: selectedclass := "The staff must have canceled the gump without doing anything";
+        // 2026-12-24: the menu offers these three as well
+        CLASSEID_PALADIN:
+                        SetObjProperty(targ, "RPerStartClass", "Paladin" );
+                        createRPerPaladinBag(targ.backpack);
+        CLASSEID_MYSTIC_ARCHER:
+                        SetObjProperty(targ, "RPerStartClass", "Mystic Archer" );
+                        createRPerMysticArcherBag(targ.backpack);
+        CLASSEID_BLADESINGER:
+                        SetObjProperty(targ, "RPerStartClass", "Bladesinger" );
+                        createRPerBladesingerBag(targ.backpack);
     endcase
+    selectedclass := GetObjProperty(targ, "RPerStartClass");	// 2026-12-24: set above when the gear was given
 
     if(selectedclass)
         SendSysMessage(who, selectedclass+ " starter gear has been given.", FONT_NORMAL, 2567 );

@@ -166,7 +166,8 @@ var props := currentelement.propnames();
 //props.sort();
 var props2 :={};
 foreach prop in props
-  props2[CInt(prop)] := prop;
+  // 2026-12-24: the messages are stored from number 0, an array starts at 1
+  props2[CInt(prop)+1] := prop;
 endforeach
 
 props := props2;

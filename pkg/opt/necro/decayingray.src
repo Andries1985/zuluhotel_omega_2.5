@@ -79,7 +79,7 @@ program decayingray( parms )
 	var protection := GetResultingPlaneProtection( cast_on , plane );
 	
 	if( protection )
-		var modifier := 100 - (protection * 20);
+		var modifier := 100 - protection;	// 2026-12-24: necro protection is a percentage
 		if( modifier < 1 )
 			modifier := 0;
 		endif

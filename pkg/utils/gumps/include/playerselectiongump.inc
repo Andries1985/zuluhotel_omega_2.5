@@ -15,7 +15,7 @@ function SelectCharacter( mobile, cmdlevel:=0 )
 
         GFAddAlphaRegion( gump, 0, 0, 310, 380 );
 
-	GFTextLine( gump, 30, 15, 1720, "Select Player" );
+	GFTextLine( gump, 30, 15, 1720, "Select Player (online)" );
 
 	var names_list := GetCharactersList( cmdlevel ),
 	    num_players := names_list.Size(),
@@ -60,21 +60,17 @@ endfunction
 
 function GetCharactersList( cmdlevel );
 
+	// 2026-12-24: only the characters online, so the window opens at once and fits; a second character with the
+	// same name is listed with its number
 	var the_list := dictionary; // Used to store names in alphabetical order
- 	foreach acct_name in ( ListAccounts() )
-		var account := FindAccount( acct_name );
-		var i := 1;
-                while( i <= 5 )
- 	 	 	var character := account.GetCharacter(i);
- 	 	 	if( character )
- 	 	 	 	if( character.cmdlevel <= cmdlevel )
- 	 	 	 	 	the_list.Insert( character.name, character.serial );
- 	 	 	 	endif
- 	 	 	endif
- 	 	 	i += 1;
- 	 	 	SleepMS(5);
-                endwhile
-		SleepMS(5);
+	foreach character in ( EnumerateOnlineCharacters() )
+		if( character.cmdlevel <= cmdlevel )
+			var list_name := character.name;
+			if( the_list.Exists( list_name ))
+				list_name := list_name+" ("+character.serial+")";
+			endif
+			the_list.Insert( list_name, character.serial );
+		endif
 	endforeach
 
 	return the_list;

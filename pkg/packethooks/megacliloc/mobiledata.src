@@ -245,8 +245,8 @@ program mobiledata(parms)
 			allprops.append(prop);
 		endif
 		if(xObject.paralyzed)
-			prop.clilocid := 1026360; // 
-			prop.values := array {};
+			prop.clilocid := 1026360; // 2026-12-24: this cliloc is only a placeholder, the word is sent with it
+			prop.values := array {"Paralyzed"};
 			allprops.append(prop);
 		endif
 		if(xObject.poisoned)

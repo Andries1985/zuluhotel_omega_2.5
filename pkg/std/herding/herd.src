@@ -20,6 +20,7 @@ endif
   endif
   if (!CheckLineOfSight(who, npc))
     SendSysMessage(who, "You can't see that!");
+    return;	// 2026-12-24: only a creature in sight can be herded
   endif
   SetObjProperty( who , "#lastherd" , ReadGameClock() );	
 
@@ -60,6 +61,12 @@ endif
       if(npc.name)
         SendSysMessage(who, npc.name +" can't see that location!");
       endif
+      return;
+    endif
+    // 2026-12-24: another herder or a bard may have started on it while the target cursor was open; their script must
+    // never be stored as the creature's own
+    if ((npc.script == ":herding:herdedai") or (npc.script == ":taunt:enticeai"))
+      SendSysMessage(who, "That is already being herded.");
       return;
     endif
     SetObjProperty(npc, "locationx", location.x);

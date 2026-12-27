@@ -11,12 +11,24 @@ var changetime:=getobjproperty(me, "recalltotem");
     SendSysMessage(me, "You can only recall your totem once a day",3,34);
     return;
   endif  
-	thecritter := getobjproperty ( me, "humuc");
+	// 2026-12-24: the daily recall is only used up when a living totem was really moved
+	thecritter := SystemFindObjectBySerial( CInt( getobjproperty ( me, "humuc") ) );
+	if (!thecritter)
+		SendSysMessage(me, "You don't have a totem to recall.",3,34);
+		return;
+	endif
+	if (thecritter.dead)
+		SendSysMessage(me, "Your totem is dead.",3,34);
+		return;
+	endif
 
 if (!(getobjproperty (thecritter, "looting")))
 	thecritter.hidden := 0;
 	sleepms(250);
-	MoveObjectToLocation( thecritter, me.x, me.y, me.z, me.realm, MOVEOBJECT_FORCELOCATION );
+	if (!MoveObjectToLocation( thecritter, me.x, me.y, me.z, me.realm, MOVEOBJECT_FORCELOCATION ))
+		SendSysMessage(me, "Your totem can't come here.",3,34);
+		return;
+	endif
     PrintTextAbove(thecritter,"Kal Ort Por");
   	setobjproperty(me, "recalltotem",ReadGameClock()+(24*3600));
 else

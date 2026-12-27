@@ -13,7 +13,8 @@ program santaman(who, santa)
 	endif
 	time := CInt(time/(24*3600));
 	
-	var GiftedAlready :=CInt(GetObjProperty(who, "#GiftedAlready")), secclock:=ReadGameClock();
+	// 2026-12-24: no "#" in the prop name, so the cooldown is saved over a restart
+	var GiftedAlready :=CInt(GetObjProperty(who, "GiftedAlready")), secclock:=ReadGameClock();
 
 	if(secclock < GiftedAlready && !who.cmdlevel)
 		var timeleft := GiftedAlready - secclock;
@@ -23,7 +24,7 @@ program santaman(who, santa)
 		SendSysMessage(who, "You are too young to recieve a gift.");
 		return;
 	endif
-	SetObjProperty(who, "#GiftedAlready", ReadGameClock() + GiftCooldownSeconds());
+	SetObjProperty(who, "GiftedAlready", ReadGameClock() + GiftCooldownSeconds());
 
 	PrintTextAbovePrivate(santa, "Ho Ho Ho", who);
 	SleepMS(1000);
@@ -36,6 +37,12 @@ program santaman(who, santa)
 		SleepMS(500);
 		PrintTextAbovePrivate(santa, "Here have some coal.", who);
 		var coal := CreateItemInBackpack(who, 0x3C52);
+		// 2026-12-24: nothing given, no cooldown
+		if(!coal)
+			EraseObjProperty(who, "GiftedAlready");
+			SendSysMessage(who, "Your backpack is full. Make some room and ask again.");
+			return;
+		endif
 		coal.name := "Coal";
 		coal.color := 1157;
 	else
@@ -48,7 +55,11 @@ program santaman(who, santa)
 		PrintTextAbovePrivate(santa, "Looks like you have been a good kid!", who);
 		SleepMS(500);
 		PrintTextAbovePrivate(santa, "Here have a present.", who);
-		CreateItemInBackpack(who, presentType);
+		// 2026-12-24: nothing given, no cooldown
+		if(!CreateItemInBackpack(who, presentType))
+			EraseObjProperty(who, "GiftedAlready");
+			SendSysMessage(who, "Your backpack is full. Make some room and ask again.");
+		endif
 	endif
 	return;
 endprogram

@@ -15,27 +15,51 @@ include "util/bank";	// FindBankBox - the reward bag of an offline player or a f
 const GOLD_RAIN_TOTAL := 250000;	// average gold per champion (the old rain paid about 180,000)
 const GOLD_RAIN_PILES := 20;
 const GOLD_RAIN_RANGE := 10;
+const GOLD_MAX_PILE := 60000;		// 2026-12-24: the most the core puts in one pile
 const GOLD_RAIN_MAX_RISE := 10;		// a pile's floor may be at most this far above or below the body's
 const CHAMP_ALTAR_HUE := 1157;		// the altar pieces (champspawns scripts/oncreate.src); no gold on them
 
 function RainDownMoney(corpse)
 
 	var spots := FindGoldRainSpots(corpse);
+	// 2026-12-24: no tile a player can reach: the gold goes into the champion's body, with its other loot
+	if (!spots.size())
+		CreateChampionGold(corpse, 0, GOLD_RAIN_TOTAL);
+		return;
+	endif
 	var pile := CInt(GOLD_RAIN_TOTAL / spots.size());
 	foreach spot in spots
 		// pile/2 to 3*pile/2, so the average stays at pile
 		var amount := RandomInt(pile) + CInt(pile / 2) + 1;
-		CreateItemAtLocation(spot[1], spot[2], spot[3], "goldcoin", amount, corpse.realm);
+		CreateChampionGold(corpse, spot, amount);
 		PlayStationaryEffect(spot[1], spot[2], spot[3], 0x36b0, 7, 0, 1);
 		sleepms(100);
 	endforeach
 
 endfunction
 
+// 2026-12-24: amount gold on spot ({x, y, z}), or in the champion's body without a spot. The core
+// refuses a pile over GOLD_MAX_PILE, so a bigger amount becomes several piles.
+function CreateChampionGold(corpse, spot, amount)
+
+	while (amount > 0)
+		var part := amount;
+		if (part > GOLD_MAX_PILE)
+			part := GOLD_MAX_PILE;
+		endif
+		if (spot)
+			CreateItemAtLocation(spot[1], spot[2], spot[3], "goldcoin", part, corpse.realm);
+		elseif (!CreateItemInContainer(corpse, "goldcoin", part))
+			SysLog("Champion gold rain: " + part + " gold did not fit in the body at " + corpse.x + " " + corpse.y + " " + corpse.z + " " + corpse.realm);
+		endif
+		amount := amount - part;
+	endwhile
+
+endfunction
+
 // Up to GOLD_RAIN_PILES {x, y, z} spots, tried in random order. A tile counts only if a player can
 // stand on it near the body's floor level, outside any house or boat, with no altar piece on it,
-// in line of sight of the body, and on a walkable path from it. The body's own tile is the
-// fallback when nothing else qualifies.
+// in line of sight of the body, and on a walkable path from it. Empty when no tile qualifies.
 function FindGoldRainSpots(corpse)
 
 	var offsets := array{};
@@ -67,9 +91,6 @@ function FindGoldRainSpots(corpse)
 		endif
 	endforeach
 
-	if (!spots.size())
-		spots.append({corpse.x, corpse.y, corpse.z});
-	endif
 	return spots;
 
 endfunction

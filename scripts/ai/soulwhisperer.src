@@ -49,10 +49,14 @@ var thecritter;
 program KillPlayers()
 
 	// Assign name based on graphic: female for 773, male for 769
-	if ( me.graphic == 769 )
-		me.name := AssignName( me, MALE_IDX ) + ", Soul Whisperer";
-	else
-		me.name := AssignName( me, FEMALE_IDX ) + ", Soul Whisperer";
+	// 2026-12-24: once in its life, it keeps the name when its AI starts again
+	if ( !GetObjProperty( me, "NameGiven" ) )
+		SetObjProperty( me, "NameGiven", 1 );
+		if ( me.graphic == 769 )
+			me.name := AssignName( me, MALE_IDX ) + ", Soul Whisperer";
+		else
+			me.name := AssignName( me, FEMALE_IDX ) + ", Soul Whisperer";
+		endif
 	endif
 
 	if ( GetObjProperty( me, "frozen" ) )
@@ -348,7 +352,8 @@ function TryDetectNearbyHidden()
 		return;
 	endif
 
-	foreach mobile in ListMobilesNearLocation( me.x, me.y, me.z, 3, me.realm )
+	// 2026-12-24: the plain list leaves hidden mobiles out
+	foreach mobile in ListMobilesNearLocationEx( me.x, me.y, me.z, 3, LISTEX_FLAG_HIDDEN, me.realm )
 		if ( mobile and mobile != me and !mobile.npctemplate and mobile.hidden )
 			SetObjProperty( me, "nextDetectHiddenPulse", ReadGameClock() + 10 );
 			PlaySoundEffect( me, 0x0057 );
@@ -409,7 +414,7 @@ function CloseDistance( opponent )
 		endif
 	endforeach
 
-	var sleepdelay := 300 - ( CInt( me.dexterity ) * 1.5 );
+	var sleepdelay := 300 - ( CInt( GetDexterity( me ) ) * 1.5 ); // 2026-12-24: mobiles have no dexterity member
 	if ( sleepdelay < 0 ) sleepdelay := 0; endif
 
 	var d := distance( me, opponent );

@@ -194,11 +194,12 @@ function NewLetter( who, send_to:=" ", subject:=" ", message:=array{} )
 	msg_array := GFWordWrap( temp_string, 660 );
 
         if( input[ADDRESS_BOOK] )
+                // 2026-12-24: the letter comes back with the text typed so far (msg_array), not the older one
                 var char_ref := SelectCharacter( who );
                 if( !char_ref )
-		        NewLetter( who, send_to, subject, message );
+		        NewLetter( who, send_to, subject, msg_array );
                 else
-		        NewLetter( who, send_to+" "+char_ref.serial, subject, message );
+		        NewLetter( who, send_to+" "+char_ref.serial, subject, msg_array );
                 endif
         elseif( input[WORD_WRAP] )
 		NewLetter( who, send_to, subject, msg_array );
@@ -374,7 +375,8 @@ function BlockList( who )
 			var name := GFExtractData( input, elem[2] );
 
                         if( number && name )
-			        blocklist_elem[entry_num].SetProp( Hex( entry_num ), {number, name} );
+			        // 2026-12-24: SetProp belongs to the element itself, the list was never saved
+			        blocklist_elem.SetProp( Hex( entry_num ), {number, name} );
                         endif
 
                         SleepMS(5);
@@ -391,7 +393,43 @@ function BlockList( who )
         return 1;
 endfunction
 
+// 2026-12-24: the character with this name (upper and lower case count as the same), or 0. Every character is looked at,
+// so it is only for a name that was typed, with a short pause now and then.
+function FindCharacterByName( name )
+
+	var wanted := Lower( CStr( name ));
+	if( !wanted )
+		return 0;
+	endif
+
+	var checked := 0;
+	foreach acct_name in ( ListAccounts() )
+		var account := FindAccount( acct_name );
+		var slot;
+		for( slot := 1; slot <= 5; slot += 1 )
+			var character := account.GetCharacter( slot );
+			if( character )
+				if( Lower( character.name ) == wanted )
+					return character;
+				endif
+			endif
+		endfor
+
+		checked += 1;
+		if( checked % 100 == 0 )
+			SleepMS(5);
+		endif
+	endforeach
+
+	return 0;
+endfunction
+
 function SendMail( who, send_to, subject, msg_array )
+
+	// 2026-12-24: an empty "Send To" box arrives as an error
+	if( !send_to )
+		send_to := "";
+	endif
 
 	while( subject[1] == " " )
 		subject[1] := "";
@@ -399,25 +437,25 @@ function SendMail( who, send_to, subject, msg_array )
 	endwhile
 
         if( send_to != "all" )
+                var typed_send_to := send_to;
                 send_to := SplitWords( send_to );
 
                 var unique_box := array{};
                 foreach box_number in send_to
-                    SleepMS(5);  
-		        	var mail_box := DFFindElement( email_data_file, Hex( box_number ), DF_CREATE ),
-                    track_serial := SystemFindObjectBySerial( CInt( box_number ), SYSFIND_SEARCH_OFFLINE_MOBILES );
+                    SleepMS(5);
+                    var track_serial := SystemFindObjectBySerial( CInt( box_number ), SYSFIND_SEARCH_OFFLINE_MOBILES );
                         if(!track_serial)
-							var charlissst := GetCharactersList(who);
-							if(charlissst[box_number])
-								box_number := charlissst[box_number];
-								DFFindElement( email_data_file, Hex( box_number ), DF_CREATE );
-                    			track_serial := SystemFindObjectBySerial( CInt( box_number ), SYSFIND_SEARCH_OFFLINE_MOBILES );
-							endif
+							// 2026-12-24: a name instead of a number, looked up on its own
+							track_serial := FindCharacterByName( box_number );
 						endif
+                        // 2026-12-24: only a player character gets a mail box; anything else is left out
                         if( !track_serial.IsA( POLCLASS_MOBILE ) || track_serial.IsA( POLCLASS_NPC ))
                             GumpPrompt( who, "Box number "+box_number+" does not exist." );
-                            //return NewLetter( who );
-                        elseif( CheckBlocked( user_serial, box_number ))
+                            continue;
+                        endif
+                        box_number := track_serial.serial;
+                        DFFindElement( email_data_file, Hex( box_number ), DF_CREATE );
+                        if( CheckBlocked( user_serial, box_number ))
                             GumpPrompt( who, "Could not send message to box "+box_number+"." );
                             //return NewLetter( who );
 		        		endif
@@ -430,12 +468,13 @@ function SendMail( who, send_to, subject, msg_array )
 	        endforeach
                 send_to := unique_box;
 
+                // 2026-12-24: the letter opens again with what was typed
                 if( !send_to.Size() )
                         GumpPrompt( who, "Please enter a mail box number."  );
-                        return NewLetter( who );
+                        return NewLetter( who, typed_send_to, subject, msg_array );
                 elseif( !subject )
                         GumpPrompt( who, "Please enter a subject."  );
-                        return NewLetter( who );
+                        return NewLetter( who, typed_send_to, subject, msg_array );
                 endif
         endif
 

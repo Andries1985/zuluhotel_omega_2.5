@@ -232,9 +232,6 @@ function ProcessItem(who, item)
 
    if( checkforall(who)==1 )
       gotitem :=BuildPrizeGump( who );
-      if ( gotitem > 1 && gotitem < 5 ) 
-         clearitems(who);
-      endif
    endif
 
 endfunction
@@ -245,9 +242,6 @@ function claim(who)
    var gotitem;
    if(checkforall(who)==1)
       gotitem :=BuildPrizeGump(who);
-      if (gotitem>1 && gotitem<5) 
-         clearitems(who); 
-      endif
    endif
 
 endfunction
@@ -308,6 +302,14 @@ function BuildPrizeGump(who)
 
    var res := SendDialogGump( who, layout, data );
 
+   // 2026-12-24: the pieces are checked again and used up before the prize is made.
+   if (res[0]==2)
+      if (checkforall(who)!=1)
+         return;
+      endif
+      clearitems(who);
+   endif
+
    case (res[0])
       2: MakeWeapon(who);
    endcase
@@ -336,6 +338,11 @@ function MakeWeapon(who)
    PlaySoundEffect( me, 0x0029);
 
    var bag := CreateItemInBackpack( who, 0x0E76 );
+   // 2026-12-24: a prize bag the backpack has no room for is put at the player's feet.
+   if (!bag)
+      bag := CreateItemAtLocation( who.x, who.y, who.z, 0x0E76, 1, who.realm );
+      SendSysMessage( who,  "Your backpack is full, the item was placed at your feet.");
+   endif
 	bag.name := "an Stygian Shrine Reward Bag";
 	var cd := Random(3000);
 	bag.color := cd;

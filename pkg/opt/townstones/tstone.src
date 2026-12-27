@@ -799,6 +799,12 @@ function DonateTownCheque(who, item)
 		return;
 	endif
 
+	// 2026-12-24: only a cheque from the donor's own backpack
+	if(!IsInDonorBackpack(who, cheque))
+		SendSysMessage(who, "The cheque must be in your backpack.");
+		return;
+	endif
+
 	if(!DestroyItem(cheque))
 		SendSysMessage(who, "Failed to consume that cheque.");
 		return;
@@ -807,6 +813,18 @@ function DonateTownCheque(who, item)
 	CreditTownBankGold(city, amount);
 	TouchTownstoneRegionEntry(item, city);
 	SendSysMessage(who, "You donated " + amount + " gold to " + city + ". New town balance: " + GetTownBankGold(city) + " gold.");
+endfunction
+
+// 2026-12-24: 1 when the item is in who's own backpack or a bag inside it
+function IsInDonorBackpack(who, item)
+	var holder := item.container;
+	while(holder)
+		if(holder.serial == who.backpack.serial)
+			return 1;
+		endif
+		holder := holder.container;
+	endwhile
+	return 0;
 endfunction
 
 function IsPlayerCandidate(who)
@@ -827,6 +845,16 @@ function OpenVoteSelectionGump(who, item)
 	const BTN_CLOSE_SEL := 7003;
 	const BTN_VOTE_BASE_SEL := 8000;
 	const TXT_COLOR_SEL := 1153;
+
+	// 2026-12-24: voteto asks this too; refused here before the list is even shown
+	if(!IsTownCitizen(who))
+		SendSysMessage(who, "Only citizens of " + city + " can vote here.");
+		return;
+	endif
+
+	// 2026-12-24: the list as this window shows it, for CastVote
+	var shown := candidatos;
+	var shown_poll := pleibicito;
 
 	var size := (candidatos.size() / 2);
 	if(size <= 0)
@@ -901,7 +929,7 @@ function OpenVoteSelectionGump(who, item)
 			continue;
 		elseif(res[0] > BTN_VOTE_BASE_SEL and res[0] <= (BTN_VOTE_BASE_SEL + size))
 			var choice := res[0] - BTN_VOTE_BASE_SEL;
-			voteto(who, item, choice);
+			CastVote(who, item, shown, shown_poll, choice);
 			return;
 		else
 			return;
@@ -1115,13 +1143,8 @@ var nextcitizenelection;
 
 program townstone(who,item)
 
-if(!ReserveItem(item)) return; endif
-
-user := GetObjProperty(who, "town");
-if(!user)
-	user := 0;
-endif
-
+// 2026-12-24: the stone is not reserved while the window is open (it kept everybody else out); its state
+// is read again after the answer instead.
 stone := GetObjProperty(item, "town");
 if(!stone)
 	syslog("bad townstone");
@@ -1129,67 +1152,13 @@ if(!stone)
 endif
 
 stone := cint(stone);
-user := cint(user);
-
-if((user != 0) and (user != stone))
-	user := 99;
-endif
 
 city := GetTownName(stone);
 TouchTownstoneRegionEntry(item, city);
-mayor := GetObjProperty(item, "mayor");
-mayorserial :=cint(GetObjProperty(item, "mayorserial"));
-populacao := cint(GetObjProperty(item, "populacao"));
-eleicoes := cint(GetObjProperty(item, "eleicao"));
-pleibicito := GetObjProperty(item, "pleibicito");
-candidatos := GetObjProperty(item, "candidatos");
-votepercent := cint(GetObjProperty(item, "votepercent"));
-votos := cint(GetObjProperty(item, "votos"));
-timer := cint(GetObjProperty(item, "timer"));
-Pleibicito_Result := GetObjProperty(item, "Pleibicito_Result");
-nextcitizenelection := cint(GetObjProperty(item, "nextcitizenelection"));
-// One entry per character (citizens.inc); an old per-account list is converted here, which also
-// recounts the population.
-citizen := LoadCitizenList(item);
-populacao := cint(GetObjProperty(item, "populacao"));
 
-if (!citizen)
-	citizen := { };
-endif
-
-if(!candidatos)
-	candidatos := { };
-endif
-
-if(!populacao)
-	populacao := 0;
-endif
-if(!votos)
-	votos :=0;
-endif
-if(!votepercent)
-	votepercent := 0;
-endif
-if(!mayor or !mayorserial)
-	mayor := "No mayor";
-	mayorserial := 0;
-endif
-
-if(!timer)
-	timer := 0;
-endif
-
-if(!nextcitizenelection)
-	nextcitizenelection := 0;
-endif
-
-if(!Pleibicito_Result)
-	Pleibicito_Result := {};
-endif
-
-if(!pleibicito or Len(CStr(pleibicito)) < 2)
-	pleibicito := 0;
-endif
+// 2026-12-24: several players can be here at once, so a vote that is over is ended in one uninterrupted step
+set_critical(1);
+LoadStoneState(who, item);
 
 if(eleicoes or pleibicito)
 	EnsureTownstoneElectionWatcher();
@@ -1198,34 +1167,7 @@ endif
 var poll_full_participation := (pleibicito and populacao > 0 and votos >= populacao);
 if((eleicoes or pleibicito) and ((timer > 0 and timer < ReadGameClock()) or poll_full_participation))
 	eleicao(item);
-
-	mayor := GetObjProperty(item, "mayor");
-	mayorserial :=cint(GetObjProperty(item, "mayorserial"));
-	eleicoes := cint(GetObjProperty(item, "eleicao"));
-	pleibicito := GetObjProperty(item, "pleibicito");
-	candidatos := GetObjProperty(item, "candidatos");
-	votepercent := cint(GetObjProperty(item, "votepercent"));
-	votos := cint(GetObjProperty(item, "votos"));
-	timer := cint(GetObjProperty(item, "timer"));
-	Pleibicito_Result := GetObjProperty(item, "Pleibicito_Result");
-	nextcitizenelection := cint(GetObjProperty(item, "nextcitizenelection"));
-
-	if(!mayor or !mayorserial)
-		mayor := "No mayor";
-		mayorserial := 0;
-	endif
-	if(!timer)
-		timer := 0;
-	endif
-	if(!nextcitizenelection)
-		nextcitizenelection := 0;
-	endif
-	if(!Pleibicito_Result)
-		Pleibicito_Result := {};
-	endif
-	if(!pleibicito or Len(CStr(pleibicito)) < 2)
-		pleibicito := 0;
-	endif
+	LoadStoneState(who, item);
 endif
 
 // Heal old stones that were left with election=1 without a real active election.
@@ -1234,43 +1176,135 @@ if(eleicoes and !pleibicito and timer <= 0 and votos <= 0 and candidatos.size() 
 	SetObjProperty(item, "eleicao", 0);
 	TouchTownstoneRegionEntry(item, city);
 endif
+set_critical(0);
 
 	var gump := BuildTownStoneGump(who);
+	// 2026-12-24: what this window lists, for CastVote
+	var shown := candidatos;
+	var shown_poll := pleibicito;
 	var res := GFSendGump(who, gump);
 	if(res[0] == 0)
 		TouchTownstoneRegionEntry(item, city);
 		return;
 	endif
 
+// 2026-12-24: the window can have been open for long: the stone is read again and acted on in one uninterrupted
+// step. The choices that open something more let go first and check for themselves.
+set_critical(1);
+LoadStoneState(who, item);
+
 case (res[0])
 	1000: Citizenship(who, item);
 
-	2001: ConvocarPleibicito(who, item); 
+	2001: set_critical(0);
+		ConvocarPleibicito(who, item);
 
-	2100: OpenTownUpgradeTypeGump(who, item);
+	2100: set_critical(0);
+		OpenTownUpgradeTypeGump(who, item);
 
-	2002: ConvocarEleicoes(who, item); 
+	2002: ConvocarEleicoes(who, item);
 
 	3000: CanselCityzenship(who, item);
 
-	3001: ResignMayorship(who, item);
+	3001: set_critical(0);
+		ResignMayorship(who, item);
 
 	4000: candidato(who, item);
 
-	5001: OpenVoteSelectionGump(who, item);
+	5001: set_critical(0);
+		OpenVoteSelectionGump(who, item);
 
-	9001: DonateTownCheque(who, item);
+	9001: set_critical(0);
+		DonateTownCheque(who, item);
 
-	default: if( res[0] <= (candidatos.size()/2) and res[0] > 0 )
-			voteto(who, item, res[0]);
+	default: if( res[0] <= (shown.size()/2) and res[0] > 0 )
+			CastVote(who, item, shown, shown_poll, res[0]);
 		 else
 			sendsysmessage(who, "cya");
 		 endif
 endcase
+set_critical(0);
 
 TouchTownstoneRegionEntry(item, city);
 
 endprogram
+
+
+// 2026-12-24: reads the stone's state into the script's variables. Does not wait, so a caller in
+// set_critical can act on it in the same step. stone and city stay as they were read at the start.
+function LoadStoneState(who, item)
+	user := cint(GetObjProperty(who, "town"));
+	if((user != 0) and (user != stone))
+		user := 99;
+	endif
+
+	mayor := GetObjProperty(item, "mayor");
+	mayorserial := cint(GetObjProperty(item, "mayorserial"));
+	eleicoes := cint(GetObjProperty(item, "eleicao"));
+	pleibicito := GetObjProperty(item, "pleibicito");
+	candidatos := GetObjProperty(item, "candidatos");
+	votepercent := cint(GetObjProperty(item, "votepercent"));
+	votos := cint(GetObjProperty(item, "votos"));
+	timer := cint(GetObjProperty(item, "timer"));
+	Pleibicito_Result := GetObjProperty(item, "Pleibicito_Result");
+	nextcitizenelection := cint(GetObjProperty(item, "nextcitizenelection"));
+	// One entry per character (citizens.inc); an old per-account list is converted here, which also
+	// recounts the population.
+	citizen := LoadCitizenList(item);
+	populacao := cint(GetObjProperty(item, "populacao"));
+
+	if(!citizen)
+		citizen := { };
+	endif
+	if(!candidatos)
+		candidatos := { };
+	endif
+	if(!mayor or !mayorserial)
+		mayor := "No mayor";
+		mayorserial := 0;
+	endif
+	if(!Pleibicito_Result)
+		Pleibicito_Result := { };
+	endif
+	if(!pleibicito or Len(CStr(pleibicito)) < 2)
+		pleibicito := 0;
+	endif
+endfunction
+
+
+// 2026-12-24: counts a vote made in a window that can have been open for long. The stone is read again, and
+// the vote goes to the candidate or option the window showed; if that one is gone, or the vote is over,
+// nothing is counted.
+function CastVote(who, item, shown, shown_poll, choice)
+	set_critical(1);
+	LoadStoneState(who, item);
+
+	if((eleicoes or pleibicito) and timer > 0 and timer < ReadGameClock())
+		eleicao(item);
+		LoadStoneState(who, item);
+	endif
+
+	var place := 0;
+	if(eleicoes)
+		var i;
+		for(i := 1; i <= candidatos.size(); i := i + 2)
+			if(candidatos[i] == shown[(2 * choice) - 1])
+				place := CInt((i + 1) / 2);
+			endif
+		endfor
+	elseif(pleibicito)
+		if(CStr(pleibicito) == CStr(shown_poll) and candidatos[2 * choice] == shown[2 * choice])
+			place := choice;
+		endif
+	endif
+
+	if(place)
+		voteto(who, item, place);
+	else
+		SendSysMessage(who, "That vote is over or has changed. Please use the town stone again.");
+	endif
+	set_critical(0);
+endfunction
 
 
 
@@ -1311,19 +1345,27 @@ endfunction
 
 function CanselCityzenship(who, item)
 
+// 2026-12-24: only a citizen can give up citizenship. Resigning asks a question first, so the stone is
+// read again here and everything is done in one step.
+if(!IsTownCitizen(who))
+	SendSysMessage(who, "You are not a citizen of " + city + ".");
+	return;
+endif
+
+set_critical(1);
+LoadStoneState(who, item);
+
 if(eleicoes or pleibicito)
 
-	var newlist := {};
-	var cand_idx;
-	for(cand_idx := 1; cand_idx <= candidatos.size(); cand_idx := cand_idx + 2)
-		var cand_serial := candidatos[cand_idx];
-		var cand_name := candidatos[cand_idx + 1];
-		if(CInt(cand_serial) != who.serial and CStr(cand_name) != CStr(who.name))
-			newlist.append(cand_serial);
-			newlist.append(cand_name);
+	// 2026-12-24: the votes for the other candidates stay with them (WithdrawCandidate, citizens.inc)
+	if(eleicoes)
+		votos := votos - WithdrawCandidate(item, candidatos, who.serial);
+		if(votos < 0)
+			votos := 0;
 		endif
-	endfor
-	SetObjProperty(item, "candidatos", newlist);
+		SetObjProperty(item, "votos", votos);
+		SetVotepercentage(item);
+	endif
 
 	foreach runa in EnumerateItemsInContainer( item )
 		if (runa.objtype == 0xa321)
@@ -1338,6 +1380,22 @@ if(eleicoes or pleibicito)
 	endforeach
 endif
 
+// Only this character leaves; the account's other characters stay citizens.
+var removed_from_citizen := RemoveCitizenChar(citizen, who.serial);
+
+if(removed_from_citizen and populacao > 0)
+	populacao := populacao -1;
+endif
+if(populacao < 0)
+	populacao := 0;
+endif
+SetObjProperty(item, "populacao", populacao);
+SetObjProperty(item, "citizen", citizen);
+EraseObjProperty(who, "town");
+SendSysMessage(who, "You are no longer citizen of " +city);
+set_critical(0);
+
+// 2026-12-24: the name comes last: its check goes through every account and must not run in set_critical
 // City name is joined/searched with apostrophes stripped (see Citizenship()),
 // so the same stripped form must be used here or the search never matches.
 var safe_city := StrReplace(city, "'", "");
@@ -1357,27 +1415,19 @@ else
 	who.name := name;
 endif
 
-set_critical(1);
-
-// Only this character leaves; the account's other characters stay citizens.
-var removed_from_citizen := RemoveCitizenChar(citizen, who.serial);
-
-if(removed_from_citizen and populacao > 0)
-	populacao := populacao -1;
-endif
-if(populacao < 0)
-	populacao := 0;
-endif
-SetObjProperty(item, "populacao", populacao);
-SetObjProperty(item, "citizen", citizen);
-EraseObjProperty(who, "town");
-SendSysMessage(who, "You are no longer citizen of " +city);
-set_critical(0);
-
 endfunction
 
 
 function Citizenship(who, item)
+
+// 2026-12-24: one town at a time
+if(user)
+	SendSysMessage(who, "You are already a citizen of a town.");
+	return;
+endif
+
+// 2026-12-24: the name check goes through every account and must not run in set_critical
+set_critical(0);
 
 var safe_city := StrReplace(city, "'", "");
 var candidate_name := who.name + " of " + safe_city;
@@ -1388,9 +1438,10 @@ if (IsNameTaken(candidate_name, who.serial))
 endif
 
 set_critical(1);
+LoadStoneState(who, item);
 
 // Patch 1.1.5: one entry per character, so every character on an account can join.
-if (IsCitizenChar(citizen, who.serial))
+if (user or IsCitizenChar(citizen, who.serial))
 	SendSysMessage(who, "You can't join more than once");
 	set_critical(0);
 	return;

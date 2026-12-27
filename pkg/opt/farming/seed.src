@@ -30,7 +30,8 @@ program plant_seed(character, seed)
 		return 0;
 	endif
 	
-	var cfg := readconfigfile("::itemdesc");
+	// 2026-12-24: which plant a seed grows is in this package's own itemdesc
+	var cfg := readconfigfile("itemdesc");
 
 	if (!cfg)
         	return;
@@ -51,13 +52,29 @@ program plant_seed(character, seed)
 		return;
 	endif
 
+	// 2026-12-24: the seed is only used up when it can grow: it has a plant and the spot is free (same test as seedling.src)
+	var plant_type := cfg[seed.objtype].plant;
+	if(!plant_type)
+		sendsysmessage(character, "Nothing would grow from that.");
+		return;
+	endif
+	foreach thing in ListItemsNearLocation(use_on.x, use_on.y, use_on.z, 0, character.realm)
+		if(thing.graphic < 0x31F4 or thing.graphic > 0x31FB)
+			sendsysmessage(character, "Something is already there.");
+			return;
+		endif
+	endforeach
+
+	if(!subtractamount(seed,1))
+		return;
+	endif
+
 	var parms := {};
 	parms[1] := use_on;
-	parms[2] := cfg[seed.objtype].plant;
+	parms[2] := plant_type;
 
 	start_script("seedling", parms);
-	
-	subtractamount(seed,1);
+
 	sendsysmessage(character, "You plant the seed");
 
 endprogram

@@ -44,7 +44,13 @@ program smeltarmor(character)
 		SendSysmessage( character, "Targetting canceled" );
 		return;
 	endif
-	
+
+	// 2026-12-24: only from the own backpack, worn equipment is never smelted
+	if( !IsInOwnPack( character, use_on ) )
+		SendSysmessage( character, "That item has to be in your backpack." );
+		return;
+	endif
+
 	if( smith_cfg[use_on.objtype] and !GetObjProperty( use_on , "ownerserial" ) )
 	
 		SendSysmessage(character, "Select a forge to use that on");
@@ -83,6 +89,17 @@ function SmeltToIngots( character, tbsmelted )
 	loop := 0;
 	while( AutoLoop_more() &&  !character.dead)
 		loop := loop +1;
+		// 2026-12-24: the list is older than the "How many loops?" answer. An item that isn't in the backpack any more
+		// (sold, dropped, put on) is skipped; reserving keeps the others in place until their turn is over.
+		if( loop <= len( tosmelt ) )
+			if( !IsInOwnPack( character, tosmelt[loop] ) )
+				continue;
+			endif
+			if( !ReserveItem( tosmelt[loop] ) )
+				continue;
+			endif
+		endif
+		skill := 60;	// 2026-12-24: fresh for every item
 		what := tosmelt[loop].objtype;
 		element := FindConfigElem( smith_cfg , what );
 		
@@ -112,7 +129,13 @@ function SmeltToIngots( character, tbsmelted )
 		PlaySoundEffect(character,SOUND_EFFECT_BELLOWS);
 		Sleep (1);
 		PlaySoundEffect(character,SOUND_EFFECT_BUBBLE);
-		
+
+		// 2026-12-24: once more after the pause, its bag may have been handed over
+		if( !IsInOwnPack( character, tosmelt[loop] ) )
+			continue;
+		endif
+		var smelted_desc := tosmelt[loop].desc;
+
 		if (CheckSkill( character , SKILLID_BLACKSMITHY , skill , 0 ))
 			if( giveback > 95 )
 				giveback := 95;
@@ -123,10 +146,13 @@ function SmeltToIngots( character, tbsmelted )
 				giveback := 1;
 			endif
 			
-			var item := CreateItemInBackpack( character , ingottype , giveback );
+			// 2026-12-24: the item goes first, then the ingots are made
+			if( !DestroyItem( tosmelt[loop] ) )
+				continue;
+			endif
+			var item := CreateInPackOrAtFeet( character , ingottype , giveback );
 			if( item )
-				SendSysmessage( character , "You turned your " + tosmelt[loop].desc + " back into " + giveback + " " + smith_cfg[ingottype].Name + " ingots." );
-				DestroyItem( tosmelt[loop] );
+				SendSysmessage( character , "You turned your " + smelted_desc + " back into " + giveback + " " + smith_cfg[ingottype].Name + " ingots." );
 			endif
 		else
 			SendSysmessage( character , "You fail to smelt down the item and destroy it in your attempt!" );

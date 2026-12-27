@@ -23,6 +23,16 @@ var location := TargetCoordinates( who );
 
 if (!location) SendSysMessage( who, "Canceled."); return; endif
 
+// 2026-12-24: at most 10 tiles in every direction, and the shooter must see where it lands.
+if( location.x > handle.x + 10 ) location.x := handle.x + 10; endif
+if( location.x < handle.x - 10 ) location.x := handle.x - 10; endif
+if( location.y > handle.y + 10 ) location.y := handle.y + 10; endif
+if( location.y < handle.y - 10 ) location.y := handle.y - 10; endif
+if( !CheckLosAt( who, location.x, location.y, location.z ) )
+	SendSysMessage( who, "You cannot see where that would land." );
+	return 0;
+endif
+
 destroyitem(rock);
 
 var item := handle.graphic;
@@ -45,19 +55,8 @@ endprogram
 
 function fireworks(who, catapult, location)
 
-   var locationx, locationy;
-   
-   if (location.x > (catapult.x+10))
-   locationx := catapult.x +10;
-   else
-   locationx := location.x;
-   endif
-
-   if (location.y > (catapult.y+10))
-   locationy := catapult.y+10;
-   else
-   locationy := location.y;
-   endif
+   var locationx := location.x;	// 2026-12-24: range and sight are checked by the caller
+   var locationy := location.y;
 
    var dmg := RandomDiceRoll("10d5+40"),
        range := 2,
@@ -68,7 +67,10 @@ function fireworks(who, catapult, location)
 
    foreach mobile in ListMobilesNearLocation( locationx , locationy , location.z , range );
 	PlayObjectCenteredEffect( mobile, 0x36b0, 7, 7);
-	ApplyTheDamage( mobile, who, dmg );
+	// 2026-12-24: No-PK and safe areas hold for this too.
+	if( !IsItemPvPBlockedByArea( who, mobile ) )
+		ApplyTheDamage( mobile, who, dmg );
+	endif
    endforeach
 
     sleep(2);

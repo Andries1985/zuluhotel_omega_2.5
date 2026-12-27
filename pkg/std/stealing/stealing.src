@@ -109,7 +109,7 @@ function freehands(who)
 
 	if(GetEquipmentByLayer(who, LAYER_HAND1) || GetEquipmentByLayer(who, LAYER_HAND2))
 		sendsysmessage(who, "You need empty hands to perform this action!");
-		return;
+		exit;	// 2026-12-24: ends the script like needgloves(); return only left this function
 	endif
 
 endfunction

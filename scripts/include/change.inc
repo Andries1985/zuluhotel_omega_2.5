@@ -35,11 +35,17 @@ function Change(byref who, byref item)
 	// If script already running, kill it.  If not, start it.
 	var pid := GetObjProperty(item, "DurationPID");
 	if (pid)
-		var proc := GetProcess(pid);
-		if (proc)
-			proc.kill();
-			EraseObjProperty(item, "DurationPID");
+		// 2026-12-24: DurationPID is saved and marks a lit timer; after a restart that pid means nothing,
+		// so only the unsaved copy is used to stop the script and the mark is always cleared.
+		var running := GetObjProperty(item, "#DurationPID");
+		if (running)
+			var proc := GetProcess(running);
+			if (proc)
+				proc.kill();
+			endif
+			EraseObjProperty(item, "#DurationPID");
 		endif
+		EraseObjProperty(item, "DurationPID");
 	else
 		SetObjProperty(item, "Duration", duration);
 		

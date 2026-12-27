@@ -26,6 +26,7 @@ if (!me.backpack)
 	if (npccfg[me.npctemplate].colorrange && !GetObjProperty(me, "customnpc"))
 		var parms := SplitWords(npccfg[me.npctemplate].colorrange);
 		me.color := Random(CInt(parms[2]) - CInt(parms[1]))+CInt(parms[1]);
+		me.truecolor := me.color; // 2026-12-24: its own colour, so a dispel leaves it
 		SetObjProperty(me,"color",me.color);
 	endif
 	if (npccfg[me.npctemplate].dress)

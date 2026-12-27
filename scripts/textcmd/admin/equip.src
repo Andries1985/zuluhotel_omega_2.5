@@ -93,6 +93,16 @@ function MountNPC(who, npc, mount)
         799:  mounttype := 0x3ebe;  // Armored Swamp Dragon
 	endcase
 
+	// 2026-12-24: the rider and the creature are checked first; the creature only goes when the mount is on
+	if( !mounttype )
+		return error{"errortext":="That creature can't be ridden."};
+	elseif( !npc.isa(POLCLASS_MOBILE) )
+		return error{"errortext":="Only a player or an NPC can ride."};
+	elseif( npc.serial == mount.serial )
+		return error{"errortext":="It can't ride itself."};
+	elseif( GetEquipmentByLayer( npc, 0x19 ) )
+		return error{"errortext":=npc.name+" is already mounted."};
+	endif
 
     var mount2 := CreateItemAtLocation( 5288, 1176, 0, 0x1F021, 1);
     mount2.color := mount.color;
@@ -101,12 +111,18 @@ function MountNPC(who, npc, mount)
     setobjproperty(mount2,"petmana",GetMana(mount));
     setobjproperty(mount2,"npctemplate",mount.npctemplate);
 
+    mount2.graphic := mounttype;
+    var seated := EquipItem(npc,mount2);
+    if( !seated )
+        DestroyItem(mount2);
+        return seated;
+    endif
+
             MoveObjectToLocation(mount, 5288 , 1176 , 0, "britannia", MOVEOBJECT_FORCELOCATION);
                 RevokePrivilege( mount, "invul" );
                 setobjproperty(mount,"guardkill",1);
                 mount.kill();
 
-    mount2.graphic := mounttype;
-    return EquipItem(npc,mount2);
+    return seated;
 
 endfunction

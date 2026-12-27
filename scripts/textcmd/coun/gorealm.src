@@ -86,11 +86,16 @@ program textcmd_gorealm( who, text )
 	endif
   else
 	var params := SplitWords( text );
-    if (len(params) < 3) // didn't pass Z
-        params[3] := GetMapInfo( CInt(params[1]), CInt(params[2]) ,CInt(params[3]));
-    endif
+	// 2026-12-24: without a realm it is the caller's own, without a Z the height of the land there
+	var realmname := params[4];
+	if (!realmname)
+		realmname := who.realm;
+	endif
+	if (len(params) < 3) // didn't pass Z
+		params[3] := GetMapInfo( CInt(params[1]), CInt(params[2]), realmname ).z;
+	endif
 
-	var res := MoveObjectToLocation( who, CInt(params[1]), CInt(params[2]), CInt(params[3]), params[4],MOVEOBJECT_FORCELOCATION );
+	var res := MoveObjectToLocation( who, CInt(params[1]), CInt(params[2]), CInt(params[3]), realmname, MOVEOBJECT_FORCELOCATION );
 
     if (!res)
         SendSysMessage( who, "Unable to go there: " + res.errortext );

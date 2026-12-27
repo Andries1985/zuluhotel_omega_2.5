@@ -5,9 +5,18 @@ use uo;
 include "include/attributes";
 
 program wipemods( who )
-	
-	SetStrengthMod(who, 0 );
-	SetDexterityMod(who, 0);
-	SetIntelligenceMod(who, 0);
+
+	// 2026-12-24: works on a target, as the synopsis says
+	SendSysMessage(who, "Remove the stat modifiers from whom?");
+	var targ := Target(who, TGTOPT_NOCHECK_LOS);
+	if (!targ.isa(POLCLASS_MOBILE))
+		SendSysMessage(who, "Canceled.");
+		return;
+	endif
+
+	SetStrengthMod(targ, 0 );
+	SetDexterityMod(targ, 0);
+	SetIntelligenceMod(targ, 0);
+	SendSysMessage(who, "Stat modifiers removed from "+targ.name+".");
 		
 endprogram

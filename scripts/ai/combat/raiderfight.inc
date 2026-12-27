@@ -107,15 +107,16 @@ function Fight( opponent )
       
 endfunction
 
+// 2026-12-24: only system events go in the mask, see fight.inc
 function EnableCombatEvents()
 
-    EnableEvents( SYSEVENT_ENGAGED + SYSEVENT_DAMAGED + EVID_PEACEMADE );
+    EnableEvents( SYSEVENT_ENGAGED + SYSEVENT_DAMAGED );
 
 endfunction
 
 function DisableCombatEvents()
 
-    DisableEvents( SYSEVENT_ENGAGED + SYSEVENT_DAMAGED + EVID_PEACEMADE );
+    DisableEvents( SYSEVENT_ENGAGED + SYSEVENT_DAMAGED );
 
 endfunction
 

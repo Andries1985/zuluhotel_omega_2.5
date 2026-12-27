@@ -115,7 +115,8 @@ function LockPickTheThing( caster , chest , lvl )
 		
 	else
 		PrintTextAbovePrivate( chest , "You fail to pick the lock." , caster );
-		SetObjProperty( caster , "#U" , ReadGameClock() + 30 );
+		// 2026-12-24: the wait is kept on the lock, where cast_unlock() above and lockpicking.src read it
+		SetObjProperty( chest , "#U" , ReadGameClock() + 30 );
 		PlaySoundEffect( chest ,SFX_SPELL_UNLOCK2 );
 		return 0;
 	endif

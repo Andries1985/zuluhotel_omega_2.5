@@ -437,12 +437,21 @@ function MakePoisonHistoryEntry(poisoned_by, level)
 	return entry;
 endfunction
 
-// Call this wherever a character actually gets poisoned (see SetPoison() in
-// scripts/include/dotempmods.inc) - records every poisoning, not just fatal ones.
+// Call this wherever a character actually gets poisoned (see
+// pkg/opt/summoning/processpoisonmod.src) - records every poisoning, not just fatal ones.
 function RecordCharacterPoisoning(mobile, poisoned_by, level)
 	if(!mobile or !mobile.isa(POLCLASS_MOBILE) or !mobile.acct)
 		return;
 	endif
+
+	// 2026-12-24: the same poisoner again within a minute stays one entry, this runs in combat.
+	var last_logged := GetObjProperty(mobile, "#PoisonLogged");
+	if(last_logged)
+		if(last_logged[1] == CStr(poisoned_by) and last_logged[2] + 60 > ReadGameClock())
+			return;
+		endif
+	endif
+	SetObjProperty(mobile, "#PoisonLogged", {CStr(poisoned_by), ReadGameClock()});
 
 	var acctname := CStr(mobile.acctname);
 	var df := OpenAdminPanelDataFile(acctname);

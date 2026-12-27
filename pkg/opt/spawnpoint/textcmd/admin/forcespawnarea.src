@@ -80,7 +80,13 @@ program textcmd_forcespawnarea(who, params)
         
         // Clear the next spawning timer to force immediate spawn
         EraseObjProperty(sp, PROPID_SPAWNPOINT_NEXT_SPAWNING);
-        
+
+        // 2026-12-24: a point controlled by trigger tiles only spawns when triggered (as in .forcespawn)
+        var pt_data := GetObjProperty(sp, PROPID_SPAWNPOINT_SETTING);
+        if (pt_data[15])
+            SetObjProperty(sp, "Triggered", 1);
+        endif
+
         // Start the checkpoint script directly
         Start_Script( ":spawnpoint:checkpoint", sp );
         

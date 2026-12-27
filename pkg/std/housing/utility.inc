@@ -1,5 +1,6 @@
 use polsys;
 use cfgfile;
+use storage;	// 2026-12-24: DropPetLoad
 
 include "setup";
 include "include/attributes";
@@ -34,7 +35,42 @@ function IsCowner( who, house )
 	endforeach
 	
 	return 0;
-	
+
+endfunction
+
+// 2026-12-24: 1 when who may manage this house (or static house sign) right now: the owner, staff and, unless owner_only
+// is set, a co-owner. The house signs ask it again after every window, target and text box.
+function MayManageHouse( who, house, owner_only := 0 )
+
+	if (!house)
+		return 0;
+	endif
+
+	if (who.cmdlevel >= 4)
+		return 1;
+	endif
+
+	if (owner_only)
+		if (CInt(GetObjProperty(house, "ownerserial")) == who.serial)
+			return 1;
+		endif
+		return 0;
+	endif
+
+	return IsCowner(who, house);
+
+endfunction
+
+// 2026-12-24: the same, and tells who when the answer is no.
+function StillManagesHouse( who, house, owner_only := 0 )
+
+	if (MayManageHouse(who, house, owner_only))
+		return 1;
+	endif
+
+	SendSysMessage(who, "You can't manage this house any more.", 3, 43);
+	return 0;
+
 endfunction
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -158,6 +194,15 @@ endif
 
 var what := Target(who, TGTOPT_NOCHECK_LOS+TGTOPT_HELPFUL);
 
+// 2026-12-24: rights and list are read after the target, the house can have changed hands meanwhile
+if (!StillManagesHouse(who, house))
+	return 0;
+endif
+friends := GetObjProperty(house, "Friends");
+if (!friends)
+	friends := {};
+endif
+
 if (!what.ip)
 	SendSySMessage(who, "You must select a player.");
 	return 0;
@@ -192,11 +237,17 @@ endfunction
 function RemoveFriendNew(who, house, friends, data)
 
 var allfriends := GetObjProperty(house, "Friends");
-var removed := SystemFindObjectBySerial(CInt(friends[data.keys[2]][1]), SYSFIND_SEARCH_OFFLINE_MOBILES);
+// 2026-12-24: goes by the serial on the list, so a character that was deleted can be taken off it too
+var removed_serial := CInt(friends[data.keys[2]][1]);
+if (!removed_serial)
+	SendSysMessage(who, "Select a friend first.", 3, 43);
+	return 0;
+endif
+var removed := SystemFindObjectBySerial(removed_serial, SYSFIND_SEARCH_OFFLINE_MOBILES);
 
 var i := 1;
 foreach person in allfriends
-	if (person[1] == removed.serial)
+	if (person[1] == removed_serial)
 		allfriends.erase(i);
 	endif
 	i := i + 1;;
@@ -204,7 +255,11 @@ endforeach
 
 SetObjProperty(house, "Friends", allfriends);
 
-SendSysMessage(who, ""+removed.name+" has been removed from the house friends list.", 3, 43);
+var removed_name := "A deleted character";
+if (removed)
+	removed_name := removed.name;
+endif
+SendSysMessage(who, ""+removed_name+" has been removed from the house friends list.", 3, 43);
 SendSysMessage(removed, "You have been removed from "+who.name+" house friends list.", 3, 43); 
 
 
@@ -443,17 +498,18 @@ function GetAccountHouseCount(who)
 		var chr := account.GetCharacter(i);
 		if (chr)
 			var houses := GetObjProperty(chr, "Houses");
-			var slot_count := 0;
+			// 2026-12-24: only houses that still stand; the list can hold serials of removed ones
 			if (houses)
-				slot_count := houses.size();
-				total := total + slot_count;
+				foreach house_serial in houses
+					if (SystemFindObjectBySerial(CInt(house_serial)))
+						total := total + 1;
+					endif
+				endforeach
 			endif
-			Print("[houselimit][debug] account '" + CStr(who.acctname) + "' slot " + CStr(i) + " -> character '" + CStr(chr.name) + "' has " + CStr(slot_count) + " house(s)");
 		endif
-		SleepMS(2);
+		// 2026-12-24: no pause in here, a caller counts and writes the new house in one critical part
 	endfor
 
-	Print("[houselimit][debug] account '" + CStr(who.acctname) + "' total house count = " + CStr(total));
 	return total;
 endfunction
 
@@ -461,18 +517,161 @@ endfunction
 // city/dungeon/shrine/graveyard cmdlevel<4 gate in housedeed.src.
 function IsAccountAtHouseLimit(who)
 	if (who.cmdlevel >= 4)
-		Print("[houselimit][debug] who '" + CStr(who.name) + "' cmdlevel>=4, exempt from house limit");
 		return 0;
 	endif
 
 	var count := GetAccountHouseCount(who);
 	if (count >= MAX_HOUSES_PER_ACCOUNT)
-		Print("[houselimit][debug] who '" + CStr(who.name) + "' at limit (" + CStr(count) + "/" + CStr(MAX_HOUSES_PER_ACCOUNT) + ") - DENY");
 		return 1;
 	endif
 
-	Print("[houselimit][debug] who '" + CStr(who.name) + "' (" + CStr(count) + "/" + CStr(MAX_HOUSES_PER_ACCOUNT) + ") - allow");
 	return 0;
+endfunction
+
+/////////////////////////////////////////////////////////////////////////////////////////////
+// 2026-12-24: house transfers, for the house signs and the static house signs. The new owner has to agree. Until then
+// the old owner keeps the house, and the offer is only a mark on it: using the sign, offering the house again or
+// demolishing it takes the mark away, and an answer without it does nothing.
+/////////////////////////////////////////////////////////////////////////////////////////////
+const HOUSE_OFFER_SECONDS := 60;
+
+// The reason why who can't hand this house to newowner right now, "" when nothing is in the way.
+function HouseTransferRefusal(who, newowner, house)
+	if (!house)
+		return "That house is gone.";
+	elseif (!MayManageHouse(who, house, 1))
+		return "That house has another owner now.";
+	elseif (GetObjProperty(house, "#Demolishing"))
+		return "That house is being demolished.";
+	elseif (!newowner)
+		return "There is nobody to give the house to.";
+	elseif (!newowner.acctname)
+		return "You can only give a house to a player.";
+	elseif (CInt(GetObjProperty(house, "ownerserial")) == newowner.serial)
+		return newowner.name + " owns that house already.";
+	elseif (IsAccountAtHouseLimit(newowner))
+		return newowner.name + " already owns the maximum of " + CStr(MAX_HOUSES_PER_ACCOUNT) + " houses on their account.";
+	endif
+
+	return "";
+endfunction
+
+// Takes an open offer off the house, and says so. Called whenever the house is managed through its sign.
+function WithdrawHouseOffer(who, house)
+	if (GetObjProperty(house, "#TransferOffer"))
+		EraseObjProperty(house, "#TransferOffer");
+		SendSysMessage(who, "The offer to transfer this house has been withdrawn.", 3, 43);
+	endif
+endfunction
+
+// Asks newowner and hands the house over. Returns 1 when the house has changed hands, else 0; both sides are told.
+function TransferHouse(who, newowner, house)
+
+	var refusal := HouseTransferRefusal(who, newowner, house);
+	if (!refusal)
+		if (CInt(GetObjProperty(newowner, "#HouseOfferUntil")) > ReadGameClock())
+			refusal := newowner.name + " is already being asked about a house.";
+		endif
+	endif
+	if (refusal)
+		SendSysMessage(who, refusal, 3, 43);
+		return 0;
+	endif
+
+	var owner_before := CInt(GetObjProperty(house, "ownerserial"));
+	var guild_before := CInt(GetObjProperty(house, "GuildHouse"));
+	var newowner_name := newowner.name;
+
+	// staff who take a house over themselves need no question
+	var ask_first := (newowner.serial != who.serial);
+	var offer_id := GetPid();
+	var offered_at := ReadGameClock();
+	var said_yes := 0;
+
+	if (ask_first)
+		SetObjProperty(house, "#TransferOffer", offer_id);
+		SetObjProperty(newowner, "#HouseOfferUntil", offered_at + HOUSE_OFFER_SECONDS);
+		SendSysMessage(who, "Waiting for " + newowner_name + " to accept the house. Using the house sign withdraws the offer.", 3, 53);
+
+		var offer_layout := {
+			"nodispose",
+			"page 0",
+			"resizepic 30 30 5054 400 141",
+			"gumppictiled 41 41 378 119 2624",
+			"checkertrans 40 40 380 121",
+			"htmlgump 40 45 381 85 0 0 0",
+			"button 50 133 4023 4025 1 0 1",
+			"button 380 133 4017 4019 1 0 0"
+		};
+		var offer_text := {
+			"<basefont color=\"#FFFFFF\"><center>" + who.name + " wants to give you the house at " + house.x + ", " + house.y + ". It counts for your house limit. Do you accept it?</center></basefont>"
+		};
+
+		// closes the question when the time is up; no answer is a no
+		Start_Script(":gumps:scripts/autoClose/autoClose", array{newowner, offer_id, HOUSE_OFFER_SECONDS, 0});
+		var offer_answer := SendDialogGump(newowner, offer_layout, offer_text);
+		if (offer_answer)
+			if (offer_answer[0] == 1)
+				said_yes := 1;
+			endif
+		endif
+		EraseObjProperty(newowner, "#HouseOfferUntil");
+	endif
+
+	// everything is asked again here, in one go with the change of owner
+	Set_Critical(1);
+	if (ask_first)
+		if (!house)
+			refusal := "That house is gone.";
+		elseif (CInt(GetObjProperty(house, "#TransferOffer")) != offer_id)
+			refusal := "The offer of that house has been withdrawn.";
+		else
+			EraseObjProperty(house, "#TransferOffer");
+			if (!said_yes)
+				refusal := newowner_name + " did not accept the house.";
+			elseif ((ReadGameClock() - offered_at) > (HOUSE_OFFER_SECONDS + 5))
+				refusal := "The answer came too late.";
+			elseif (!who.connected)
+				refusal := "The owner of the house has left.";
+			elseif (CInt(GetObjProperty(house, "ownerserial")) != owner_before or CInt(GetObjProperty(house, "GuildHouse")) != guild_before)
+				refusal := "Something about that house has changed. It has to be offered again.";
+			endif
+		endif
+	endif
+	if (!refusal)
+		refusal := HouseTransferRefusal(who, newowner, house);
+	endif
+	if (!refusal)
+		SetObjProperty(house, "ownerserial", newowner.serial);
+		SetObjProperty(house, "owneracct", newowner.acctname);
+		if (!house.isa(POLCLASS_MULTI))
+			SetObjProperty(house, "ownername", newowner_name);	// a static house shows it on its sign
+		endif
+		ClearHouseAccess(house);
+		RemoveHouseFromCharacter(SystemFindObjectBySerial(owner_before, SYSFIND_SEARCH_OFFLINE_MOBILES), house.serial);
+		AddHouseToCharacter(newowner, house.serial);
+	endif
+	Set_Critical(0);
+
+	if (refusal)
+		SendSysMessage(who, refusal, 3, 43);
+		SendSysMessage(newowner, refusal, 3, 43);
+		return 0;
+	endif
+
+	SendSysMessage(newowner, "House transfer was successful.", 3, 53);
+	SendSysMessage(newowner, "It would be wise to change the locks soon.", 3, 53);
+	return 1;
+
+endfunction
+
+// 2026-12-24: a new owner starts without the friends, co-owners and bans of the old one.
+function ClearHouseAccess(house)
+	SetObjProperty(house, "Friends", {});
+	var i;
+	for (i := 1; i <= MAX_BANNED; i := i + 1)
+		EraseObjProperty(house, "Banned" + i);
+	endfor
 endfunction
 
 function RegisterHouseType(deed, house)
@@ -507,10 +706,44 @@ function PopulateConfiscatedPetTicket(ticket, owner_serial, pet)
 	return fine;
 endfunction
 
+// 2026-12-24: puts what a pet carries for its owner on the ground where it stands: the contents of its
+// storage box (include/npcbackpacks) and, for a pack horse or llama, of its own backpack. Called before a
+// pet is moved away and killed.
+function DropPetLoad(pet)
+	var petloads := array;
+	var pet_storage := FindStorageArea("Tamed Storage");
+	if(pet_storage)
+		petloads.append(FindRootItemInStorageArea(pet_storage, "Bankbox  " + Hex(pet.serial)));
+	endif
+	if(pet.graphic == 0x123 or pet.graphic == 0x124)
+		petloads.append(pet.backpack);
+	endif
+
+	var dropped := 0;
+	foreach petload in petloads
+		if(petload)
+			var carried := EnumerateItemsInContainer(petload, ENUMERATE_ROOT_ONLY);
+			foreach carrieditem in carried
+				if(MoveObjectToLocation(carrieditem, pet.x, pet.y, pet.z, pet.realm, MOVEOBJECT_FORCELOCATION))
+					dropped := dropped + 1;
+				endif
+			endforeach
+		endif
+	endforeach
+
+	if(dropped)
+		SendSysMessage(SystemFindObjectBySerial(CInt(GetObjProperty(pet, "master"))), pet.name + " drops what it was carrying.");
+	endif
+
+	return dropped;
+endfunction
+
 function KillConfiscatedPet(pet)
 	if(!pet)
 		return;
 	endif
+
+	DropPetLoad(pet);	// 2026-12-24: the ticket brings back the animal only, not what it carried
 
 	MoveObjectToLocation(pet, 5288, 1176, 0, "britannia", MOVEOBJECT_FORCELOCATION);
 	SetObjProperty(pet, "guardkill", 1);

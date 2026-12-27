@@ -16,7 +16,7 @@ var layout3 := {
 "text     30  0  910 0 ",
 "text    410  0  910 1 ",
 
-"button  508 0 4011 4013 1 0 1", //modify notes button
+"button  508 0 4011 4013 1 0 20", //modify notes button (2026-12-24: not 1, a right-click close comes back as 1)
 
 "textentry 30 30 500 20 910 2 2",
 "textentry 30 50 500 20 910 3 3",
@@ -65,13 +65,14 @@ if(note)
 endif
 var whataction := SendDialogGump( character, layout3, testdata );
 
-if (whataction[0]<>1) return; endif
+if (whataction[0]<>20) return; endif
 
 var subnote, i;
 
 note :="";
 
-For (i:=2; i<=12; i:=i+1)
+// 2026-12-24: the 12 lines are entries 2 to 13; an empty note is saved too, so a note can be cleared
+For (i:=2; i<=13; i:=i+1)
 subnote:=whataction[i];
 subnote[1, Find(subnote, ": ", 1)+1]:="";
 If (subnote<>"")
@@ -79,10 +80,8 @@ note:=note+" "+subnote;
 EndIf
 EndFor
 
-if(note)
-	acc.setprop("Notes", note);
-	RecordAccountNote(acc, note, ADMINPANEL_INITIATOR_STAFF);
-endif
+acc.setprop("Notes", note);
+RecordAccountNote(acc, note, ADMINPANEL_INITIATOR_STAFF);
 LogCommand(character, GetProcess(GetPid()).name, who.name+"/"+who.serial, "Set Note: "+note);
 return;
 

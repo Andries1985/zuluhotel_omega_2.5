@@ -102,9 +102,10 @@ program cast_kill( parms )
 	var instantkill := Cint( magery * multiplier / 3 );
 	
 	if( protection )
-		instantkill := instantkill - Cint( instantkill * protection * 0.25 );
-		if( instantkill < 1 )
-			instantkill := 1;
+		// 2026-12-24: necro protection is a percentage (100 or more leaves no instant kill)
+		instantkill := Cint( instantkill * ( 100 - protection ) / 100 );
+		if( instantkill < 0 )
+			instantkill := 0;
 		endif
 	endif
 	

@@ -1,3 +1,7 @@
+// 2026-12-24: the weapons of the opponent that were copied last
+var copied_handone := 0;
+var copied_handtwo := 0;
+
 function process_combat_event(ev)
 
 	if (spellcast)
@@ -6,11 +10,13 @@ function process_combat_event(ev)
 
         if (ev.type == SYSEVENT_DAMAGED)
 			if ( (spellcast) and ( GetHP(me) < (GetStrength(me)/2)) and !(GetObjProperty( me , "Type" ) == "Undead" ) )
+			    if (MayHealItself(me)) // 2026-12-24: at most every 10 seconds
 				CastSpell(me,me,"gheal");
 				if( me.poisoned )
 					CastSpell(me,me,"cure");
 					CastSpell(me,ev.source,"poison");
 				endif
+			    endif
 			endif
                         if ((GetHP(me) * 100/GetmaxHP(me)) < flee_point)
 				EraseObjProperty(me,"#flees");
@@ -28,14 +34,18 @@ function in_combat_event_loop(opponent)
 	var yourweaponone := GetEquipmentByLayer( opponent,  LAYER_HAND1 );
 	var yourweapontwo := GetEquipmentByLayer( opponent,  LAYER_HAND2 );
 
-	if ( 	(myweaponone.objtype != yourweaponone.objtype) or
-		(myweapontwo.objtype != yourweapontwo.objtype) )
+	// 2026-12-24: copy only when the opponent changed weapons. What it could not put on itself
+	// never matched, and was made again every round.
+	if ( 	(cint(yourweaponone.objtype) != copied_handone) or
+		(cint(yourweapontwo.objtype) != copied_handtwo) )
+			copied_handone := cint(yourweaponone.objtype);
+			copied_handtwo := cint(yourweapontwo.objtype);
 			DestroyItem(myweaponone);
 			DestroyItem(myweapontwo);
 			myweaponone := CreateItemInContainer(me.backpack, cint(yourweaponone.objtype),1);
 			myweapontwo := CreateItemInContainer(me.backpack, cint(yourweapontwo.objtype),1);
-			EquipItem(me, myweaponone);
-			EquipItem(me, myweapontwo);
+			if (!EquipItem(me, myweaponone)) DestroyItem(myweaponone); endif
+			if (!EquipItem(me, myweapontwo)) DestroyItem(myweapontwo); endif
 			myweaponone.dmg_mod := 10;
 			myweapontwo.dmg_mod := 10;
 			setobjproperty(myweaponone,"noloot",1);
@@ -128,6 +138,11 @@ function prepare_for_fight(opponent)
 	endforeach
 	me.criminal := 0;
 	var oldprio := set_priority(50);
+
+	it := GetEquipmentByLayer( opponent, LAYER_HAND1 );
+	copied_handone := cint(it.objtype);
+	it := GetEquipmentByLayer( opponent, LAYER_HAND2 );
+	copied_handtwo := cint(it.objtype);
 
 	var weaponone := GetEquipmentByLayer( me,  LAYER_HAND1 );
 	weaponone.dmg_mod := 10;

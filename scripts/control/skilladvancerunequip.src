@@ -74,7 +74,7 @@ program unequip( who, it )
 	endif
 
 	if (GetObjProperty( it , "OfBlackrock" ) )
-		who.mana := 0;
+		SetMana( who, 0 );	// 2026-12-24: a mobile has no mana member
 	endif
 
 	EraseObjProperty( it , "EquippedAlready" );
@@ -253,7 +253,13 @@ function UndoImmunity( who , item )
 					j := j + 1;
 				endwhile
 				
-				if( Cint( GetObjProperty( who , prots[i] ) ) == protlvl )
+				// 2026-12-24: a Warrior for Hire carries at most 85 of these (cap in skilladvancerequip.src),
+				// so its value is compared with the capped level
+				var worn_level := protlvl;
+				if( who.npctemplate == "warriorforhire" and worn_level > 85 and prots[i] in elementalprots )
+					worn_level := 85;
+				endif
+				if( Cint( GetObjProperty( who , prots[i] ) ) == worn_level )
 					var maxx := 0;
 					var minn := 0;
 					
@@ -306,43 +312,28 @@ endfunction
 
 function UndoProt( who , item )
 
-	var equipped_matrix := GetObjProperty( who , "ProtectionMatrix" );
-	if( !equipped_matrix )
-		equipped_matrix := {};
-	endif
-
+	// 2026-12-24: the same as UndoProt() in skilladvancerequip.src: when the item taken off was the active
+	// one, another worn item with the same charges takes over
 	var prots := { "PoisonImmunity",
 			 "MagicImmunity",
 			 "SpellReflect" };
-			 
-	var i;
-	for( i := 1 ; i <= len(prots) ; i := i + 1 )
-		if( GetObjProperty( item , prots[i] ) )
-			var new_prot_vector := {};
-			if( !equipped_matrix[i] )
-				equipped_matrix[i] := {};
+
+	foreach prot in prots
+		if( GetObjProperty( item , prot ) )
+			if( GetObjProperty( who , prot ) == item.serial )
+				EraseObjProperty( who , prot );
+				foreach thing in ListEquippedItems( who )
+					if( GetObjProperty( thing , prot ) )
+						if( thing != item )
+							SetObjProperty( who , prot , thing.serial );
+							break;
+						endif
+					endif
+				endforeach
 			endif
-			
-			foreach serial in (equipped_matrix[i])
-				if( serial != item.serial )
-					new_prot_vector.append( serial );
-				endif
-			endforeach
-			
-			if( len(new_prot_vector) )
-				if( GetObjProperty( who , prots[i] ) == item.serial )
-					SetObjProperty( who , prots[i] , cint(new_prot_vector[len(new_prot_vector)]) );
-				endif
-			else
-				EraseObjProperty( who , prots[i] );
-			endif
-			
-			equipped_matrix[i] := new_prot_vector;
 		endif
-	endfor
-	
-	SetObjProperty( who , "ProtectionMatrix" , equipped_matrix );
-	
+	endforeach
+
 endfunction
 
 function GetMaxGain(item)

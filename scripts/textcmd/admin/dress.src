@@ -25,6 +25,13 @@ program Dress (mstr, text)
 	LogCommand(mstr, GetProcess(GetPid()).name, me.name+"/"+me.serial, text);
 	text := lower(text);
 
+	// 2026-12-24: the class word is checked before anything is taken off
+	if (!(text in {"poor", "rich", "warrior", "mage"}))
+		SendSysMessage(mstr,"Current Classes are:");
+		SendSysMessage(mstr,"Poor, Rich, Warrior, Mage");
+		return;
+	endif
+
 	var beard := GetEquipmentByLayer( me, LAYER_BEARD );
 	DestroyItem( beard );
 	var hair := GetEquipmentByLayer( me, LAYER_HAIR );
@@ -59,9 +66,6 @@ program Dress (mstr, text)
 		DressMage(me,gender);
 		return;
 	endif
-
-	SendSysMessage(mstr,"Current Classes are:");
-	SendSysMessage(mstr,"Poor, Rich, Warrior, Mage");
 
 endprogram
 
@@ -322,7 +326,7 @@ function DressWar(me,gender)
 	case (Random(5))
 	0:
 		//leather
-		if (GetStrength(me) < 60)
+		if (me.npctemplate and GetStrength(me) < 60)
 			SetBaseStrength(me, 60);
 		endif
 		item := 0x13C7;		//LeatherGorget
@@ -359,7 +363,7 @@ function DressWar(me,gender)
 		endif
 	1:
 		//studded
-		if (GetStrength(me) < 70)
+		if (me.npctemplate and GetStrength(me) < 70)
 			SetBaseStrength(me, 70);
 		endif
 		item := 0x13D6;		//StuddedGorget
@@ -401,7 +405,7 @@ function DressWar(me,gender)
 		endif
 	2:
 		//ring
-		if (GetStrength(me) < 80)
+		if (me.npctemplate and GetStrength(me) < 80)
 			SetBaseStrength(me, 80);
 		endif
 		item := 0x13ec;		//RingmailTunic
@@ -431,7 +435,7 @@ function DressWar(me,gender)
 
 	3:
 		//chain
-		if (GetStrength(me) < 90)
+		if (me.npctemplate and GetStrength(me) < 90)
 			SetBaseStrength(me, 90);
 		endif
 		item := 0x13BB;		//ChainmailCoif
@@ -452,7 +456,10 @@ function DressWar(me,gender)
 
 	4:
 		//plate
-		me.setstr(100);
+		// 2026-12-24: strong enough to wear plate; a player's own strength stays as it is
+		if (me.npctemplate and GetStrength(me) < 100)
+			SetBaseStrength(me, 100);
+		endif
 		item := 0x1410;		//PlatemailArms
 		CreateAndEquip(me,item,0);
 		item := 0x1411;		//PlatemailLegs

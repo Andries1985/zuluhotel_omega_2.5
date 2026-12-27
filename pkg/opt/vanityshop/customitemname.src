@@ -17,6 +17,7 @@ program CustomItemName (who, soulpen)
 		SendSysMessage(who, "The Soul Pen disintegrates in your hands!", color:= 814);
 		PlayObjectCenteredEffectEX( who, 0x377A, 1, 15, soulpen.color, 3);
 		DestroyItem(soulpen);
+		return;	// 2026-12-24: an empty pen does nothing any more
 	endif
 
 	SendSysMessage(who, "Select the item you'd like to rename.", color:= 814);
@@ -33,6 +34,14 @@ program CustomItemName (who, soulpen)
 
 	if (!item.isa(POLCLASS_ITEM))
 		SendSysmessage( who, "You can only rename items!" );
+		Releaseitem(soulpen);
+		Releaseitem(item);
+		return;
+	endif
+
+	// 2026-12-24: the pen is for single items, not for coins, reagents and other things that stack
+	if (item.stackable)
+		SendSysmessage( who, "You can not rename things that stack!" );
 		Releaseitem(soulpen);
 		Releaseitem(item);
 		return;

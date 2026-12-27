@@ -1,10 +1,25 @@
 // Deed to a Warrior for Hire: creates the mercenary at the player's feet and binds it to them.
 use uo;
+use os;
+
+include "include/itemutil";	// IsInOwnPack
 
 program warriorforhire(who, deed)
 
+	// 2026-12-24: a deed works for the one who carries it
+	if (!IsInOwnPack(who, deed))
+		SendSysMessage(who, "That has to be in your backpack.");
+		return;
+	endif
+	if (!ReserveItem(deed))
+		return;
+	endif
+
+	// 2026-12-24: one deed, one living warrior: nothing comes between the check and the new henchman
+	set_critical(1);
 	var hme := SystemFindObjectBySerial(CInt(GetObjProperty(who, "henchman")));
 	if (hme)
+		set_critical(0);
 		SendSysMessage(who, "You already have a henchman");
 		return;
 	endif
@@ -20,5 +35,6 @@ program warriorforhire(who, deed)
 	else
 		SendSysMessage(who, "Can't place here.");
 	endif
+	set_critical(0);
 
 endprogram

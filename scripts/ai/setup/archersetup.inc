@@ -27,6 +27,7 @@ if (!me.backpack)
 	if (npccfg[me.npctemplate].colorrange)
 		var parms := splitwords(npccfg[me.npctemplate].colorrange);
 		me.color := Random(cint(parms[2]) - cint(parms[1]))+cint(parms[1]);
+		me.truecolor := me.color; // 2026-12-24: its own colour, so a dispel leaves it
 		setobjproperty(me,"color",me.color);
 	endif
 	if (npccfg[me.npctemplate].dress)
@@ -77,4 +78,73 @@ if (!me.backpack)
 
 //	MagicalEquip(me);
 
+elseif (npccfg[me.npctemplate].ammotype)
+	// 2026-12-24: on every later start of the AI: find the ammunition it was given at the first one
+	ammotype := npccfg[me.npctemplate].ammotype;
+	theammo := FindObjtypeInContainer(me.backpack, CInt(ammotype));
 endif
+
+// 2026-12-24: it puts what it holds in its own pack and remembers it. The property is saved, so the
+// weapon is taken back after an AI or server restart too; modsetup.inc hands out no other meanwhile.
+function StowWeapons()
+
+	var stowed := {};
+	var held := GetEquipmentByLayer(me, LAYER_HAND1);
+	if (held)
+		if (MoveItemToContainer(held, me.backpack))
+			stowed.append(held.serial);
+		endif
+	endif
+	held := GetEquipmentByLayer(me, LAYER_HAND2);
+	if (held)
+		if (MoveItemToContainer(held, me.backpack))
+			stowed.append(held.serial);
+		endif
+	endif
+
+	if (len(stowed))
+		SetObjProperty(me, "StowedWeapons", stowed);
+	endif
+
+endfunction
+
+// Takes the stowed weapons back in hand. meleeweapon: objtype of what it held meanwhile, if anything
+function TakeStowedWeapons(meleeweapon := 0)
+
+	var held;
+	if (meleeweapon)
+		held := GetEquipmentByLayer(me, LAYER_HAND1);
+		if (held.objtype == meleeweapon)
+			MoveItemToContainer(held, me.backpack);
+		endif
+		held := GetEquipmentByLayer(me, LAYER_HAND2);
+		if (held.objtype == meleeweapon)
+			MoveItemToContainer(held, me.backpack);
+		endif
+	endif
+
+	var stowed := GetObjProperty(me, "StowedWeapons");
+	EraseObjProperty(me, "StowedWeapons");
+	if (stowed)
+		foreach stowed_serial in stowed
+			held := SystemFindObjectBySerial(CInt(stowed_serial));
+			if (held.container.serial == me.backpack.serial)
+				EquipItem(me, held);
+			endif
+		endforeach
+	endif
+
+endfunction
+
+// Cornered: stows its bow and fights with one melee weapon, made once and kept in its pack
+function DrawMeleeWeapon(meleeweapon)
+
+	StowWeapons();
+	var blade := FindObjtypeInContainer(me.backpack, meleeweapon);
+	if (!blade)
+		blade := CreateItemInInventory(me.backpack, meleeweapon, 1);
+	endif
+	SetObjProperty(blade, "noloot", 1);
+	EquipItem(me, blade);
+
+endfunction

@@ -49,7 +49,7 @@ program OnUse_RPerFactionStone(who)
                 "radio 920 827 11410 11402 0 800",                             // Mystic Archer
                 "radio 920 852 11410 11402 0 900",                             // Bladesinger
 
-                "button 926 955 249 248 1 0 1"                                // Okay button
+                "button 926 955 249 248 1 0 7"                                // Okay button
             };
 
         var gfdata := {
@@ -78,8 +78,8 @@ program OnUse_RPerFactionStone(who)
             return;
         endif
 
-        // Okay button wasn't pressed
-        if (gump[0] != 1)
+        // Okay button wasn't pressed (2026-12-24: 7, a right-click close with a class ticked comes back as 1)
+        if (gump[0] != 7)
             SendSysMessage( who, "Canceled.", FONT_NORMAL, 2595 );
             return 0;
         endif
@@ -121,7 +121,9 @@ program OnUse_RPerFactionStone(who)
             900:    selectedclass := SetObjProperty(who, "RPerStartClass", "Bladesinger" );
                     classid := CLASSEID_BLADESINGER;
                     createRPerBladesingerBag(who.backpack);
-            default: selectedclass := "The player must have canceled the gump without doing anything";
+            default: // 2026-12-24: OKAY without a class picked changes nothing
+                    SendSysMessage( who, "Pick a starting class first.", FONT_NORMAL, 2595 );
+                    return;
         endcase
 
         var i;

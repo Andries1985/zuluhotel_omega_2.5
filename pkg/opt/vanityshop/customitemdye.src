@@ -7,17 +7,22 @@ use uo;
 use polsys;
 
 include "include/client";
-include ":gumps:yesno";
+include ":gumps:include/gumps";
+
+const BTN_DYE_IT := 1;
 
 program CustomItemDye (who, omegadye)
 
-	ReserveItem(omegadye);
+	if(!ReserveItem(omegadye))
+		return;
+	endif
 
 	var charges := GetObjProperty(omegadye, "charges");
 	if(charges < 1)
 		SendSysMessage(who, "The Omega Dye disintegrates in your hands!", color:= 814);
 		PlayObjectCenteredEffectEX( who, 0x377A, 1, 15, omegadye.color, 3);
 		DestroyItem(omegadye);
+		return;	// 2026-12-24: an empty dye does nothing any more
 	endif
 
 	SendSysMessage(who, "Select the color you'd like to use.", color:= 319);
@@ -62,26 +67,70 @@ program CustomItemDye (who, omegadye)
 		return;
 	endif
 
-	var old_color := item.color;
-	item.color := new_color;
+	// 2026-12-24: the item is held while the question is open, and is only dyed after the answer
+	if (!ReserveItem(item))
+		SendSysmessage( who, "That item is being used." );
+		Releaseitem(omegadye);
+		return;
+	endif
+
+	var dye_it := ConfirmDye(who, item, new_color);
+
+	if (!item)
+		Releaseitem(omegadye);
+		return;
+	endif
+
+	if (dye_it and item.container != who.backpack)
+		SendSysmessage( who, "You can only dye items in your backpack!" );
+		dye_it := 0;
+	endif
+
+	if (!dye_it)
+		SendSysMessage(who, "Canceled");
+		Releaseitem(omegadye);
+		Releaseitem(item);
+		return;
+	endif
+
+	var dye_hue := omegadye.color;
 	charges -= 1;
 	SetObjProperty(omegadye, "charges", charges);
+	item.color := new_color;
+	IncRevision(item);
 
-	if (YesNo(who, "Are you sure about the color change?"))
-		if (charges)
-			SendSysMessage(who, "You use some of the Omega Dye's power, there's still "+charges+" charges left.", color:= 814);
-		else
-			SendSysMessage(who, "You use the last of the Omega Dye's power and it disintegrates in your hands!", color:= 814);
-			DestroyItem(omegadye);
-		endif
-		PlayObjectCenteredEffectEX( who, 0x377A, 1, 15, omegadye.color, 3);
+	PlayObjectCenteredEffectEX( who, 0x377A, 1, 15, dye_hue, 3);
+	if (charges > 0)
+		SendSysMessage(who, "You use some of the Omega Dye's power, there's still "+charges+" charges left.", color:= 814);
+		IncRevision(omegadye);
+		Releaseitem(omegadye);
 	else
-		charges += 1;
-		SetObjProperty(omegadye, "charges", charges);
-		item.color := old_color;
+		SendSysMessage(who, "You use the last of the Omega Dye's power and it disintegrates in your hands!", color:= 814);
+		DestroyItem(omegadye);
 	endif
-	IncRevision(omegadye);
-	Releaseitem(omegadye);
 	Releaseitem(item);
 
 endprogram
+
+// Shows the item as it is and as it will be, and returns 1 when the player wants the new color.
+function ConfirmDye(who, item, new_color)
+
+	var gump := GFCreateGump(200, 150);
+	GFResizePic(gump, 0, 0, 9270, 300, 200);
+	GFResizePic(gump, 10, 10, 9350, 280, 180);
+
+	GFTextLine(gump, 30, 20, 0, "Are you sure about the color change?");
+	GFTextLine(gump, 60, 45, 0, "Now");
+	GFTextLine(gump, 190, 45, 0, "After");
+	GFTilePic(gump, 50, 75, item.graphic, item.color);
+	GFTilePic(gump, 180, 75, item.graphic, new_color);
+
+	GFAddButton(gump, 50, 158, 4005, 4007, GF_CLOSE_BTN, BTN_DYE_IT);
+	GFTextLine(gump, 85, 158, 0, "Dye it");
+	GFAddButton(gump, 180, 158, 4017, 4019, GF_CLOSE_BTN, 0);
+	GFTextLine(gump, 215, 158, 0, "Cancel");
+
+	var result := GFSendGump(who, gump);
+	return (CInt(result[0]) == BTN_DYE_IT);
+
+endfunction

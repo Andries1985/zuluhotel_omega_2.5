@@ -51,6 +51,7 @@ program use_bandages ( parms )
 	var patient := parms[2];
 	var bandages := parms[3];
 	Attach(who);
+	ReserveItem( bandages );	// 2026-12-24: they stay where they are until this script ends
 
 	vet := GetEffectiveSkill( who , SKILLID_VETERINARY );
 	animallore := GetEffectiveSkill( who , SKILLID_ANIMALLORE );
@@ -74,6 +75,42 @@ program use_bandages ( parms )
 	endif
 
 endprogram
+
+
+// 2026-12-24: takes the bandages after the delay and before the roll. Returns 0, and tells the vet, when they
+// are no longer there.
+function UseUpBandages( who , bandages , amount )
+
+	var taken := 0;
+	if( CInt( bandages.amount ) >= amount )
+		taken := SubtractAmount( bandages , amount );
+	endif
+	if( !taken )
+		SendSysMessage( who , "You no longer have enough bandages." );
+		return 0;
+	endif
+
+	CreateItemInBackpack( who , BLOODY_BANDAGE , amount );
+	return 1;
+
+endfunction
+
+
+// 2026-12-24: the corpse is destroyed when the creature gets up, so what lies in it (a pack animal's load) goes
+// on the ground first.
+function DropCorpseLoad( corpse , who )
+
+	var dropped := 0;
+	foreach load_item in EnumerateItemsInContainer( corpse , ENUMERATE_ROOT_ONLY )
+		if( MoveObjectToLocation( load_item , corpse.x , corpse.y , corpse.z , corpse.realm , MOVEOBJECT_FORCELOCATION ) )
+			dropped := dropped + 1;
+		endif
+	endforeach
+	if( dropped )
+		SendSysMessage( who , "What the creature carried is on the ground." );
+	endif
+
+endfunction
 
 
 function TryToCure( who , patient , bandages )
@@ -118,6 +155,11 @@ function TryToCure( who , patient , bandages )
 		return;
 	endif
 
+	if( !UseUpBandages( who , bandages , BANDAGES_TO_CURE ) )
+		EraseObjProperty(who,"DoingVet");
+		return;
+	endif
+
 	var plvl 	:= PoisonLevel( patient );
 	var diff 	:= cint(plvl * 20 + 15);
 	var points 	:= diff * POINTS_MULTIPLIER;
@@ -130,9 +172,6 @@ function TryToCure( who , patient , bandages )
 	else
 		SendSysmessage( who , "You couldn't cure the creature." );
 	endif
-
-	SubtractAmount( bandages , BANDAGES_TO_CURE );
-	CreateItemInBackpack( who , BLOODY_BANDAGE , BANDAGES_TO_CURE );
 
 endfunction
 
@@ -203,6 +242,10 @@ function TryToHeal( who , patient , bandages )
 		return 0;
 	endif
 
+	if( !UseUpBandages( who , bandages , BANDAGES_TO_HEAL ) )
+		return;
+	endif
+
 	var diff 	:= cint(GetMaxHP(patient) - GetHP(patient));
 
 	var points 	:= diff * POINTS_MULTIPLIER;
@@ -262,9 +305,6 @@ function TryToHeal( who , patient , bandages )
 	else
 		SendSysmessage( who , "You couldn't heal the creature." );
 	endif
-
-	SubtractAmount( bandages , BANDAGES_TO_HEAL );
-	CreateItemInBackpack( who , BLOODY_BANDAGE , BANDAGES_TO_HEAL );
 
 endfunction
 
@@ -349,6 +389,12 @@ function ResAnimal( who , patient , bandages )
 		return;
 	endif
 
+	// Patch 1.1.5: uses the BANDAGES_TO_RES it asks for; it used to take BANDAGES_TO_HEAL (1).
+	if( !UseUpBandages( who , bandages , BANDAGES_TO_RES ) )
+		EraseObjProperty(patient, "#Ressing");
+		return;
+	endif
+
 	// A ranger's level makes the roll easier, as in taming (Patch 1.1.5). The vet needed to try is unchanged.
 	var diff := tameat + 10 - ( RANGER_LEVEL_TAME_BONUS * CInt(ranger) );
 	var points 	:= tameat * POINTS_MULTIPLIER;
@@ -367,9 +413,13 @@ function ResAnimal( who , patient , bandages )
 		var npc := CreateNPCFromTemplate(GetObjProperty(patient, "npctemplate"), patient.x, patient.y, patient.z, 0, patient.realm);
 			if (npc)
 				var color := getobjproperty(patient,"color");
+				DropCorpseLoad(patient, who);
 				DestroyItem(patient);
 				SetObjProperty(npc, "nocut", 1);
-				SetObjProperty(npc, "noloot", 1);
+				// 2026-12-24: not a pack horse or llama, its corpse has to keep the load
+				if(npc.graphic != 0x123 and npc.graphic != 0x124)
+					SetObjProperty(npc, "noloot", 1);
+				endif
 				SetObjProperty(npc, "VetResed", 1);
 				if(color != npc.color)
 					npc.color := color;
@@ -398,9 +448,13 @@ function ResAnimal( who , patient , bandages )
 		var npc := CreateNPCFromTemplate(GetObjProperty(patient, "npctemplate"), patient.x, patient.y, patient.z, 0, patient.realm);
 		if (npc)
 			var color := getobjproperty(patient,"color");
+			DropCorpseLoad(patient, who);
 			DestroyItem(patient);
 			SetObjProperty(npc, "nocut", 1);
-			SetObjProperty(npc, "noloot", 1);
+			// 2026-12-24: not a pack horse or llama, its corpse has to keep the load
+			if(npc.graphic != 0x123 and npc.graphic != 0x124)
+				SetObjProperty(npc, "noloot", 1);
+			endif
 			SetObjProperty(npc, "VetResed", 1);
 			if(color != npc.color)
 				npc.color := color;
@@ -413,9 +467,5 @@ function ResAnimal( who , patient , bandages )
 	endif
 
 	EraseObjProperty(patient, "#Ressing");
-
-	// Patch 1.1.5: uses the BANDAGES_TO_RES it asks for; it used to take BANDAGES_TO_HEAL (1).
-	SubtractAmount( bandages , BANDAGES_TO_RES );
-	CreateItemInBackpack( who , BLOODY_BANDAGE , BANDAGES_TO_RES );
 
 endfunction

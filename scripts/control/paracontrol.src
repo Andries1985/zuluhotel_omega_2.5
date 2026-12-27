@@ -48,7 +48,8 @@ program para_control( item )
 		foreach mobile in victims
 			if( CanMod( mobile , "p" ) )
 				if( !GetObjProperty( mobile , "FreeAction" ) )
-					if( !CheckSkill( mobile , SKILLID_MAGICRESISTANCE , diff , points ) )
+					// 2026-12-24: a real roll for NPCs too (CheckSkill always succeeds for them)
+					if( !MagicResistRoll( mobile , diff , points ) )
 						PlayObjectCenteredEffect( mobile , FX_SPELL_PARALYZE , SPEED_SPELL_PARALYZE , LOOP_SPELL_PARALYZE );
 						PlaySoundEffect( mobile , SFX_SPELL_PARALYZE );
 						if(!mobile.multi)

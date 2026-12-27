@@ -32,7 +32,10 @@ const HALT_THRESHOLD := 2; // how close before he barks?
 program Person()
     
     var me := Self();
-    drop_anchor(me);
+    // 2026-12-24: a spawnpoint's own limit (CProp "Anchor", applied in modsetup.inc) goes before the template's
+    if (!GetObjProperty(me, "Anchor"))
+        drop_anchor(me);
+    endif
 
     DressMe(me);
 
@@ -116,6 +119,12 @@ function DressMe(me)
         var tname := randomname(me);
         setname(me, tname + ttitle);
     endif
+
+    // 2026-12-24: dressed once, not on every AI start
+    if (GetObjProperty(me, "Dressed"))
+        return;
+    endif
+    SetObjProperty(me, "Dressed", 1);
 
     var style := Random(20);;
     case (style) 

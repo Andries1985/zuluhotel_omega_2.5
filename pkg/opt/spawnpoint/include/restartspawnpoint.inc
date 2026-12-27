@@ -58,6 +58,8 @@ function RestartSpawnPointWithMode( byref point, spawn_to_max := 0 )
 		else
 			EraseObjProperty( point, PROPID_SPAWNPOINT_NEXT_SPAWNING );
 		endif
+		// 2026-12-24: starts the timer for the next spawn, also when nothing was spawned to despawn
+		Start_Script( ":spawnpoint:checkpoint", point );
 		return 1;
 	endif
 

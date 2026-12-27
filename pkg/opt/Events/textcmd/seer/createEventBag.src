@@ -12,9 +12,15 @@ program createEventBag(who)
 		return;
 	endif
 
+	// 2026-12-24: no bag (full backpack, or not a player) or no prize ends the command with a message
+	var bag := CreateItemInBackpack( targ, 0x0E76 );
+	if(!bag)
+		SendSysMessage(who, "The bag could not be created. Target a player with room in the backpack.");
+		return;
+	endif
+
 	LogCommand(who, GetProcess(GetPid()).name, who.name+" granted a reward bag to "+targ.name);
 
-	var bag := CreateItemInBackpack( targ, 0x0E76 );
 	bag.name := "an Event Reward Bag";
 	var cd := Random(3000);
 	bag.color := cd;
@@ -22,21 +28,15 @@ program createEventBag(who)
 	var prize := getPrize();
 	var item;
 	var itemID := prize[1];
-	if(!itemID)
+	if(itemID)
+		item := CreateItemInContainer( bag, itemID );
+	endif
+	if(!item)
+		DestroyItem(bag);
 		SendSysMessage(who, "Something went wrong, no item!");
 		return;
-	else
-		item := CreateItemInContainer( bag, itemID );
-		item.movable := 1;
-		if(!item.movable)
-			var tries := 0;
-			while(!item.movable || tries > 100)
-				item.movable := 1;
-				tries := tries+1;
-				sleepms(100);
-			endwhile
-		endif
 	endif
+	item.movable := 1;
 	var name := prize[2];
 	if(name)
 		item.name := name;

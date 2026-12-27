@@ -28,9 +28,20 @@ endfunction
 
 // return a number in the range [0 -> modulo-1]
 // modulo can't be too high, don't use modulo > 2^28
+// 2026-12-24: the engine's own RandomInt; BaseRandom() made four engine calls for every die.
 function Random( modulo )
 
-	return CInt( BaseRandom() % modulo );
+	var sides := CInt( modulo );
+	if( sides != modulo )
+		return CInt( RandomFloat( CDbl( modulo ) ) );	// a fraction keeps its odds
+	endif
+	if( sides < 0 )
+		sides := 0 - sides;
+	endif
+	if( !sides )
+		return 0;
+	endif
+	return RandomInt( sides );
 
 endfunction
 

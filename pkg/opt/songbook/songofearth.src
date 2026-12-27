@@ -17,7 +17,7 @@ const SPELL_EFFECT_LOOP		:= LOOP_SPELL_SHIFTING_EARTH;
 program cast_songofearth( parms )
 	var npc_cast := IsNpcSong( parms );
 	var player := GetSongSinger( parms );
-	var singinghp := player.hp;
+	var singinghp := GetHp( player );	// 2026-12-24: a mobile has no .hp, so damage never interrupted this song
 	SetObjProperty( player , "#Casting", 1 );
 	var circle := GetCircle( SPELLID_SONG_OF_EARTH  );
 	var instrument := GetSongInstrument( player, npc_cast );
@@ -93,7 +93,7 @@ program cast_songofearth( parms )
 			SetStamina( player, ps );
 		endif
 		sleep(1);
-		if (!npc_cast and player.hp < singinghp)
+		if (!npc_cast and GetHp( player ) < singinghp)
 			PrintTextAbove(player,"*"+player.name+" plays a song poorly*");
 			PrintTextAbovePrivate( player, "You were interrupted!",player );
 			PlaySoundEffect( player , sfx_failure );

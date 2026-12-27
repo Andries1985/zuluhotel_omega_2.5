@@ -40,7 +40,8 @@ program apply_refiner(who, refiner)
 		Releaseitem(item);
 		return 0;
 
-	elseif((item.quality >= 3.6) || GetObjProperty(item, "IsGmItem") || GetObjProperty(item, "Artifact") || GetObjProperty(item, "FromLoot"))
+	// 2026-12-24: GM items carry the property "IsGMItem", they are never refined
+	elseif((item.quality >= 3.6) || GetObjProperty(item, "IsGMItem") || GetObjProperty(item, "Artifact") || GetObjProperty(item, "FromLoot"))
 		SendSysMessage( who, "That item has been perfected already.", FONT_NORMAL, TEXT_COLOR );
 		Releaseitem(refiner);
 		Releaseitem(item);
@@ -101,7 +102,7 @@ program apply_refiner(who, refiner)
 	Sleep(1);
 	var final_hp := 1.0;
 	if (item.hp != item.maxhp)
-		final_hp := item.hp/item.maxhp;
+		final_hp := CDbl(item.hp)/item.maxhp;	// 2026-12-24: as a fraction, a damaged item keeps its share of hit points
 	endif
 	if (randomint(100) < improve_chance)
 		item.quality += 0.1;
@@ -125,7 +126,7 @@ program apply_refiner(who, refiner)
 			SendSysMessage( who, "The "+refiner_type+" flakes off and doesn't affect your item.", FONT_NORMAL, 2595 );
 		endif
 	endif
-	item.hp := Cint(item.maxhp * final_hp);
+	item.hp := Max(1, Cint(item.maxhp * final_hp));
 
 	IncRevision(item);
 	DestroyItem(refiner);

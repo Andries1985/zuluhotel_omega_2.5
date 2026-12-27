@@ -56,6 +56,7 @@ program shootcannon(who, item)
 			return 0;
 		elseif( Distance( who, cannonball ) > 2 )
 			SendSysMessage( who, "This is too far." );
+			EraseObjProperty(item, "#inuse");	// 2026-12-24: every early exit frees the cannon
 			return 0;
 		endif
 		SubtractAmount(cannonball,1);
@@ -72,6 +73,17 @@ program shootcannon(who, item)
 		  return 0;
 	 endif
 
+	// 2026-12-24: at most 10 tiles in every direction, and the shooter must see where it lands.
+	if( location.x > item.x + 10 ) location.x := item.x + 10; endif
+	if( location.x < item.x - 10 ) location.x := item.x - 10; endif
+	if( location.y > item.y + 10 ) location.y := item.y + 10; endif
+	if( location.y < item.y - 10 ) location.y := item.y - 10; endif
+	if( !CheckLosAt( who, location.x, location.y, location.z ) )
+		SendSysMessage( who, "You cannot see where that would land." );
+		EraseObjProperty(item, "#inuse");
+		return 0;
+	endif
+
 	fireworks(who, item, location);
 
 	EraseObjProperty(item, "#powder");
@@ -82,8 +94,8 @@ endprogram
 
 function fireworks(who, cannon, location)
 
-	var locationx := Min(location.x, (cannon.x+10));
-    var locationy := Min(location.y, (cannon.y+10));
+	var locationx := location.x;	// 2026-12-24: range and sight are checked by the caller
+    var locationy := location.y;
 
 	var dmg := RandomDiceRoll("10d10+40"),
 	range := 1,
@@ -96,7 +108,10 @@ function fireworks(who, cannon, location)
 
 	foreach mobile in ListMobilesNearLocation( locationx , locationy , location.z , range );
         PlayObjectCenteredEffect( mobile, 0x36b0, 7, 7);
-        ApplyTheDamage( mobile, who, dmg );
+        // 2026-12-24: No-PK and safe areas hold for this too.
+        if( !IsItemPvPBlockedByArea( who, mobile ) )
+	        ApplyTheDamage( mobile, who, dmg );
+        endif
 	endforeach
 
 	sleep(2);

@@ -224,9 +224,10 @@ function SpecialKill(caster, cast_on)
 	var instantkill := Cint( magery * multiplier / 3 );
 	
 	if( protection )
-		instantkill := instantkill - Cint( instantkill * protection * 0.25 );
-		if( instantkill < 1 )
-			instantkill := 1;
+		// 2026-12-24: necro protection is a percentage (100 or more leaves no instant kill)
+		instantkill := Cint( instantkill * ( 100 - protection ) / 100 );
+		if( instantkill < 0 )
+			instantkill := 0;
 		endif
 	endif
 	
@@ -322,17 +323,13 @@ function SpecialShiftingEarth(caster, cast_on)
                 return;
         endif
         
-	var prot := GetResultingElementalProt( cast_on , element );
-	if( prot )
-		magery := Cint( magery - ( magery * prot / 10 ) );
-	endif
-	
-	if( magery < 1 )
-		magery := 1;
-	endif
-	
 	EraseObjProperty( caster , "#Casting" );
-        var mod_amount := Resisted( caster , cast_on , circle , GetModAmount( caster ) );
+	// 2026-12-24: the target's earth protection reduces the curse, and full protection stops it
+        var mod_amount := CurseAfterProtection( cast_on , element , GetModAmount( caster ) );
+	if( mod_amount < 1 )
+		return;
+	endif
+	mod_amount := Resisted( caster , cast_on , circle , mod_amount );
 	var duration := GetModDuration( caster );
         DoTempMod( cast_on , "dex" , 0 - mod_amount , duration );
 endfunction
@@ -631,6 +628,9 @@ function SpecialHolyBolt(caster, cast_on)
 	
 	var dmg := (CalcSpellDamage( caster ,cast_on , circle ));
 	if ((!caster.npctemplate and cast_on.npctemplate and GetObjproperty(cast_on,"Type")== "Undead") or (caster.npctemplate and !cast_on.npctemplate))
+		ApplyPlanarDamage( caster , cast_on , circle , dmg , plane );
+	elseif( caster.npctemplate and !GetObjProperty( caster , "master" ) and GetObjProperty( cast_on , "master" ) )
+		// 2026-12-24: a monster's bolt hurts pets and summons, it doesn't heal them (as holybook/holybolt.src)
 		ApplyPlanarDamage( caster , cast_on , circle , dmg , plane );
 	else
 		HealDamage( cast_on , dmg);

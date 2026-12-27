@@ -112,7 +112,8 @@ function drop()
 	SayWhat();
 	foreach myitems in enumerateitemsincontainer(mypack)
 		if (myitems.container.serial == mypack.serial)
-        		moveObjecttolocation(myitems, me.x, me.y, me.z);
+			// 2026-12-24: at its feet in its own realm
+			MoveObjectToLocation(myitems, me.x, me.y, me.z, me.realm, MOVEOBJECT_FORCELOCATION);
 			sleepms(100);
 		endif
 	endforeach
@@ -190,7 +191,7 @@ function Follow()
 		return;
 	endif
 
-	SetDexterityMod(me, 5000);
+	// 2026-12-24: the totem keeps the Dexterity modifier it was made with (it was set and reset around a step)
 	var d := Distance( me, following );
 	if (d < 2)
 		sleep(1);
@@ -208,7 +209,6 @@ function Follow()
 	if ( (!GetBaseStrength(following)) or (following.dead) )
 		following := 0;
 	endif
-	SetDexterityMod(me, 0);
 	if (master)
 		Guard();
 	endif
@@ -282,14 +282,14 @@ function ProcessSpeech(ev)
 		GiveLoot();
 		return 1;
 	elseif (evtext["vamp"])
-		lastvamp := GetObjProperty(me, "lastvamp");
+		lastvamp := CInt(GetObjProperty(me, "lastvamp"));	// 2026-12-24: not set before the first time
 		now := ReadGameClock() ;
 		if ((now - lastvamp) > 600)
 			Setobjproperty(me,"lastvamp",now);
-			specbonus := GetObjProperty(master,"IsMage");
+			specbonus := CInt(GetObjProperty(master,"IsMage"));
 			todrain := (50 +(specbonus * Random(20)));
-			if (todrain > master.mana)
-				todrain := master.mana;
+			if (todrain > GetMana(master))
+				todrain := GetMana(master);
 			endif
 			SetMana(master, GetMana(master)-todrain);
 			SetMana(me, GetMana(me)+todrain);
@@ -346,7 +346,6 @@ endfunction
 
 function fight(opponent)
 
-	SetDexterityMod(me, 0);
 	if (opponent.serial == me.serial)
 		return;
 	endif
@@ -414,34 +413,15 @@ function giveloot();
 		bag := who.backpack;
 	endif
 
-	var stackeditems := {};
-
-	foreach item in enumerateitemsincontainer(bag)
-		if (item.amount > 1)
-			stackeditems[len(stackeditems)+1]:=item.objtype;
-		endif
-	endforeach
-	foreach item in enumerateitemsincontainer(mypack)
-		if (item.amount > 1)
-			stackeditems[len(stackeditems)+1]:=item.objtype;
-		endif
-	endforeach
-
+	// 2026-12-24: the item itself is moved, onto a stack of the same kind when there is one
 	foreach myitems in enumerateitemsincontainer(mypack)
 		if (myitems.container.serial == mypack.serial)
-			if ( ( myitems.objtype in stackeditems ) )
-				if (CreateItemInContainer( bag, myitems.objtype, myitems.amount ))
-					DestroyItem(myitems);
-					sleepms(100);
-				else
-					return;
-				endif
+			if ( MoveItemToContainer(myitems, bag, -1, -1, 1) )
+				sleepms(100);
+			elseif ( MoveItemToContainer(myitems, bag) )
+				sleepms(100);
 			else
-				if ( moveitemtocontainer(myitems, bag) )
-					sleepms(100);
-				else
-					return;
-				endif
+				return;
 			endif
 		endif
 	endforeach
@@ -528,6 +508,13 @@ function teletomaster();
 endfunction
 
 function Release()
+
+	// 2026-12-24: the item brings back the totem only, so its pack has to be empty first
+	if (len(EnumerateItemsInContainer(mypack)) > 0)
+		say("*Argh*");
+		SendSysMessage(master, me.name + " is still carrying something. Say \"give\" or \"drop\" first.");
+		return;
+	endif
 
 	var it := CreateItemInContainer(master.backpack, 0xff92 ,1);
 	if (it)

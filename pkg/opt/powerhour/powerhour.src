@@ -10,6 +10,8 @@
 //     given by PH_StartTime, after a 2-minute warning broadcast
 //   - starts a powerhour an admin requested through .phadmin (PH_Request)
 //   - starts the "bonus" second powerhour a scheduled one may have earned
+//   - catches up a weekly powerhour whose moment passed while another one was
+//     running or the server was down, if that was at most 6 hours ago
 //   - ends the active powerhour once PH_EndTime passes, which .phadmin may
 //     move to extend, shorten or end it immediately
 //
@@ -54,7 +56,12 @@ program powerhour()
 			elseif(PH_BonusPending())
 				EraseGlobalProperty(PH_GPROP_SECOND);
 				StartPowerhour(Random(3) + 1, PH_SOURCE_BONUS);
-			elseif(PH_InWarningWindow(time_now))
+			elseif(PH_InWarningWindow(time_now) && PH_LastSlot() != PH_NextSlot(time_now))
+				// 2026-12-24: every weekly slot is recorded, so it runs once and a missed one is noticed
+				SetGlobalProperty(PH_GPROP_LAST_SLOT, PH_NextSlot(time_now));
+				StartPowerhour(Random(3) + 1, PH_SOURCE_SCHEDULED);
+			elseif(MissedWeeklySlot(time_now))
+				SetGlobalProperty(PH_GPROP_LAST_SLOT, PH_PreviousSlot(time_now));
 				StartPowerhour(Random(3) + 1, PH_SOURCE_SCHEDULED);
 			endif
 		endif
@@ -76,20 +83,50 @@ function RecoverAfterRestart()
 		SetGlobalProperty(PH_GPROP_END_TIME, POLCore().systime + PH_DURATION);
 	endif
 
+	// 2026-12-24: first run (no slot recorded yet): last week's slot counts as handled
+	if(!PH_LastSlot())
+		SetGlobalProperty(PH_GPROP_LAST_SLOT, PH_PreviousSlot(POLCore().systime));
+	endif
+
 	// A restart during the 2-minute warning: players were promised a powerhour, so re-run it.
+	// 2026-12-24: as what it was (scheduled, bonus or admin)
 	var pending := PH_PendingType();
 	if(pending)
+		var pending_source := CStr(GetGlobalProperty(PH_GPROP_PENDING_SOURCE));
 		EraseGlobalProperty(PH_GPROP_PENDING);
+		EraseGlobalProperty(PH_GPROP_PENDING_SOURCE);
 		if(!active && PH_IsValidType(pending) && !PH_RequestedType())
-			SetGlobalProperty(PH_GPROP_REQUEST, pending);
+			if(pending_source != PH_SOURCE_SCHEDULED && pending_source != PH_SOURCE_BONUS)
+				pending_source := PH_SOURCE_ADMIN;
+			endif
+			StartPowerhour(pending, pending_source);
 		endif
 	endif
+
+endfunction
+
+// 2026-12-24: true when the last weekly slot has not run yet and is at most PH_CATCHUP_SECONDS old.
+// An older one is written off here, so it is never caught up later.
+function MissedWeeklySlot(time_now)
+
+	var previous := PH_PreviousSlot(time_now);
+	if(PH_LastSlot() >= previous)
+		return 0;
+	endif
+
+	if(CInt(time_now) - previous > PH_CATCHUP_SECONDS)
+		SetGlobalProperty(PH_GPROP_LAST_SLOT, previous);
+		return 0;
+	endif
+
+	return 1;
 
 endfunction
 
 function StartPowerhour(ph_type, source)
 
 	SetGlobalProperty(PH_GPROP_PENDING, ph_type);
+	SetGlobalProperty(PH_GPROP_PENDING_SOURCE, source); // 2026-12-24: a restart in the warning keeps the source
 	if(source == PH_SOURCE_ADMIN)
 		Broadcast("A powerhour will start in 2 minutes!", FONT_BOLD, PH_BROADCAST_COLOR);
 	else
@@ -101,6 +138,7 @@ function StartPowerhour(ph_type, source)
 	SetGlobalProperty(PH_GPROP_END_TIME, POLCore().systime + PH_DURATION);
 	SetGlobalProperty(PH_GPROP_SOURCE, source);
 	EraseGlobalProperty(PH_GPROP_PENDING);
+	EraseGlobalProperty(PH_GPROP_PENDING_SOURCE);
 
 	Broadcast(PH_TypeName(ph_type) + " powerhour has started!", FONT_BOLD, PH_BROADCAST_COLOR);
 

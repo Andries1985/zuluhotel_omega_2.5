@@ -76,7 +76,7 @@ o.+script := what.script;
 o.+criminal := what.criminal;
 o.+murderer := what.murderer;
 
-o.+objtype :=  GetStrength(what);
+o.+objtype := what.objtype;	// 2026-12-24: was the strength
 o.+trueobjtype := what.objtype;
 o.+color := what.color;
 o.+truecolor := what.color;

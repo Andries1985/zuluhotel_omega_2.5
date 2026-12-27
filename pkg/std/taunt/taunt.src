@@ -169,7 +169,7 @@ program Enticement( who )
 			break;
 		elseif (subject.dead)
 			break;
-		elseif (who.x != mx && who.y != my)
+		elseif (who.x != mx || who.y != my)	// 2026-12-24: any step counts, not only a diagonal one
 			SendSysMessage(who, "Enticement cancelled, you moved.");
 			break;
 		endif

@@ -89,15 +89,29 @@ endfunction
 
 function CreateTreasureMap( character , oldmap , maplevel);
 
+	// 2026-12-24: the decoded map is made first (at the player's feet when the backpack is full), then the old one is taken
+	var at_feet := 0;
+	var map := CreateItemInBackpack( character , UOBJ_MAP2 , 1 );
+	if( !map )
+		map := CreateItemAtLocation( character.x , character.y , character.z , UOBJ_MAP2 , 1 , character.realm );
+		at_feet := 1;
+	endif
+	if( !map )
+		SendSysmessage( character , "Your backpack is full." );
+		return 0;
+	endif
+
 	var sub := SubtractAmount( oldmap, 1 );
 	if(!sub)
+		DestroyItem( map );
 		SendSysmessage( character , "Canceled" );
 		return 0;
 	endif
 
 	SendSysmessage( character , "You successfully decode the map!" );
-	
-	var map := CreateItemInBackpack( character , UOBJ_MAP2 , 1 );
+	if( at_feet )
+		SendSysmessage( character , "Your backpack is full, the map is at your feet." );
+	endif
 
 	SetObjProperty( map , "level" , maplevel );
 	SetObjProperty( map , "decoder" , character.serial );

@@ -291,5 +291,8 @@ endfunction
 function WarnSpawnPointManager( the_creature )
 
 	WarnManagerOfNpcDeath(the_creature);
+	// 2026-12-24: a pet no longer belongs to its spawnpoint (same as controlundead.src)
+	EraseObjProperty( the_creature, "SpawnPoint" );
+	EraseObjProperty( the_creature, "Anchor" );
 
 endfunction

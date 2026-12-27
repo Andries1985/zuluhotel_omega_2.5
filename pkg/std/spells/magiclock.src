@@ -111,6 +111,11 @@ endprogram
 
 function checkfordoors(cast_on)
 
+	// 2026-12-24: every door of the doors package counts (gates, secret doors), not only these pictures
+	if( cast_on.isa( POLCLASS_DOOR ) )
+		return 1;
+	endif
+
 	if( (cast_on.graphic<=0x1ffc) and (cast_on.graphic>=0x1fed) or 
     	    (cast_on.graphic<=0x06f4) and (cast_on.graphic>=0x0675) )
 		return 1;

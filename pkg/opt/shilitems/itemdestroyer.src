@@ -1,0 +1,26 @@
+// 2026-12-24: removes an item that skilladvancerequip.src refused because no player may own it (staff robes, monster-only gear).
+
+use uo;
+use os;
+
+program itemdestroyer( item )
+
+	// the refused item may still be on its way back to the backpack
+	var tries := 0;
+	while( tries < 10 )
+		SleepMS( 500 );
+		if( !item )
+			return 0;
+		endif
+
+		// only an item that is in use gives an error and is tried again; 0 means its destroy script keeps it
+		var res := DestroyItem( item );
+		if( !res.errortext )
+			return res;
+		endif
+		tries := tries + 1;
+	endwhile
+
+	return 0;
+
+endprogram

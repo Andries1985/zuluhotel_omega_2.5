@@ -155,7 +155,24 @@ function EnsureTownstoneElectionWatcher()
 endfunction
 
 
+// 2026-12-24: whether who wears this stone's town. Asked by every action itself, not only by the buttons.
+function IsTownCitizen(who)
+	return (stone and CInt(GetObjProperty(who, "town")) == stone);
+endfunction
+
+
 function candidato(who, item)
+
+	if(!IsTownCitizen(who))
+		SendSysMessage(who, "Only citizens of " + city + " can run for mayor.");
+		return 0;
+	endif
+
+	// 2026-12-24: there are only candidates while an election runs
+	if(!eleicoes)
+		SendSysMessage(who, "There is no election running.");
+		return 0;
+	endif
 
 	var i;
 	if(who.serial == mayorserial)
@@ -174,9 +191,10 @@ function candidato(who, item)
 
 	candidatos.append(who.serial);
 	candidatos.append(who.name);
-	set_critical(0);
 	SendSysMessage(who, "Now you are a candidate, there are  " + (candidatos.size()/2) + " others.");
 	SetObjProperty(item, "candidatos", candidatos);
+	// 2026-12-24: let go only once the list is stored
+	set_critical(0);
 	SyncTownstoneState(item);
 
 endfunction
@@ -184,6 +202,12 @@ endfunction
 
 
 function voteto(who, item, choose)
+
+	if(!IsTownCitizen(who))
+		SendSysMessage(who, "Only citizens of " + city + " can vote here.");
+		return 0;
+	endif
+
 	//verifica se fulando jah votou
 	foreach runa in EnumerateItemsInContainer( item )
 		if (runa.objtype == 0xa321)
@@ -287,21 +311,20 @@ function eleicao(item);
 			SetObjProperty(item, "votepercent", 0);
 			SetObjProperty(item, "timer", 0);
 		else
-			if(populacao > 0 and votos >= populacao)
-				var tied_options := GetTopTiedOptionNames(item);
-				BroadcastSystemLine("Poll Result");
-				BroadcastSystemLine("Town: " + city + " | Question: " + CStr(pleibicito));
-				BroadcastSystemLine("Result: Tie: " + tied_options);
-				SetObjProperty(item, "Pleibicito_Result", {pleibicito, "Tie: " + tied_options});
-				SetObjProperty(item, "pleibicito", 0);
-				SetObjProperty(item, "candidatos", { });
-				SetObjProperty(item, "votos", 0);
-				SetObjProperty(item, "votepercent", 0);
-				SetObjProperty(item, "timer", 0);
-			else
-				timer := ReadGameclock() + (3600*6);
-				SetObjProperty(item, "timer", timer);
+			// 2026-12-24: a poll is over at its deadline (or when all have voted), as a tie or without votes
+			var no_winner := "No votes";
+			if(votos > 0)
+				no_winner := "Tie: " + GetTopTiedOptionNames(item);
 			endif
+			BroadcastSystemLine("Poll Result");
+			BroadcastSystemLine("Town: " + city + " | Question: " + CStr(pleibicito));
+			BroadcastSystemLine("Result: " + no_winner);
+			SetObjProperty(item, "Pleibicito_Result", {pleibicito, no_winner});
+			SetObjProperty(item, "pleibicito", 0);
+			SetObjProperty(item, "candidatos", { });
+			SetObjProperty(item, "votos", 0);
+			SetObjProperty(item, "votepercent", 0);
+			SetObjProperty(item, "timer", 0);
 		endif
 
 	endcase
@@ -313,6 +336,12 @@ endfunction
 
 
 function ConvocarEleicoes(who, item)
+
+	// 2026-12-24: the mayor or a citizen of this town
+	if(who.serial != mayorserial and !IsTownCitizen(who))
+		SendSysMessage(who, "Only citizens of " + city + " can call an election.");
+		return;
+	endif
 
 	if(eleicoes or pleibicito)
 		SendSysMessage(who, "Elections running.");
@@ -352,14 +381,16 @@ endfunction
 
 function ConvocarPleibicito(who, item)
 
+	// 2026-12-24: polls are called by the mayor
+	if(who.serial != mayorserial)
+		SendSysMessage(who, "Only the mayor can call a poll.");
+		return;
+	endif
+
 	if(eleicoes or pleibicito)
 		SendSysMessage(who, "Elections running.");
 		return;
 	endif
-
-	foreach runa in EnumerateItemsInContainer( item )
-		destroyitem(runa);
-	endforeach
 
 	var pergunta, opcoes := { }, temp;
 
@@ -380,6 +411,28 @@ function ConvocarPleibicito(who, item)
 	endif
 
 	until(!temp);
+
+	// 2026-12-24: each option is two entries in the list
+	if(opcoes.size() < 4)
+		SendSysMessage(who, "A poll needs at least two options.");
+		return;
+	endif
+
+	// 2026-12-24: typing takes time, so the stone itself is asked again whether who may start a poll now
+	if(CInt(GetObjProperty(item, "mayorserial")) != who.serial)
+		SendSysMessage(who, "Only the mayor can call a poll.");
+		return;
+	endif
+	var running_poll := GetObjProperty(item, "pleibicito");
+	if(CInt(GetObjProperty(item, "eleicao")) or (running_poll and Len(CStr(running_poll)) >= 2))
+		SendSysMessage(who, "Elections running.");
+		return;
+	endif
+
+	// 2026-12-24: the old votes go only now that the new poll really starts
+	foreach runa in EnumerateItemsInContainer( item )
+		destroyitem(runa);
+	endforeach
 
 	SetObjProperty(item, "candidatos", opcoes);
 	SetObjProperty(item, "pleibicito", pergunta);

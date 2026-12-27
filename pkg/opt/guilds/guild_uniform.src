@@ -10,16 +10,34 @@ var colour := guild.getprop(GUILD_COLOUR);
 
 // an entwined uniform
 if (!GetObjProperty(uniform, "GuildUniform"))
-	UnEntwine(who, uniform);
+	// 2026-12-24: only clothing that who wears or carries can be un-entwined
+	if (!HoldsUniform(who, uniform))
+		SendSysMessage(who, "The clothing must be worn or in your backpack.");
+		return 0;
+	endif
+	// 1 = a player's click, see UnEntwine
+	UnEntwine(who, uniform, 1);
 	PrintTextAbovePrivate(who, "*Clothing Unentwined*",who, 3, 53);
 // Regular non entwined
 else
+	// 2026-12-24: the uniform has to be worn or in the user's own pack
+	if (!HoldsUniform(who, uniform))
+		SendSysMessage(who, "The uniform must be worn or in your backpack.");
+		return 0;
+	endif
+
 	SendSysMessage(who, "Target an item of the same type to entwine the guild uniform into.");
 
 	var what := Target(who);
 
 	if (!what)
 		SendSysMessage(who, "Cancelled.");
+		return 0;
+	endif
+
+	// 2026-12-24: asked again, it can have left while the cursor was up
+	if (!HoldsUniform(who, uniform))
+		SendSysMessage(who, "The uniform must be worn or in your backpack.");
 		return 0;
 	endif
 
@@ -43,6 +61,14 @@ else
 		return 0;
 	endif
 
+	// 2026-12-24: the uniform goes into the pack first, and nothing changes if it cannot
+	if (uniform.container.serial != who.backpack.serial)
+		if (!MoveItemToContainer(uniform, who.backpack))
+			SendSysMessage(who, "The uniform could not be put in your backpack.");
+			return 0;
+		endif
+	endif
+
 	SetName(what, what.desc+" [Entwined]");
 	what.usescript := ":guilds:guild_uniform";
 	SetObjProperty(what, "Entwined", uniform.serial);
@@ -51,9 +77,7 @@ else
 	if (what.layer)
 		what.color := colour;
 	endif
-	
-	MoveItemToContainer(uniform, who.backpack);
-	
+
 	var history := GetObjProperty(uniform, "EntwinedHistory");
 	
 	if (!history)
@@ -82,3 +106,15 @@ else
 endif
 
 endprogram
+
+// 2026-12-24: 1 when the item is worn by who or lies in their pack or a bag inside it
+function HoldsUniform(who, item)
+	var holder := item.container;
+	while (holder)
+		if (holder.serial == who.serial)
+			return 1;
+		endif
+		holder := holder.container;
+	endwhile
+	return 0;
+endfunction

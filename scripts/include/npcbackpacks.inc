@@ -56,10 +56,12 @@ function MoveBackpackToCorpse(container)
         if (!mypack)
                 return 0;
         endif
-         if( GetObjProperty( container , "summoned" ) )
+         // 2026-12-24: an animated corpse keeps no loot either (animatedead.src), so its load goes on the ground too
+         if( GetObjProperty( container , "summoned" ) or GetObjProperty( container , "animated" ) )
                 foreach thingie in EnumerateItemsInContainer(mypack)
 			if (distance(thingie,container) != 0)
-			        moveObjecttolocation(thingie, container.x, container.y, container.z,0);
+			        // 2026-12-24: the realm was missing, so a summon's load never reached the ground
+			        moveObjecttolocation(thingie, container.x, container.y, container.z, container.realm, MOVEOBJECT_FORCELOCATION);
 			endif
                 endforeach
                 return 0;

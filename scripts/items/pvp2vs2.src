@@ -31,21 +31,35 @@ program pvp (who)
 		SendSysMessage( who, "Cancelled, the arena is in use" );
 		return;
 	endif
+	// 2026-12-24: one match at a time per player
+	var stonepid := GetObjProperty(who, "#PvPStone");
+	if (stonepid)
+		if (GetProcess(stonepid))
+			SendSysMessage( who, "You are already using the PvP stone." );
+			return;
+		endif
+	endif
+	SetObjProperty(who, "#PvPStone", GetPid());
 	while (sel != 999 and sel !=998 and sel != 1 and sel !=2 and sel !=3 and sel !=4)
 		sel := PvPMenu(who);
 	endwhile
 	if (sel == 998)
 		return;
 	endif
+	// 2026-12-24: the match type and the bet are fixed here, everything below uses only these
+	var pvptype := GetObjProperty(who, "pvptype");
+	var bet := 0;
+	var accepttext := "Accept PvP?";
 	var player;
 	var player2;
 	var who2;
 	var answer;
-	if (GetObjProperty(who,"pvptype")== "1" || GetObjProperty(who,"pvptype")== "3")
+	if (pvptype== "1" || pvptype== "3")
 		UpdateTrophy(who);
-		if(GetObjProperty(who,"pvptype")== "3")
+		if(pvptype== "3")
 			SendSysMessage( who, "1 vs 1 PvP for Gold Selected." );
-			SendGoldGump(who);
+			bet := SendGoldGump(who);
+			accepttext := "Accept PvP for "+bet+" gold?";
 		else
 			SendSysMessage( who, "1 vs 1 PvP Selected." );
 		endif
@@ -64,12 +78,12 @@ program pvp (who)
 			return;
 		endif
 		UpdateTrophy(player);
-		if(GetObjProperty(who,"pvptype")== "3")
-			SendSysmessage( player, who.name + " is betting "+GetObjProperty(who, "GoldPVP")+" gold in a PvP battle against you - accept?" ); 
+		if(pvptype== "3")
+			SendSysmessage( player, who.name + " is betting "+bet+" gold in a PvP battle against you - accept?" ); 
 		else
 			SendSysmessage( player, who.name + " is challenging you to PvP - accept?" ); 
 		endif
-		answer:=YesNo(player,"Accept PvP?");	
+		answer:=YesNo(player, accepttext, "Yes", "No", 60);	
 		if (!answer)
 			SendSysMessage(player,"You have refused the challenge.");
 			SendSysMessage(who,player.name + " has not accepted.");
@@ -77,11 +91,12 @@ program pvp (who)
 		endif
 		SendSysMessage(player,"You have accepted the challenge.");
 		SendSysMessage(who,player.name + " has accepted.");
-	elseif(GetObjProperty(who,"pvptype")== "2" || GetObjProperty(who,"pvptype")== "4")
+	elseif(pvptype== "2" || pvptype== "4")
 		UpdateTrophy(who);
-		if(GetObjProperty(who,"pvptype")== "4")
+		if(pvptype== "4")
 			SendSysMessage( who, "2 vs 2 PvP for Gold Selected." );
-			SendGoldGump(who);
+			bet := SendGoldGump(who);
+			accepttext := "Accept PvP for "+bet+" gold?";
 		else
 			SendSysMessage( who, "2 vs 2 PvP Selected." );
 		endif
@@ -105,13 +120,17 @@ program pvp (who)
 		if (who2.name != who.name)
 			SendSysmessage( who, who2.name + " selected. Waiting for response.." ); 
 
-			if(GetObjProperty(who,"pvptype")== "4")
-				SendSysmessage( who2, who.name + " asks you to join their PvP team with a "+GetObjProperty(who, "GoldPVP")+" gold bet per person." ); 
+			if(pvptype== "4")
+				SendSysmessage( who2, who.name + " asks you to join their PvP team with a "+bet+" gold bet per person." ); 
 			else
 				SendSysmessage( who2, who.name + " asks you to join their PvP team." ); 
 			endif
 
-			answer:=YesNo(who2,"Join Team?");	
+			var jointext := "Join Team?";
+			if (bet)
+				jointext := "Join Team for "+bet+" gold?";
+			endif
+			answer:=YesNo(who2, jointext, "Yes", "No", 60);	
 			if (!answer)
 				SendSysMessage(who2,"You have refused the challenge.");
 				SendSysMessage(who,who2.name + " has not accepted.");
@@ -145,23 +164,23 @@ program pvp (who)
 		SendSysmessage( who, player.name + " selected. Waiting for response.." ); 
 		UpdateTrophy(player);
 		if (who.name != who2.name)
-			if(GetObjProperty(who,"pvptype")== "4")
-				SendSysmessage( player, who.name + " is challenging you to 2 vs 2 PvP for a "+GetObjProperty(who, "GoldPVP")+" gold bet per person - accept?" ); 
+			if(pvptype== "4")
+				SendSysmessage( player, who.name + " is challenging you to 2 vs 2 PvP for a "+bet+" gold bet per person - accept?" ); 
 				SendSysmessage( player, who.name + " Opponents : "+who.name+" & "+who2.name ); 
 			else
 				SendSysmessage( player, who.name + " is challenging you to 2 vs 2 PvP - accept?" ); 
 				SendSysmessage( player, who.name + " Opponents : "+who.name+" & "+who2.name ); 
 			endif
 		else
-			if(GetObjProperty(who,"pvptype")== "4")
-				SendSysmessage( player, who.name + " is challenging you to 1 vs 2 PvP for a "+GetObjProperty(who, "GoldPVP")+" gold bet per person - accept?" ); 
+			if(pvptype== "4")
+				SendSysmessage( player, who.name + " is challenging you to 1 vs 2 PvP for a "+bet+" gold bet per person - accept?" ); 
 				SendSysmessage( player, who.name + " Opponent : "+who.name);
 			else
 				SendSysmessage( player, who.name + " is challenging you to 1 vs 2 PvP - accept?" ); 
 				SendSysmessage( player, who.name + " Opponent : "+who.name);
 			endif 
 		endif
-		answer:=YesNo(player,"Accept PvP?");	
+		answer:=YesNo(player, accepttext, "Yes", "No", 60);	
 		if (!answer)
 			SendSysMessage(player,"You have refused the challenge.");
 			SendSysMessage(who,player.name + " has not accepted.");
@@ -176,7 +195,7 @@ program pvp (who)
 			SendSysMessage(who,"Player already selected. Cancelled");
 			return;
 		endif
-		if(!player2 or player2.dead or player2.name == who2.name )
+		if(!player2 or player2.dead or player2.name == who2.name or player2.name == who.name )
 			SendSysmessage( who, "Invalid selection." ); 
 			return;
  		endif
@@ -191,8 +210,8 @@ program pvp (who)
 		UpdateTrophy(player2);
 		SendSysmessage( who, player2.name + " selected. Waiting for response.." ); 
 		if (who.name != who2.name)
-			if(GetObjProperty(who,"pvptype")== "4")
-				SendSysmessage( player2, who.name + " is challenging you to 2 vs 2 PvP for a "+GetObjProperty(who, "GoldPVP")+" gold bet per person - accept?" ); 
+			if(pvptype== "4")
+				SendSysmessage( player2, who.name + " is challenging you to 2 vs 2 PvP for a "+bet+" gold bet per person - accept?" ); 
 				SendSysmessage( player2, "Opponents : "+who.name+" & "+who2.name ); 
 				SendSysmessage( player2, "Team Mate : "+player.name ); 
 			else
@@ -201,8 +220,8 @@ program pvp (who)
 				SendSysmessage( player2, "Team Mate : "+player.name ); 
 			endif
 		else
-			if(GetObjProperty(who,"pvptype")== "4")
-				SendSysmessage( player2, who.name + " is challenging you to 1 vs 2 PvP for a "+GetObjProperty(who, "GoldPVP")+" gold bet per person - accept?" ); 
+			if(pvptype== "4")
+				SendSysmessage( player2, who.name + " is challenging you to 1 vs 2 PvP for a "+bet+" gold bet per person - accept?" ); 
 				SendSysmessage( player2, "Opponent : "+who.name ); 
 				SendSysmessage( player2, "Team Mate : "+player.name ); 
 			else
@@ -211,7 +230,7 @@ program pvp (who)
 				SendSysmessage( player2, "Team Mate : "+player.name ); 
 			endif
 		endif
-		answer:=YesNo(player2,"Accept PvP?");	
+		answer:=YesNo(player2, accepttext, "Yes", "No", 60);	
 		if (!answer)
 			SendSysMessage(player2,"You have refused the challenge.");
 			SendSysMessage(who,player2.name + " has not accepted.");
@@ -234,7 +253,7 @@ program pvp (who)
 			return;
 		endif
 
-	if(GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
+	if(pvptype=="2" || pvptype=="4")
 		if (player2.realm != "britannia" or player2.x < 5502 or player2.x > 5534 or player2.y < 1649 or player2.y > 1681 )
 			SendSysMessage( who, "Cancelled, they are not in the arena." );
 			return;
@@ -247,58 +266,46 @@ program pvp (who)
 	endif	
 	
 	//Money Check!
-	if(GetObjProperty(who,"pvptype")=="3" || GetObjProperty(who,"pvptype")=="4")
-		var bet := GetObjProperty(who, "GoldPVP");
-		var gold1 := CountGold(who, bet);
-		var gold2 := CountGold(player, bet);
-		if(!gold1 || !gold2)
-			SendSysMessage(who, "Someone lacked the founds to start the match.");
-			SendSysMessage(player, "Someone lacked the founds to start the match.");
-			return;
-		else
-			var tgold1 := TakeGold(who, bet);
-			var tgold2 := TakeGold(player, bet);
-			if(!tgold1 || !tgold2)
-				SendSysMessage(who, "Someone lacked the founds to start the match.");
-				SendSysMessage(player, "Someone lacked the founds to start the match.");
-				RepayGold(who);
-				RepayGold(player);
-				return;
+	// 2026-12-24: the arena is kept for this match while the bank boxes are looked up. Everybody's gold is
+	// counted before any is taken, and who already paid gets it back when somebody else can't pay.
+	SetGlobalProperty("ArenaInUse", 1 );
+	var bettors := {};	// everybody with a bet in this match, once
+	if(pvptype=="3" || pvptype=="4")
+		bettors.append(who);
+		bettors.append(player);
+		if(pvptype=="4")
+			bettors.append(player2);
+			if (who2.name != who.name)
+				bettors.append(who2);
 			endif
 		endif
-	endif
-	if(GetObjProperty(who,"pvptype")=="4")
-		var bet := GetObjProperty(who, "GoldPVP");
-		var gold3 := 1;
-		if (who2.name != who.name)
-			gold3 := CountGold(who2, bet);
-		endif
-		var gold4 := CountGold(player2, bet);
-		if(!gold3 || !gold4)
-			if (who2.name != who.name)
-				SendSysMessage(who2, "Someone lacked the founds to start the match.");
+		var enough := 1;
+		foreach bettor in bettors
+			if (!CountGold(bettor, bet))
+				enough := 0;
 			endif
-			SendSysMessage(player2, "Someone lacked the founds to start the match.");
-			return;
-		else
-			var tgold3 := 1;
-			if (who2.name != who.name)
-				tgold3 := TakeGold(who2, bet);
-			endif
-			var tgold4 := TakeGold(player2, bet);
-			if(!tgold3 || !tgold4)
-				if (who2.name != who.name)
-					SendSysMessage(who2, "Someone lacked the founds to start the match.");
+		endforeach
+		var paid := {};
+		foreach bettor in bettors
+			if (enough)
+				var taken := TakeGold(bettor, bet);
+				paid.append(taken);
+				if (taken < bet)
+					enough := 0;
 				endif
-				SendSysMessage(player2, "Someone lacked the founds to start the match.");
-				RepayGold(who2);
-				RepayGold(player2);
-				return;
 			endif
+		endforeach
+		if (!enough)
+			foreach bettor in bettors
+				SendSysMessage(bettor, "Someone lacked the founds to start the match.");
+				payGold(bettor, CInt(paid[_bettor_iter]));
+				EraseObjProperty(bettor, "GoldPaid");
+			endforeach
+			EraseGlobalProperty("ArenaInUse");
+			return;
 		endif
 	endif
 
-	SetGlobalProperty("ArenaInUse", 1 );
 	var champ;
 	var Near_Items := ListItemsNearLocation(who.x, who.y, who.z,50 , "britannia");
 	foreach thing in Near_Items
@@ -318,7 +325,7 @@ program pvp (who)
 	player.frozen := 1;
 	MoveObjectToLocation( who, 5508, 1674, 0, "britannia");
 	MoveObjectToLocation( player, 5527, 1655, 0, "britannia");
-	if(GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
+	if(pvptype=="2" || pvptype=="4")
 		who2.frozen := 1;
 		player2.frozen := 1;
 		MoveObjectToLocation( who2, 5508, 1674, 0, "britannia");
@@ -340,7 +347,7 @@ program pvp (who)
 	SetObjProperty(who,"pvpmurd",who.murderer);
 	SetObjProperty(player,"pvpcrim",player.criminal);
 	SetObjProperty(player,"pvpmurd",player.murderer);
-	if(GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
+	if(pvptype=="2" || pvptype=="4")
 			RemoveSafeAreaProperties(who2);
 			RemoveSafeAreaProperties(player2);
 		lkarma := GetObjProperty(player2, "Karma");
@@ -359,16 +366,18 @@ program pvp (who)
 		SetObjProperty(who2,"pvpmurd",who2.murderer);
 	endif
 	var IsRef;
-	foreach mobile in ListMobilesNearLocation( who.x, who.y, who.z, 40, "britannia" )
+	// 2026-12-24: hidden ones too, a restart during a match leaves the referee hidden
+	foreach mobile in ListMobilesNearLocationEx( who.x, who.y, who.z, 40, LISTEX_FLAG_NORMAL + LISTEX_FLAG_HIDDEN, "britannia" )
 		IsRef:= GetObjProperty( mobile, "referee");
 		if (IsRef)
 			ref := mobile;
+			ref.hidden := 0;
 		endif
 	endforeach
 	if (!ref)
 		SendSysMessage(who, "PvP cancelled: no referee is available. Refunding paid funds.");
 		SendSysMessage(player, "PvP cancelled: no referee is available. Refunding paid funds.");
-		if (GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
+		if (pvptype=="2" || pvptype=="4")
 			if (who2 and who2 != who)
 				SendSysMessage(who2, "PvP cancelled: no referee is available. Refunding paid funds.");
 			endif
@@ -377,17 +386,11 @@ program pvp (who)
 			endif
 		endif
 
-		if(GetObjProperty(who,"pvptype")== "3" || GetObjProperty(who,"pvptype")== "4")
-			RepayGold(who);
-			RepayGold(player);
-			if (GetObjProperty(who,"pvptype")== "4")
-				if (who2 and who2 != who)
-					RepayGold(who2);
-				endif
-				if (player2)
-					RepayGold(player2);
-				endif
-			endif
+		if(pvptype== "3" || pvptype== "4")
+			foreach bettor in bettors
+				payGold(bettor, bet);
+				EraseObjProperty(bettor, "GoldPaid");
+			endforeach
 		endif
 
 		DeleteFence(who);
@@ -396,7 +399,7 @@ program pvp (who)
 
 		MoveObjectToLocation( who, 5507, 1653, 22, "britannia");
 		MoveObjectToLocation( player, 5507, 1653, 22, "britannia");
-		if (GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
+		if (pvptype=="2" || pvptype=="4")
 			if (who2)
 				MoveObjectToLocation( who2, 5507, 1653, 22, "britannia");
 			endif
@@ -407,7 +410,7 @@ program pvp (who)
 
 		who.frozen := 0;
 		player.frozen := 0;
-		if (GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
+		if (pvptype=="2" || pvptype=="4")
 			if (who2)
 				who2.frozen := 0;
 			endif
@@ -424,7 +427,7 @@ program pvp (who)
 		EraseObjProperty( who, "lfame" );
 		EraseObjProperty( player, "lkarma" );
 		EraseObjProperty( player, "lfame" );
-		if (GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
+		if (pvptype=="2" || pvptype=="4")
 			if (player2)
 				EraseObjProperty( player2, "pvping" );
 				SetSafeAreaProperties(player2);
@@ -448,24 +451,22 @@ program pvp (who)
 	PrintTextAbove( ref, "FIGHT!!!! :)" );
 	who.frozen := 0;
 	player.frozen := 0;
-	if(GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
+	if(pvptype=="2" || pvptype=="4")
 		who2.frozen := 0;
 		player2.frozen := 0;
 	endif
 	DeleteFence(ref);
 	var tme := ReadGameClock() ;
-	var ponline := 0;
-	var wonline := 0;
-	var p2online := 0;
-	var w2online := 0;
 	var running := 1;
 	var booted;
 	var toolong := 0;
 	var leftarena ;
-	var pded;
-	var wded;
-	var p2ded;
-	var w2ded;
+	// 2026-12-24: 1 while the fighter is still in the fight. Dying, logging out and leaving the arena all end it
+	// for that fighter and it never goes back to 1.
+	var pded := 1;
+	var wded := 1;
+	var p2ded := 1;
+	var w2ded := 1;
 	while (running)
 		sleep(1);
 		toolong := toolong + 1;
@@ -475,16 +476,24 @@ program pvp (who)
 		if (toolong < 3)
 			ref.hidden := 1;
 		endif
-		pded := GetObjProperty(player, "pvping");
-		wded := GetObjProperty(who, "pvping");
-		if (GetObjProperty(who,"pvptype")=="1" || GetObjProperty(who,"pvptype")== "3")
+		if (pded)
+			pded := StillFighting(player, booted, leftarena);
+		endif
+		if (wded)
+			wded := StillFighting(who, booted, leftarena);
+		endif
+		if (pvptype=="1" || pvptype== "3")
 			if (!pded or !wded)
 				running := 0;
 			endif
 		endif
-		if (GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
-			p2ded := GetObjProperty(player2, "pvping");
-			w2ded := GetObjProperty(who2, "pvping");
+		if (pvptype=="2" || pvptype=="4")
+			if (p2ded)
+				p2ded := StillFighting(player2, booted, leftarena);
+			endif
+			if (w2ded)
+				w2ded := StillFighting(who2, booted, leftarena);
+			endif
 			if ((!pded and !p2ded) or (!wded and !w2ded))
 				running := 0;
 			endif
@@ -505,77 +514,10 @@ program pvp (who)
 				MoveObjectToLocation( who2, 5507, 1653, 22, "britannia");
 			endif
 		endif
-		foreach char in EnumerateOnlineCharacters()
-			if (char == player  )
-				ponline := 1;
-			endif
-			if (char == who )
-				wonline := 1;
-			endif
-		endforeach
-		if (!ponline or !wonline)
-			if (ponline)
-				if (GetObjProperty(who,"pvping"))
-					booted := who.name;
-					running := 0;
-				endif
-			else
-				if (GetObjProperty(player,"pvping"))
-					booted := player.name;
-					running := 0;
-				endif
-			endif
-		endif
-		if (GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
-			foreach char in EnumerateOnlineCharacters()
-				if (char == player2 )
-					p2online := 1;
-				endif
-				if (char == who2)
-					w2online := 1;
-				endif
-			endforeach
-			if (!p2online or !w2online)
-				running := 0;
-				if (p2online)
-					if (GetObjProperty(who2,"pvping"))
-						booted := who2.name;
-						running := 0;
-					endif
-				else
-					if (GetObjProperty(player2,"pvping"))
-						booted := player2.name;
-						running := 0;
-					endif
-				endif
-			endif
-		endif
-		ponline := 0;
-		wonline := 0;
-		p2online := 0;
-		w2online := 0;
-if ((who.x < 5508 or who.x > 5527 or who.y > 1674 or who.y < 1655) and GetObjProperty(who,"pvping"))
-			leftarena := who.name;
-			running := 0;
-		endif
-if ((player.x < 5508 or player.x > 5527 or player.y > 1674 or player.y < 1655) and GetObjProperty(player,"pvping"))
-			leftarena := player.name;
-			running := 0;
-		endif
-		if(GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
-if ((who2.x < 5508 or who2.x > 5527 or who2.y > 1674 or who2.y < 1655) and GetObjProperty(who2,"pvping"))
-				leftarena := who2.name;
-				running := 0;
-			endif
-if ((player2.x < 5508 or player2.x > 5527 or player2.y > 1674 or player2.y < 1655) and GetObjProperty(player2,"pvping"))
-				leftarena := player2.name;
-				running := 0;
-			endif
-		endif
-	endwhile	
+	endwhile
 	player.frozen := 1;
 	who.frozen := 1;
-	if(GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
+	if(pvptype=="2" || pvptype=="4")
 		player2.frozen := 1;
 		who2.frozen := 1;
 	endif
@@ -586,32 +528,26 @@ if ((player2.x < 5508 or player2.x > 5527 or player2.y > 1674 or player2.y < 165
 	var score ;
 	sleep (2);
 	ref.hidden := 0;
-	if (GetObjProperty(who,"pvptype")=="1" || GetObjProperty(who,"pvptype")== "3")
+	if (pvptype=="1" || pvptype== "3")
 		if (!pded and !wded)
 			PrintTextAbove( ref, "It was a draw!" );
 			
-			if(GetObjProperty(who,"pvptype")== "3")
-				RepayGold(who);
-				RepayGold(player);
-			endif
+			foreach bettor in bettors
+				payGold(bettor, bet);
+			endforeach
 
 			foreach character in EnumerateOnlineCharacters()
 				SendSysMessage( character,who.name+" & "+player.name+" both died in the PvP arena, in "+length+"secs." );	
 			endforeach
 		endif
 	endif
-	if (GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
+	if (pvptype=="2" || pvptype=="4")
 		if (!pded and !wded and !p2ded and !w2ded)
 			PrintTextAbove( ref, "It was a draw!" );
 
-			if(GetObjProperty(who,"pvptype")== "4")
-				RepayGold(who);
-				RepayGold(player);
-				if (who.name != who2.name)
-					RepayGold(who2);
-				endif
-				RepayGold(player2);
-			endif
+			foreach bettor in bettors
+				payGold(bettor, bet);
+			endforeach
 
 			foreach character in EnumerateOnlineCharacters()
 				if (who.name != who2.name)
@@ -622,7 +558,7 @@ if ((player2.x < 5508 or player2.x > 5527 or player2.y > 1674 or player2.y < 165
 			endforeach
 		endif
 	endif
-	if (GetObjProperty(who,"pvptype")=="1" || GetObjProperty(who,"pvptype")== "3")
+	if (pvptype=="1" || pvptype== "3")
 	if (!pded and wded)
 		PrintTextAbove( ref, who.name + " is the winner!" );
 		score := GetObjProperty (who, "pvpwins") ;
@@ -640,13 +576,13 @@ if ((player2.x < 5508 or player2.x > 5527 or player2.y > 1674 or player2.y < 165
 		SetObjProperty(player,"pvplosses",score);
 		ShowScore(player);
 
-		if(GetObjProperty(who,"pvptype")== "3")
-			payGold(who, GetObjProperty(who, "GoldPVP")*2);
+		if(pvptype== "3")
+			payGold(who, bet*2);
 		endif
 
 		foreach character in EnumerateOnlineCharacters()
-			if(GetObjProperty(who,"pvptype")== "3")
-				SendSysMessage( character,who.name+" defeated "+player.name+" in the PvP arena and won a cheque for "+GetObjProperty(who, "GoldPVP")+" gold, in "+length+" secs." );	
+			if(pvptype== "3")
+				SendSysMessage( character,who.name+" defeated "+player.name+" in the PvP arena and won a cheque for "+bet+" gold, in "+length+" secs." );	
 			else
 				SendSysMessage( character,who.name+" defeated "+player.name+" in the PvP arena, in "+length+" secs." );	
 			endif
@@ -669,20 +605,20 @@ if ((player2.x < 5508 or player2.x > 5527 or player2.y > 1674 or player2.y < 165
 		SetObjProperty(who,"pvplosses",score);
 		ShowScore(who);
 		
-		if(GetObjProperty(who,"pvptype")== "3")
-			payGold(player, GetObjProperty(who, "GoldPVP")*2);
+		if(pvptype== "3")
+			payGold(player, bet*2);
 		endif
 
 		foreach character in EnumerateOnlineCharacters()
-			if(GetObjProperty(who,"pvptype")== "3")
-				SendSysMessage( character,player.name+" defeated "+who.name+" in the PvP arena and won a cheque for "+GetObjProperty(who, "GoldPVP")+" gold, in "+length+" secs." );	
+			if(pvptype== "3")
+				SendSysMessage( character,player.name+" defeated "+who.name+" in the PvP arena and won a cheque for "+bet+" gold, in "+length+" secs." );	
 			else
 				SendSysMessage( character,player.name+" defeated "+who.name+" in the PvP arena, in "+length+" secs." );	
 			endif
 		endforeach
 	endif
 	endif
-	if (GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
+	if (pvptype=="2" || pvptype=="4")
 		if (!pded and !p2ded and (wded or w2ded))
 			if (who.name != who2.name)
 				PrintTextAbove( ref, who.name + " & " + who2.name+" are the winners!" );
@@ -718,20 +654,20 @@ if ((player2.x < 5508 or player2.x > 5527 or player2.y > 1674 or player2.y < 165
 			SetObjProperty(player2,"pvplosses",score);
 			ShowScore(player2);
 			
-			if(GetObjProperty(who,"pvptype")== "4")
+			if(pvptype== "4")
 				if (who.name != who2.name)
-					payGold(who, GetObjProperty(who, "GoldPVP")*2);
-					payGold(who2, GetObjProperty(who, "GoldPVP")*2);
+					payGold(who, bet*2);
+					payGold(who2, bet*2);
 				else
-					payGold(who, GetObjProperty(who, "GoldPVP")*3);
+					payGold(who, bet*3);
 				endif
 			endif
 			foreach character in EnumerateOnlineCharacters()
-				if(GetObjProperty(who,"pvptype")== "4")
+				if(pvptype== "4")
 					if (who.name != who2.name)
-						SendSysMessage( character,who.name+"/"+who2.name+" defeated "+player.name+"/"+player2.name+" in the PvP arena and won a cheque for "+GetObjProperty(who, "GoldPVP")+" gold each, in "+length+" secs." );	
+						SendSysMessage( character,who.name+"/"+who2.name+" defeated "+player.name+"/"+player2.name+" in the PvP arena and won a cheque for "+bet+" gold each, in "+length+" secs." );	
 					else
-						SendSysMessage( character,who.name+" defeated "+player.name+" & "+player2.name+" in the PvP arena and won a cheque for "+GetObjProperty(who, "GoldPVP")*2+" gold, in "+length+" secs." );	
+						SendSysMessage( character,who.name+" defeated "+player.name+" & "+player2.name+" in the PvP arena and won a cheque for "+bet*2+" gold, in "+length+" secs." );	
 					endif
 				else
 					if (who.name != who2.name)
@@ -744,20 +680,20 @@ if ((player2.x < 5508 or player2.x > 5527 or player2.y > 1674 or player2.y < 165
 		endif
 	if (!wded and !w2ded and (pded or p2ded))
 		PrintTextAbove( ref, player.name+" & "+player2.name+ " are the winners!" );
-		score := GetObjProperty (who, "pvpwins") ;
+		score := GetObjProperty (player, "pvpwins") ;	// 2026-12-24: the winner's own count
 		if (!score)
 			score := 0;
 		endif
 		score := score + 1;
 		SetObjProperty (player, "pvpwins",score);
-		ShowScore(who);
+		ShowScore(player);
 		score := GetObjProperty(who,"pvplosses");
 		if (!score)
 			score := 0;
 		endif
 		score := score + 1;
 		SetObjProperty(who,"pvplosses",score);
-		ShowScore(player);
+		ShowScore(who);
 		score := GetObjProperty (player2, "pvpwins") ;
 		if (!score)
 			score := 0;
@@ -772,22 +708,22 @@ if ((player2.x < 5508 or player2.x > 5527 or player2.y > 1674 or player2.y < 165
 		score := score + 1;
 		SetObjProperty(who2,"pvplosses",score);
 		ShowScore(who2);
-			if(GetObjProperty(who,"pvptype")== "4")
+			if(pvptype== "4")
 				if (who.name != who2.name)
-					payGold(player, GetObjProperty(who, "GoldPVP")*2);
-					payGold(player2, GetObjProperty(who, "GoldPVP")*2);
+					payGold(player, bet*2);
+					payGold(player2, bet*2);
 				else
-					var grecount := CInt((GetObjProperty(who, "GoldPVP")*3)/2);
+					var grecount := CInt((bet*3)/2);
 					payGold(player, grecount);
 					payGold(player2, grecount);
 				endif
 			endif
 		foreach character in EnumerateOnlineCharacters()
-			if(GetObjProperty(who,"pvptype")== "4")
+			if(pvptype== "4")
 				if (who.name != who2.name)
-					SendSysMessage( character,player.name+"/"+player2.name+" defeated "+who.name+"/"+who2.name+" in the PvP arena and won a cheque for "+GetObjProperty(who, "GoldPVP")+" gold each, in "+length+" secs." );	
+					SendSysMessage( character,player.name+"/"+player2.name+" defeated "+who.name+"/"+who2.name+" in the PvP arena and won a cheque for "+bet+" gold each, in "+length+" secs." );	
 				else
-					SendSysMessage( character,player.name+" & "+player2.name+" defeated "+who.name+" in the PvP arena and won a cheque for "+CInt((GetObjProperty(who, "GoldPVP")*3)/2)+" gold, in "+length+" secs." );	
+					SendSysMessage( character,player.name+" & "+player2.name+" defeated "+who.name+" in the PvP arena and won a cheque for "+CInt((bet*3)/2)+" gold, in "+length+" secs." );	
 				endif
 			else
 				if (who.name != who2.name)
@@ -799,15 +735,27 @@ if ((player2.x < 5508 or player2.x > 5527 or player2.y > 1674 or player2.y < 165
 		endforeach
 	endif
 	endif
+	// 2026-12-24: logging out or leaving counts as losing, a match nobody won gives every bet back
 	if (booted)
-		PrintTextAbove( ref, booted + " disconnected. PvP is cancelled." );	
+		PrintTextAbove( ref, booted + " disconnected and is out of the match." );
 	endif
 	if (leftarena)
-		PrintTextAbove( ref, leftarena + " has left the arena. PvP is cancelled." );	
+		PrintTextAbove( ref, leftarena + " has left the arena and is out of the match." );
 	endif
-	if (toolong > 600)
-		PrintTextAbove( ref, "10 minutes is up. PvP is cancelled." );	
+	var bothstand := (pded and wded);
+	if (pvptype=="2" || pvptype=="4")
+		bothstand := ((pded or p2ded) and (wded or w2ded));
 	endif
+	if (bothstand)
+		PrintTextAbove( ref, "10 minutes is up. PvP is cancelled." );
+		foreach bettor in bettors
+			SendSysMessage(bettor, "The match had no winner, your bet is given back.");
+			payGold(bettor, bet);
+		endforeach
+	endif
+	foreach bettor in bettors
+		EraseObjProperty(bettor, "GoldPaid");
+	endforeach
 	MakeFence();
 	if(GetObjProperty(who,"pvping"))
 		MoveObjectToLocation( who, 5508, 1674, 0, "britannia");
@@ -815,7 +763,7 @@ if ((player2.x < 5508 or player2.x > 5527 or player2.y > 1674 or player2.y < 165
 	if(GetObjProperty(player,"pvping"))
 		MoveObjectToLocation( player, 5527, 1655, 0, "britannia");
 	endif
-	if (GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
+	if (pvptype=="2" || pvptype=="4")
 		if(GetObjProperty(who2,"pvping"))
 			MoveObjectToLocation( who2, 5508, 1674, 0, "britannia");
 		endif
@@ -825,7 +773,7 @@ if ((player2.x < 5508 or player2.x > 5527 or player2.y > 1674 or player2.y < 165
 	endif
 	player.frozen := 0;
 	who.frozen := 0;
-	if (GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
+	if (pvptype=="2" || pvptype=="4")
 		player2.frozen := 0;	
 		who2.frozen := 0;
 	endif
@@ -844,7 +792,7 @@ if ((player2.x < 5508 or player2.x > 5527 or player2.y > 1674 or player2.y < 165
 	who.setcriminal(GetObjProperty(who,"pvpcrim"));
 	player.setmurderer(GetObjProperty(player,"pvpmurd"));
 	player.setcriminal(GetObjProperty(player,"pvpcrim"));
-	if (GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
+	if (pvptype=="2" || pvptype=="4")
 			SetSafeAreaProperties(who2);
 			SetSafeAreaProperties(player2);
 		lkarma := GetObjProperty(player2, "lkarma");
@@ -865,13 +813,13 @@ if ((player2.x < 5508 or player2.x > 5527 or player2.y > 1674 or player2.y < 165
 	sleep (5);
 	MoveObjectToLocation( who, 5507, 1653, 22, "britannia");
 	MoveObjectToLocation( player, 5507, 1653, 22, "britannia");
-	if (GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
+	if (pvptype=="2" || pvptype=="4")
 		MoveObjectToLocation( who2, 5507, 1653, 22, "britannia");
 		MoveObjectToLocation( player2, 5507, 1653, 22, "britannia");
 	endif
 	EraseObjProperty( player, "pvping" );
 	EraseObjProperty( who, "pvping" );
-	if (GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
+	if (pvptype=="2" || pvptype=="4")
 		EraseObjProperty( player2, "pvping" );
 		EraseObjProperty( who2, "pvping" );
 	endif
@@ -882,7 +830,7 @@ if ((player2.x < 5508 or player2.x > 5527 or player2.y > 1674 or player2.y < 165
 	EraseObjProperty( who, "lfame" );
 	EraseObjProperty( player, "lkarma" );
 	EraseObjProperty( player, "lfame" );
-	if (GetObjProperty(who,"pvptype")=="2" || GetObjProperty(who,"pvptype")=="4")
+	if (pvptype=="2" || pvptype=="4")
 		EraseObjProperty( who2, "lkarma" );
 		EraseObjProperty( who2, "lfame" );
 		EraseObjProperty( player2, "lkarma" );
@@ -893,6 +841,30 @@ if ((player2.x < 5508 or player2.x > 5527 or player2.y > 1674 or player2.y < 165
 	UpdateTrophy(player);
 	UpdateTrophy(player2);
 endprogram
+
+// 2026-12-24: 1 while this fighter is alive, connected and inside the ring; notes the name of who left
+function StillFighting(fighter, byref booted, byref leftarena)
+
+	var isonline := 0;
+	foreach char in EnumerateOnlineCharacters()
+		if (char == fighter)
+			isonline := 1;
+		endif
+	endforeach
+	if (!isonline)
+		booted := fighter.name;
+		return 0;
+	endif
+	if (!GetObjProperty(fighter, "pvping"))
+		return 0;
+	endif
+	if (fighter.realm != "britannia" or fighter.x < 5508 or fighter.x > 5527 or fighter.y > 1674 or fighter.y < 1655)
+		leftarena := fighter.name;
+		return 0;
+	endif
+	return 1;
+
+endfunction
 
 function MakeFence ()
 
@@ -1041,7 +1013,7 @@ function UpdateTrophy(player)
 	if (!wins)
 		wins := 0;
 	endif
-	if (!losses or losses := 0)
+	if (!losses or losses == 0)	// 2026-12-24: compares, the losses count for the score
 		losses := 1;
 	endif
 	total := wins - losses;
@@ -1151,83 +1123,55 @@ function CountGold(who, betsize)
 	endif
 endfunction
 
+// 2026-12-24: returns the gold really taken; a pile that can't be taken is left alone and not counted
 function TakeGold(who, betsize)
 	var count := 0;
 	var betleft := betsize - count;
 	var bankbox := FindBankBox(who);
-	var OK := 1;
 	var preAmt := 0;
 
 	foreach thing in EnumerateItemsInContainer( who.backpack )
-		if(OK)
-			if(0xeed == thing.objtype)
-				if(betleft > 0)
-					if(thing.amount <= betleft)
-						preAmt := thing.amount;
-						var desVer := DestroyItem(thing);
-						if(!desVer)
-							SendSysMessage(who, "Something went wrong with your payment, staff notified.");
-							OK := 0;
-							SetObjProperty(who, "GoldPaid", count);
-						endif
+		if(0xeed == thing.objtype)
+			if(betleft > 0)
+				if(thing.amount <= betleft)
+					preAmt := thing.amount;
+					if(DestroyItem(thing))
 						count := count+preAmt;
-					else
-						SubtractAmount( thing , betleft );
+					endif
+				else
+					if(SubtractAmount( thing , betleft ))
 						count := count+betleft;
 					endif
 				endif
-				betleft := betsize - count;
 			endif
+			betleft := betsize - count;
 		endif
 	endforeach
 
 
 	if(betleft > 0)
 		foreach thing in EnumerateItemsInContainer( bankbox )
-			if(OK)
-				if(0xeed == thing.objtype)
-					if(betleft > 0)
-						if(thing.amount <= betleft)
-							preAmt := thing.amount;
-							var desVer := DestroyItem(thing);
-							if(!desVer)
-								SendSysMessage(who, "Something went wrong with your payment, staff notified.");
-								OK := 0;
-								SetObjProperty(who, "GoldPaid", count);
-							endif
+			if(0xeed == thing.objtype)
+				if(betleft > 0)
+					if(thing.amount <= betleft)
+						preAmt := thing.amount;
+						if(DestroyItem(thing))
 							count := count+preAmt;
-						else
-							SubtractAmount( thing , betleft );
+						endif
+					else
+						if(SubtractAmount( thing , betleft ))
 							count := count+betleft;
 						endif
 					endif
-					betleft := betsize - count;
 				endif
+				betleft := betsize - count;
 			endif
 		endforeach
 	endif
 
-	if(betleft > 0)
-		OK := 0;
-	endif
+	SetObjProperty(who, "GoldPaid", count);	// for staff, a match cut off by a restart leaves it on the player
+	return count;
 
-	if(OK)
-		SetObjProperty(who, "GoldPaid", betsize);
-		return 1;
-	else
-		return 0;
-	endif
-
-endfunction
-
-function RepayGold(who)
-	var totalsellprice := GetObjProperty(who, "GoldPaid");
-	if(!totalsellprice)
-		return;
-	endif
-	CreateCheque(who, totalsellprice);
-	EraseObjProperty(who, "GoldPaid");
-	return;
 endfunction
 
 function payGold(who, goldamt)
@@ -1248,7 +1192,15 @@ function CreateCheque(who, total)
 		endif
 		var cheque := CreateItemInBackpack(who, CInt(0x14000));
 		if (!cheque)
+			// 2026-12-24: with a full backpack, or when the player has logged out, the cheque goes to the bank box
+			cheque := CreateItemInContainer(FindBankBox(who), CInt(0x14000), 1);
+			if (cheque)
+				SendSysMessage(who, "Your cheque was put in your bank box.");
+			endif
+		endif
+		if (!cheque)
 			SendSysMessage(who, "Payment failed: unable to create cheque in backpack.");
+			SysLog("PvP arena: could not pay "+remaining+" gold to serial "+who.serial);
 			return;
 		endif
 		SetObjProperty( cheque, "Amount", chunk );

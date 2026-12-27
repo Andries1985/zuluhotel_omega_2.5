@@ -25,17 +25,32 @@ program switchguildleader(who)
 	var guild := mobile.guild;
 
 	if (!mobile.connected)
-		guild.setprop("GuildMaster", guild.members[1].serial);
+		// 2026-12-24: the successor is the first member who is not the targeted player
+		var successor := 0;
+		foreach candidate in (guild.members)
+			if (candidate.serial != mobile.serial)
+				successor := candidate;
+				break;
+			endif
+		endforeach
+		if (!successor)
+			SendSysMessage(who, "There is nobody else in that guild.", 3, 43);
+			return 0;
+		endif
+		guild.setprop("GuildMaster", successor.serial);
+		SendSysMessage(who, successor.name+" is now the Guild Master.", 3, 43);
 
 		foreach member in (guild.members)
-			if (member.serial != mobile.serial)
-				SendSysMessage(member, member.name+" is now the Guild Master!", 3, 53);
-			else
+			if (member.serial == successor.serial)
 				SendSysMessage(member, "You are now the Guild Master!", 3, 53);
+			else
+				SendSysMessage(member, successor.name+" is now the Guild Master!", 3, 53);
 			endif
 		endforeach
 		return 1;
 	else
+		// 2026-12-24: the list as shown, a join or leave while the window is open shifts guild.members
+		var listed := guild.members;
 		var gump := GFCreateGump(20, 20, 400, 350);
 		GFResizePic(gump, 20, 20, 9260, 400, 350);
 		GFResizePic(gump, 30, 30, 9350, 380, 290);
@@ -54,7 +69,7 @@ program switchguildleader(who)
 		var page := 2;
 		GFPage(gump, 1);
 		GFTextLine(gump, 200, 295, 53, "Page 1");
-		foreach person in (guild.members)
+		foreach person in listed
 			if (count >= maxpage)
 				GFAddButton(gump, 260, 296, 5601, 5605, 0, page);
 				GFPage(gump, page);
@@ -79,7 +94,13 @@ program switchguildleader(who)
 			var newmaster;
 			// selected a member
 			if (data.keys[2] != 999)
-				newmaster := guild.members[data.keys[2]];
+				newmaster := listed[data.keys[2]];
+			endif
+
+			// 2026-12-24: somebody has to be picked, and still be a member
+			if (!newmaster || !guild.ismember(newmaster))
+				SendSysMessage(who, "No member of that guild was selected.", 3, 43);
+				return 0;
 			endif
 
 			guild.setprop("GuildMaster", newmaster.serial);

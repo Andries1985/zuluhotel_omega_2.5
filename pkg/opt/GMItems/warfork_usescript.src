@@ -6,6 +6,7 @@ include "include/client";
 include "include/dotempmods";
 
 const USE_TIME := 30; // in minutes
+const USE_RANGE := 12; // in tiles, 2026-12-24
 
 program WarforkofAstralStorms(who,fork)
 
@@ -24,7 +25,8 @@ endif
 SendSysMessage(who, "Select a target for the warfork to unleash its fury upon..");
 fork.color := 1461;
 
-var what := Target(who);
+// 2026-12-24: a hostile cursor, as for any other attack, and a limit on the distance (below)
+var what := Target(who, TGTOPT_HARMFUL+TGTOPT_CHECK_LOS);
 
 if (!what)
 	SendSysMessage(who, "Cancelled.");
@@ -32,6 +34,10 @@ if (!what)
 	return 0;
 elseif (!what.isa(POLCLASS_MOBILE))
 	SendSysMessage(who, "You must select a mobile.");
+	fork.color := GetObjProperty(fork, "EnchantColor");
+	return 0;
+elseif (Distance( who, what ) > USE_RANGE)
+	SendSysMessage(who, "That is too far away.");
 	fork.color := GetObjProperty(fork, "EnchantColor");
 	return 0;
 elseif (!CheckLineOfSight( who, what ))

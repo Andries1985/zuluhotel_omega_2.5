@@ -95,6 +95,8 @@ program Spirit_Flock(parms)
 
 	until ( InterruptedPlaying(who, x, y, stamina, hp) );
 
+	EndVerse(who);	// 2026-12-24: every way out clears #Casting
+
 	KillFlock();
 	EraseObjProperty(who, "#Flock");
 

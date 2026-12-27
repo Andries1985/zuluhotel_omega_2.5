@@ -40,7 +40,14 @@ program cast_liche( parms )
 			EraseObjProperty( caster, "#Casting" );
 			return;
 		endif
-	
+
+		// 2026-12-24: a buff that keeps the form's bonus off is refused before mana and reagents are spent
+		if( !CanModNoConflict( caster, "poly" ) )
+			SendSysMessage( caster, "Another magical effect on you conflicts with that form." );
+			EraseObjProperty( caster, "#Casting" );
+			return;
+		endif
+
 		var result := TryToCast( caster, SPELLID_LICHE );
 		if( result != SUCCESS )
 			if( result == NO_SKILL )
@@ -54,9 +61,10 @@ program cast_liche( parms )
 		endif
 	endif
 
-	if( !CanMod(caster, "poly") )
+	// 2026-12-24: asked again after the casting time; without its bonus the form must not set IsLiche either
+	if( !CanModNoConflict(caster, "poly") )
 		EraseObjProperty( caster, "#Casting" );
-		SendSysMessage( caster, "You're already polymorphed in something." );
+		SendSysMessage( caster, "Another magical effect on you conflicts with that form." );
 		return;
 	endif
 
@@ -70,7 +78,7 @@ program cast_liche( parms )
 	var int_modulation	:= GetIntelligence(caster);
 
 	if( GetObjProperty( caster, CLASSEID_MAGE ) )
-		CInt( duration * ClasseBonus( caster, CLASSEID_MAGE ) );
+		duration		:= CInt( duration * ClasseBonus( caster, CLASSEID_MAGE ) );	// 2026-12-24: the longer duration is used now
 		str_modulation	:= CInt( str_modulation / ClasseBonus( caster, CLASSEID_MAGE ) );
 		dex_modulation	:= CInt( dex_modulation / ClasseBonus( caster, CLASSEID_MAGE ) );
 		int_modulation	:= CInt( int_modulation * ClasseBonus( caster, CLASSEID_MAGE ) );
@@ -86,7 +94,8 @@ program cast_liche( parms )
 		SetObjProperty( caster, "Type", "Undead" );
 	endif
 
-	PolymorphMobile( caster , 0x18 , 0 , duration , str_modulation, int_modulation );
+	// 2026-12-24: Intelligence and Dexterity amounts together (processtempmod.src and UndoTheMod take the pair)
+	PolymorphMobile( caster , 0x18 , 0 , duration , str_modulation, { int_modulation, dex_modulation } );
 	SendBoostMessage( caster, caster, "liche", int_modulation, duration, 0 );
 
 endprogram

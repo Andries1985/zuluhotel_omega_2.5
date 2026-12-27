@@ -151,7 +151,7 @@ function check_speech(text, speaker)
 		elseif (myfriends[i] == speaker.name)
 			if ( (i == 1) or (Random(2)==1) )
 				TurnToward( speaker );
-				GreetFriend(text,speaker.name,i);
+				GreetFriend(text,speaker.name,i,speaker);
 				return;
 			else
 				TurnToward( speaker );
@@ -202,7 +202,7 @@ function check_speech(text, speaker)
 
 endfunction
 
-function GreetFriend(text, friend, friendnum)
+function GreetFriend(text, friend, friendnum, speaker)
 	text := text;
 	var loyalty := GetObjProperty(me,"loyalty"+friendnum);
 	var nexthello := GetObjProperty(me,"nexthello");
@@ -225,7 +225,7 @@ function GreetFriend(text, friend, friendnum)
 	var spamline := spamlist[ Random(len(spamlist))+1 ];
 	spamline["friendname"] := friend;
 	
-	PrintTextAbovePrivate(me, spamline, friend);
+	PrintTextAbovePrivate(me, spamline, speaker);	// 2026-12-24: the character, not the name
 
 	if ( Random(8) == 1 )
 		loyalty := loyalty + 1;

@@ -80,6 +80,12 @@ program place_omegacache(who, deed)
 
 	var selected_graphic := CInt(choice.objtype);
 
+	// 2026-12-24: asked again, the slot, the right or the house may be gone since the questions were opened
+	if(!IsCowner(who, house) or CInt(GetObjProperty(house, "numomegacache")) <= 0)
+		SendSysMessage(who, "You can't place an Omega Cache in this house any more.");
+		return;
+	endif
+
 	// Create the Omega Cache item
 	var cache := CreateItemAtLocation(where.x, where.y, where.z, OMEGACACHE_OBJTYPE, 1);
 	if(!cache)

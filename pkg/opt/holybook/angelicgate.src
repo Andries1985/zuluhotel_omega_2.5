@@ -19,6 +19,7 @@ program cast_earth_portal( caster )
 	endif
 
 	var gate1 := CreateItemAtLocation( caster.x , caster.y , caster.z , "moongatea" , 1 );
+	gate1.saveonexit := 0;	// 2026-12-24: only this script removes the gate, so it is never written to the world save
 
 	PlaySoundEffect( caster, SFX_SPELL_ANGELIC_GATE );
 	EraseObjProperty( caster , "#Casting" );

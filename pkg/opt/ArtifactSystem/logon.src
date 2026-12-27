@@ -1,0 +1,30 @@
+// 2026-12-24: artifacts past their date leave the backpack at login. The sweepers only see
+// storage areas (bank boxes, vendor stock), not what characters carry.
+use uo;
+use os;
+
+include ":ArtifactSystem:artifact";
+
+program logon(who)
+
+	var now := ReadGameClock();
+
+	foreach item in EnumerateItemsInContainer(who.backpack, ENUMERATE_IGNORE_LOCKED)
+		if (!item)
+			continue;
+		endif
+
+		if (GetObjProperty(item, "Artifact"))
+			var expire_at := CInt(GetObjProperty(item, ARTIFACT_EXPIRE_PROP));
+			if (expire_at && expire_at <= now)
+				var item_desc := item.desc;
+				// The destroy script sends it back to the artifact box and clears the date.
+				DestroyItem(item);
+				SendSysMessage(who, "Expired and gone from your backpack: " + item_desc + ".", FONT_NORMAL, ARTIFACT_FONT_COLOR);
+			endif
+		endif
+	endforeach
+
+	return 1;
+
+endprogram

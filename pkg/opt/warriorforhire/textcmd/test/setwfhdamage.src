@@ -35,10 +35,10 @@ program textcmd_setwfhdamage(who)
 
 	GFHTMLArea(gump, 20, 180, 300, 40, "<BASEFONT COLOR=DARKGRAY>1.0 = no change. 0.5 = half. 2.0 = double.", 0, 0);
 
-	GFAddButton(gump, 130, 225, 2128, 2129, GF_CLOSE_BTN, 1);
+	GFAddButton(gump, 130, 225, 2128, 2129, GF_CLOSE_BTN, 7);
 
 	var data := GFSendGump(who, gump);
-	if (!data or !data[0])
+	if (!data or data[0] != 7)	// 2026-12-24: a right-click close comes back as 1
 		SendSysMessage(who, "Cancelled.");
 		return;
 	endif

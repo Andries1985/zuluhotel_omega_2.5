@@ -566,6 +566,11 @@ program textcmd_iteminfo( who )
 		break;
 	endif
 
+	// 2026-12-24: what a worn item gives its wearer is only worked out on equip and unequip
+	if( WornEditRefused( who , item , result[0] ) )
+		continue;
+	endif
+
 	case( result[0] )
 		1:	
 		2:	
@@ -1493,7 +1498,34 @@ function FillInArrays( item )
 	
 endfunction
 
+// 2026-12-24: true (with a message) when the button changes a bonus of an item somebody is wearing
+function WornEditRefused( who , item , button )
+
+	var holder := item.container;
+	if( !holder )
+		return 0;
+	endif
+	if( !holder.isa( POLCLASS_MOBILE ) )
+		return 0;
+	endif
+
+	var wornbuttons := { 8 , 9 , 10 , 11 , 12 , 16 , 17 , 18 , 19 , 20 , 21 , 22 , 23 , 24 , 25 , 26 , 27 , 28 , 29 , 30 , 35 , 45 , 78 };
+	if( !( button in wornbuttons ) )
+		return 0;
+	endif
+
+	SendSysmessage( who , "That item is being worn. Take it off first, then change that value." );
+	return 1;
+
+endfunction
+
 function EditItemInt( who , item , result )
+
+	// 2026-12-24: X, Y and Z are map coordinates, so only for an item that lies on the ground
+	if( result <= 3 and item.container )
+		SendSysMessage( who , "X, Y and Z can only be changed when the item is on the ground." );
+		return;
+	endif
 
 	SendSysmessage( who , "Changes are made immediately, Integers only, enter 9999 to reset. Hit Esc to cancel." );
 	var val := Cint(RequestInput( who , who.backpack , "Enter a new value."));
@@ -1506,7 +1538,11 @@ function EditItemInt( who , item , result )
 		val := 0;
 	endif
 
-	
+	// 2026-12-24: it may have been put on while the prompt was open
+	if( WornEditRefused( who , item , result ) )
+		return;
+	endif
+
 	case( result )
 		1:	//x value
 			MoveObjectToLocation( item , val , item.y , item.z , item.realm , MOVEOBJECT_FORCELOCATION );
@@ -1910,7 +1946,12 @@ function ChangeFromSkillList( who , item )
 		SendSysmessage( who , "Canceled" );
 		return;
 	endif
-	
+
+	// 2026-12-24: it may have been put on while the prompt was open
+	if( WornEditRefused( who , item , 45 ) )
+		return;
+	endif
+
 	SetObjProperty( item , "skilladv" , res[0]-1 );
 	SetObjProperty( item , "skilladvamount" , val );
 	if( res[0]-1 == 31 || res[0]-1 == 5 || res[0]-1 == 43 || res[0]-1 == 27 || res[0]-1 == 40 || res[0]-1 == 41 || res[0]-1 == 42 )

@@ -11,6 +11,16 @@ program rc( who, text )
         return;
     endif
 
+	// 2026-12-24: the same bans as .chat (scripts/textcmd/player/chat.src)
+	if( GetObjProperty(who, "SilenceOpts")[2] == 1 )
+		SendSysMessage( who, "You are not allowed to send chat messages.");
+		return;
+	endif
+	if( GetObjProperty(who, "chatbanned") )
+		SendSysMessage( who, "You have been banned from the chat for all eternity, trying to go around this may result in an even greater punishment.");
+		return;
+	endif
+
 	if( !text )
 		SendSysMessage( who, "Usage is : .rc <msg>", FONT_NORMAL, 2595 );
 	else

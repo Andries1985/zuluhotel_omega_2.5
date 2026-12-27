@@ -226,7 +226,7 @@ endfunction
 
 function blackjack( who )
 
-   var gumpexit :=0, value, dd:=0;
+   var gumpexit :=0, value;	// 2026-12-24: dd is the file-level one, NewHand() reads it
 
    moneyamount := CheckMoney( who );
 
@@ -277,14 +277,16 @@ case (box[0])
 	    dealer(who);
 	    LookAtHands(who);
 	104: //double down
-	   if (youcards==2)
-	    dd:=1;
-	    GetPayment (who, youbet);
-	    youbet :=cint(youbet*2);
-	    data[31] :=youbet;
-	    user(who);
-	    dealer(who);
-	    LookAtHands(who);
+	   // 2026-12-24: only in a running hand, and only when the second stake is really paid
+	   if ((gameOver) and (youcards==2))
+	    if (GetPayment (who, youbet))
+	     dd:=1;
+	     youbet :=cint(youbet*2);
+	     data[31] :=youbet;
+	     user(who);
+	     dealer(who);
+	     LookAtHands(who);
+	    endif
 	   endif
 	   
 	105: //bet
@@ -296,6 +298,7 @@ case (box[0])
 	    value := 500;
 	    endif
 	    youbet :=value;
+	    dd :=0;	// 2026-12-24: a new bet is not a doubled one
 	    data[31] := youbet;
 	endif
 	    
@@ -333,8 +336,23 @@ endfunction
 
 
 function GivePayment (who, price)
-	CreateItemInBackpack( who, MONEY, (price*2) );
-	me.spendgold( price*2 );
+	// 2026-12-24: the gambler pays with its own gold, and never more than it has
+	var winnings := price*2;
+	var purse := CheckMoney( me );
+	if (winnings > purse)
+		winnings := purse;
+		say( "That is all the gold I have left!" );
+	endif
+	if (winnings <= 0)
+		return;
+	endif
+	if (!me.spendgold( winnings ))
+		return;
+	endif
+	if (!CreateItemInBackpack( who, MONEY, winnings ))
+		CreateItemAtLocation( who.x, who.y, who.z, MONEY, winnings, who.realm );
+		SendSysMessage( who, "Your backpack is full, your winnings are at your feet." );
+	endif
 endfunction
 
 

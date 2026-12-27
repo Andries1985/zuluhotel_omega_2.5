@@ -167,6 +167,7 @@ program help( who2 )
 
 			if(GetObjProperty(who, "cwarring"))
 				SendSysMessage(who, "Can't use that while you're having a color war!");
+				EraseObjProperty( who, PROPID_MOBILE_PAGING );	// 2026-12-24: every way out clears the flag
 				return 0;
 			endif
 

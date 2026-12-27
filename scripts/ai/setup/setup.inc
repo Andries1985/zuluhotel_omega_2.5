@@ -22,7 +22,10 @@ var will_cast;
 var will_breathe;
 var flee_point;
 
+// 2026-12-24: a spawnpoint's own limit (CProp "Anchor", applied in modsetup.inc) goes before the template's
+if (!GetObjProperty(me, "Anchor"))
 	drop_anchor(me);
+endif
 
 var npccfg := readconfigfile("::npcdesc");
 var speechelem := npccfg[me.npctemplate];
@@ -53,6 +56,7 @@ if (!me.backpack)
 	if (npccfg[me.npctemplate].colorrange)
 		var parms := splitwords(npccfg[me.npctemplate].colorrange);
 		me.color := Random(cint(parms[2]) - cint(parms[1]))+cint(parms[1]);
+		me.truecolor := me.color; // 2026-12-24: its own colour, so a dispel leaves it
 		setobjproperty(me,"color",me.color);
 	endif
 	if (npccfg[me.npctemplate].dress)

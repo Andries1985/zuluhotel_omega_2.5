@@ -25,11 +25,13 @@ program npcdeath(corpse)
 	if (spawnpoint_serial == error)
 		spawnpoint_serial := 0;
 	endif
+	// 2026-12-24: a death gate set on the creature itself also works without a spawnpoint
+	var spawnpoint := 0;
 	if(spawnpoint_serial)
-		var spawnpoint := SystemFindObjectBySerial(spawnpoint_serial);
-		if (GetObjProperty(corpse, "GateOnDeath") || GetObjProperty(spawnpoint, "GateOnDeath"))
-			Start_Script("misc/deathgate", {corpse, spawnpoint});
-		endif
+		spawnpoint := SystemFindObjectBySerial(spawnpoint_serial);
+	endif
+	if (GetObjProperty(corpse, "GateOnDeath") || GetObjProperty(spawnpoint, "GateOnDeath"))
+		Start_Script("misc/deathgate", {corpse, spawnpoint});
 	endif
 	
 	if( GetObjProperty(corpse, "iChampSpawn") )

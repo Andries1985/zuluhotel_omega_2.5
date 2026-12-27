@@ -28,6 +28,7 @@ include "include/attributes";
 
 const stone := 0x1365;
 const HALT_THRESHOLD := 5; // how close before he attacks?
+const THROW_RANGE := 20; // how far he can throw
 // const EVID_PEACEMADE := 0x90000000;
 var speech;
 var ammotype;
@@ -41,7 +42,10 @@ endif
 
 
 program KillPlayers()
-drop_anchor(me);
+// 2026-12-24: a spawnpoint's own limit (CProp "Anchor", applied in modsetup.inc) goes before the template's
+if (!GetObjProperty(me, "Anchor"))
+	drop_anchor(me);
+endif
 var next_wander := ReadGameClock() + 10;
 // var npccfg := readconfigfile("npcdesc");
 
@@ -129,13 +133,14 @@ endif
         
 
         var ev := wait_for_event( waittime );
-        if (1) //check for ammo
+        // 2026-12-24: it throws at what it can see and reach, and walks up to anything else
+        if ( (distance(me,opponent) <= THROW_RANGE) and CheckLineOfSight(me,opponent) )
                 sleepms(500);
                 if (Random(10)==1)
                         throw_stone(opponent);
                 endif
         else
-                waittime := CloseDistance( opponent ) * 15;
+                CloseDistance( opponent );
         endif
 
         loops := loops + 1;
@@ -172,7 +177,7 @@ endif
                 SYSEVENT_LEFTAREA:
                     // ignore both of these
             endcase
-            if( (loops > 20) and !CheckLineOfSight(me,opponent))
+            if( (loops > 20) and (!CheckLineOfSight(me,opponent) or (distance(me,opponent) > THROW_RANGE)) )
                     break outer;
             endif
         until (! (ev := wait_for_event(0)) );
@@ -195,7 +200,7 @@ endfunction
 /////////////////////////////////////////////////////////////////////////////
 function CloseDistance( opponent )
 sleepms(250);
-    if (1)
+    if ( (distance(me,opponent) <= THROW_RANGE) and CheckLineOfSight(me,opponent) )
         if (distance(me, opponent) <= 4)
                 if (WalkAwayFrom(opponent))
                      return 0;
@@ -235,9 +240,9 @@ endfunction
 // Look around me for humans to fight.  
 function throw_stone(thetarg)
 
-if (distance(me,thetarg) > 20) return; endif
+if ( (distance(me,thetarg) > THROW_RANGE) or !CheckLineOfSight(me,thetarg) ) return; endif
 
-PlayMovingEffectXYZ(me.x, me.y, me.z, thetarg.x, thetarg.y, thetarg.z, stone, 15);
+PlayMovingEffectXYZ(me.x, me.y, me.z, thetarg.x, thetarg.y, thetarg.z, stone, 15, 0, 0, me.realm);
 if (Random(3) == 1)
         var dmg := RandomDiceStr("5d8");
         applydamage(thetarg, dmg);

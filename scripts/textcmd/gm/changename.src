@@ -4,6 +4,7 @@ use uo;
 include ":staff:include/staff";
 include "include/client";
 include ":admin:include/adminpanel";
+include "include/NameChecker";	// 2026-12-24: CheckName
 
 program changename( who  )
 	SendSysMessage( who , "Who do you want to give a name change?", FONT_NORMAL, 2601 );
@@ -19,10 +20,23 @@ program changename( who  )
 		return;
 	endif
 
+	// 2026-12-24: not on staff of the same or a higher rank; yourself is fine
+	if( targ.serial != who.serial and targ.cmdlevel >= who.cmdlevel and who.cmdlevel < 5 )
+		SendSysMessage( who, "You can't do that to staff of your own level or higher.", FONT_NORMAL, 2595 );
+		return;
+	endif
+
 	var oldname := targ.name;
 	var newname := RequestInput( who, who.backpack, "What do you want the name to be?" );
 
 	if(newname)
+		if(targ.acct)	// 2026-12-24: the same name check as .setname and .setprop
+			var name_check := CheckName(Cstr(newname), targ, 1);
+			if(name_check != 1)
+				SendSysMessage( who, "That name was rejected because "+NameCheckFailureReason(name_check[2])+".", FONT_NORMAL, 2595 );
+				return;
+			endif
+		endif
 		SetObjProperty(targ, "OldName", oldname);
 		RecordCharacterNameChange(targ, Cstr(newname), ADMINPANEL_INITIATOR_STAFF);
 		targ.name := Cstr(newname);

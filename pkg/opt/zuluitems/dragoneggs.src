@@ -119,7 +119,7 @@ program dragoneggs(who, item)
 		if ( masteralone < 70 )
 			SendSysMessage( who, "A baby dragon appears and accepts you as his master!");
 			SetObjProperty (newpet, "master", who.serial);
-			SetObjProperty (newpet, "prevtamed", 1);
+			SetObjProperty (newpet, "PreviouslyTamed", 1);	// 2026-12-24: the name every reader uses
 			newpet.script := "tamed";
 			RestartScript (newpet);
 		else

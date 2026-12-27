@@ -79,18 +79,17 @@ program dispel ( parms, spell_id )
 			magery := magery * 2;
 		endif
 		
-		if( GetObjProperty( caster, CLASSEID_MAGE ) )
-			magery := Cint( magery * ClasseBonus( caster, CLASSEID_MAGE ) );
-
-		elseif( GetObjProperty( caster, CLASSEID_PALADIN ) )
+		// 2026-12-24: a Mage's class bonus is already in ModifyWithMagicEfficiency
+		if( GetObjProperty( caster, CLASSEID_PALADIN ) )
 			magery := Cint( magery * ClasseBonus( caster, CLASSEID_PALADIN ) );
 
 		endif
-		
-		if( !CheckSkill( cast_on, SKILLID_MAGICRESISTANCE, magery, 50 ))
+
+		// 2026-12-24: the creature really rolls its resistance, dies by its own health, and dies where it stands
+		// (what it carries drops there; death.src removes a summoned corpse at once)
+		if( !MagicResistRoll( cast_on, magery, 50 ) )
 			PlaySoundEffect( cast_on, SFX_SPELL_DISPEL );
-			MoveObjectToLocation(cast_on,0,0,0,"britannia",MOVEOBJECT_FORCELOCATION);
-			ApplyTheDamage( cast_on, caster, GetMaxHp(caster) + 3, DMGID_MAGIC );
+			ApplyTheDamage( cast_on, caster, GetMaxHP(cast_on) + 3, DMGID_MAGIC + DMGID_NO_RESIST );
 		else
 			SendSysmessage( caster , "You could not dispel the creature." );
 		endif
@@ -105,17 +104,16 @@ program dispel ( parms, spell_id )
 			magery := magery * 2;
 		endif
 		
-		if( GetObjProperty( caster, CLASSEID_MAGE ) )
-			magery := Cint( magery * ClasseBonus( caster, CLASSEID_MAGE ) );
-
-		elseif( GetObjProperty( caster, CLASSEID_PALADIN ) )
+		// 2026-12-24: a Mage's class bonus is already in ModifyWithMagicEfficiency
+		if( GetObjProperty( caster, CLASSEID_PALADIN ) )
 			magery := Cint( magery * ClasseBonus( caster, CLASSEID_PALADIN ) );
 
 		endif
-		
-		if( !CheckSkill( cast_on, SKILLID_MAGICRESISTANCE, magery, 50 ))
+
+		// 2026-12-24: CheckSkill always succeeds for an NPC, so the creature rolls its resistance here
+		if( !MagicResistRoll( cast_on, magery, 50 ) )
 			PlaySoundEffect( cast_on, SFX_SPELL_DISPEL );
-			ApplyTheDamage( cast_on, caster, GetMaxHP(cast_on) + 3, DMGID_MAGIC );
+			ApplyTheDamage( cast_on, caster, GetMaxHP(cast_on) + 3, DMGID_MAGIC + DMGID_NO_RESIST );
 		else
 			SendSysmessage( caster , "You could not dispel the creature." );
 		endif

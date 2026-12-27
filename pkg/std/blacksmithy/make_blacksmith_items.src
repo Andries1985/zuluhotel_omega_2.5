@@ -165,7 +165,16 @@ function ResolveIngotTarget(character)
 	endif
 
 	if(ingot_target.objtype == OMEGACACHE_OBJTYPE)
-		return SelectMaterialFromCache(character);
+		var cacheRequest := SelectMaterialFromCache(character);
+		if(!cacheRequest)
+			return 0;
+		endif
+		// 2026-12-24: the cache lists every material, only ingots will do here
+		if(!IsIngotObjtype(cacheRequest.objtype))
+			SendSysMessage(character, "You must select ingots!");
+			return 0;
+		endif
+		return cacheRequest;
 	endif
 
 	if(!Accessible(character, ingot_target))
@@ -225,7 +234,7 @@ function MakeBlacksmithItems( character, ingotRequest )
 
 	//Require half resources during Crafting PH
 	if(GetGlobalProperty("PHC") || GetObjProperty(character, "#PPHC"))
-		material := Cint(Ceil(material/2));
+		material := Cint(Ceil(CDbl(material)/2));	// 2026-12-24: half is rounded up
 	endif
 
 	var skill := element.Skill + Cint( orediff / DIVIDER );
@@ -278,6 +287,11 @@ function MakeBlacksmithItems( character, ingotRequest )
 		endif
 
 		if( CheckSkill( character , SKILLID_BLACKSMITHY , skill , points ) )
+			// 2026-12-24: paid before the item is made and before the builder mark question
+			if( !ConsumeResource( character , ingotRequest , material ) )
+				break;
+			endif
+
 			if ( (Random(100) < excep_ch) && CheckSkill( character, SKILLID_BLACKSMITHY, excep_diff, 0) )
 
 				ApplyMaterialProperties(product_desc, ingotRequest, 1, character, SKILLID_BLACKSMITHY);
@@ -296,8 +310,7 @@ function MakeBlacksmithItems( character, ingotRequest )
 				SendSysmessage( character , "You create the item and place it in your pack." );
 			endif
 
-			ConsumeResource( character , ingotRequest , material );
-			var product := CreateItemInBackpack( character , product_desc );
+			var product := CreateInPackOrAtFeet( character , product_desc );
 			product.hp := product.maxhp;
 			IncRevision( product );
 			if(GetObjProperty(product, "IsExceptional"))
@@ -323,7 +336,9 @@ function MakeBlacksmithItems( character, ingotRequest )
 			if( destroy < 1 )
 				destroy	:= 1;
 			endif
-			ConsumeResource( character , ingotRequest , destroy );
+			if( !ConsumeResource( character , ingotRequest , destroy ) )	// 2026-12-24
+				break;
+			endif
 			SendSysmessage( character , "You destroyed " + destroy + " " + orename + " ingots." );
 		endif
 
@@ -378,7 +393,7 @@ function MakeBoneItems( character, ingotRequest, boneRequest )
 	endif
 	//Require half resources during Crafting PH
 	if(GetGlobalProperty("PHC") || GetObjProperty(character, "#PPHC"))
-		material := CInt(Ceil(material/2));
+		material := CInt(Ceil(CDbl(material)/2));	// 2026-12-24: half is rounded up
 	endif
 
 	var skill := element.Skill + Cint( orediff / DIVIDER );
@@ -425,6 +440,10 @@ function MakeBoneItems( character, ingotRequest, boneRequest )
 
 		var product_desc := GetItemDescriptor(CInt(product_type));
 		if( CheckSkill( character , SKILLID_BLACKSMITHY , skill , points ) )
+			// 2026-12-24: both materials are paid before the item is made and before the builder mark question
+			if( !ConsumeTwoResources( character , ingotRequest , material , boneRequest , material ) )
+				break;
+			endif
 
 			product_desc.Cprops.insert("OnHitScript","Undead");
 			product_desc.Cprops.insert("ProtectedType",":combat:raceresistonhit");
@@ -448,9 +467,7 @@ function MakeBoneItems( character, ingotRequest, boneRequest )
 				SendSysmessage( character , "You create the item and place it in your pack." );
 			endif
 
-			ConsumeResource( character , ingotRequest , material );
-			ConsumeResource( character , boneRequest , material );
-			var product := CreateItemInBackpack( character , product_desc );
+			var product := CreateInPackOrAtFeet( character , product_desc );
 			product.hp := product.maxhp;
 			IncRevision( product );
 		else
@@ -468,8 +485,9 @@ function MakeBoneItems( character, ingotRequest, boneRequest )
 			if( destroy < 1 )
 				destroy	:= 1;
 			endif
-			ConsumeResource( character , ingotRequest , destroy );
-			ConsumeResource( character , boneRequest , destroy );
+			if( !ConsumeTwoResources( character , ingotRequest , destroy , boneRequest , destroy ) )	// 2026-12-24
+				break;
+			endif
 			SendSysmessage( character , "You destroyed " + destroy + " " + orename + " ingots and " + destroy + " bones.");
 		endif
 
@@ -586,6 +604,17 @@ function MakeAndProcessBone( who , ingotRequest , boneRequest, orediff )
 
 endfunction
 
+// 2026-12-24: what the item costs right now, halved during a Crafting Power Hour like the craft itself
+function MenuMaterial( who , key )
+
+	var needed := CInt( smith_cfg[key].Material );
+	if( GetGlobalProperty( "PHC" ) || GetObjProperty( who , "#PPHC" ) )
+		needed := CInt( Ceil( CDbl( needed ) / 2 ) );
+	endif
+	return needed;
+
+endfunction
+
 function CanMake( who , key , ingotRequest , orediff )
 
 	var diff := smith_cfg[key].Skill + Cint( orediff / DIVIDER );
@@ -596,7 +625,7 @@ function CanMake( who , key , ingotRequest , orediff )
 	endif
 
 	if( GetEffectiveSkill( who , SKILLID_BLACKSMITHY ) >= ( diff + APPEAR_AT ) )
-		if( GetAvailableResource(who, ingotRequest).total >= smith_cfg[key].Material )
+		if( GetAvailableResource(who, ingotRequest).total >= MenuMaterial(who, key) )
 			return 1;
 		endif
 	endif
@@ -616,8 +645,8 @@ function CanMakeBone( who , key , ingotRequest , boneRequest , orediff )
 
 	if( GetEffectiveSkill( who , SKILLID_BLACKSMITHY ) >= ( diff + APPEAR_AT ) )
 		if( GetEffectiveSkill( who , SKILLID_TINKERING ) >= ( diff + APPEAR_AT ) )
-			if( GetAvailableResource(who, ingotRequest).total >= smith_cfg[key].Material )
-				if( GetAvailableResource(who, boneRequest).total >= smith_cfg[key].Material )
+			if( GetAvailableResource(who, ingotRequest).total >= MenuMaterial(who, key) )
+				if( GetAvailableResource(who, boneRequest).total >= MenuMaterial(who, key) )
 					return 1;
 				endif
 			endif

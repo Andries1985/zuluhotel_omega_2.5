@@ -15,9 +15,16 @@ program exploder(parms)
 	var thrower	:= parms[1];
 	var potion	:= parms[2];
 	var where	:= parms[3];
-	
+	var chained	:= parms[4];	// 2026-12-24: set when a nearby explosion lit this pile, which then carries #Exploding
+
 	var power := GetPotionStrength( potion );
-	SubtractAmount(potion, 1);
+	// 2026-12-24: no explosion without a potion that is really used up
+	if( !SubtractAmount(potion, 1) )
+		if( chained )
+			EraseObjProperty( potion, "#Exploding" );
+		endif
+		return;
+	endif
 	SetScriptController( thrower );
 	
 	if( CheckCity(thrower) )
@@ -28,8 +35,16 @@ program exploder(parms)
 		power := 1;
 	endif
 	
-	var lookout := CreateItemAtLocation( cint(where.x), cint(where.y), cint(where.z), 0x0f0d, 1 );
+	// 2026-12-24: everything below happens in the realm it was thrown in
+	var blast_realm := where.realm;
+	if( !blast_realm )
+		blast_realm := thrower.realm;
+	endif
+	var by_monster := thrower.npctemplate;
+
+	var lookout := CreateItemAtLocation( cint(where.x), cint(where.y), cint(where.z), 0x0f0d, 1, blast_realm );
 	lookout.movable := 0;
+	lookout.saveonexit := 0;
 
 	PrintTextAbove( lookout, "3");
 	sleep(1);
@@ -42,9 +57,14 @@ program exploder(parms)
 	DestroyItem( lookout );
 
 	var dmg := (Random(9)+12) * power;
-	var victims := ListMobilesNearLocationEx( cint(where.x),cint(where.y),cint(where.z), power, LISTEX_FLAG_NORMAL + LISTEX_FLAG_HIDDEN );
-	
-	victims := SmartAoE(thrower, victims);
+	var victims := ListMobilesNearLocationEx( cint(where.x),cint(where.y),cint(where.z), power, LISTEX_FLAG_NORMAL + LISTEX_FLAG_HIDDEN, blast_realm );
+
+	// 2026-12-24: the potion of a monster that is dead by now goes off without harm
+	if( by_monster and !thrower )
+		victims := {};
+	else
+		victims := SmartAoE(thrower, victims);
+	endif
 
 	foreach critter in victims
 		if (!critter.multi.components)
@@ -60,21 +80,37 @@ program exploder(parms)
 		endif
 	endforeach
 	
-	foreach item in ListItemsNearLocation( cint(where.x) , cint(where.y) , cint(where.z) , power )
-		if( item.objtype in explosion_potions and item.movable )
+	// 2026-12-24: a pile runs one countdown at a time; this one's is over, so what is left of it can be lit again
+	if( chained and potion )
+		EraseObjProperty( potion, "#Exploding" );
+	endif
+
+	// 2026-12-24: a monster's potion doesn't light the potions players have lying there
+	if( by_monster )
+		return;
+	endif
+
+	foreach item in ListItemsNearLocation( cint(where.x) , cint(where.y) , cint(where.z) , power, blast_realm )
+		if( item.objtype in explosion_potions and item.movable and !GetObjProperty( item, "#Exploding" ) )
 			var parms2 := {};
 			var loc := array;
 			loc.+x;
 			loc.+y;
 			loc.+z;
+			loc.+realm;
 			loc.x := item.x;
 			loc.y := item.y;
 			loc.z := item.z;
+			loc.realm := item.realm;
 			parms2[1] := thrower;
 			parms2[2] := item;
 			parms2[3] := loc;
-			
-			Start_script( ":alchemy:exploder" , parms2 );
+			parms2[4] := 1;
+
+			SetObjProperty( item, "#Exploding", 1 );
+			if( !Start_script( ":alchemy:exploder" , parms2 ) )
+				EraseObjProperty( item, "#Exploding" );
+			endif
 		endif
 	endforeach
 

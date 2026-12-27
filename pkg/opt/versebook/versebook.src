@@ -190,6 +190,11 @@ program VerseBook(who, book)
 
 	// 20 spells, cast, nay SING, a song :P
 	if (data[0] > 0 && data[0] < 21)
+		// 2026-12-24: only a verse that is written in this book
+		if (!verses[CInt(data[0])])
+			SendSysMessage(who, "That verse is not in this book.");
+			return 0;
+		endif
 		return PerformSong(who, data[0]);
 	endif
 

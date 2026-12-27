@@ -22,25 +22,24 @@ program dualplanaronhit( parms )
 	var rawdamage	 := parms[6];
 	
 	var chance := GetObjProperty( armor , "ChanceOfEffect" );
-	if(RandomDiceStr("1d100") <= chance)
 
+	var targ;
+	if( GetObjProperty( armor , "Cursed" ) )
+		targ := defender;
+	else
+		targ := attacker;
+	endif
 
-
-		var targ;
-		if( GetObjProperty( armor , "Cursed" ) )
-			targ := defender;
-		else
-			targ := attacker;
+	// 2026-12-24: the hit always does its damage; only the hold and the storm are up to chance.
+	// "#Windsbreath" is the time the running hold ends at the latest.
+	var proc := 0;
+	if( RandomDiceStr("1d100") <= chance )
+		if( ReadGameClock() >= CInt( GetObjProperty( targ , "#Windsbreath" ) ) )
+			proc := 1;
 		endif
+	endif
 
-		if ( GetObjProperty( targ , "Windsbreath" ) == 1)
-			return 0;
-		endif
-
-		SetObjProperty( targ , "Windsbreath" , 1 );
-
-	
-	if( basedamage != rawdamage )
+	if( proc && basedamage != rawdamage )
 		rawdamage := rawdamage - 15;
 		if( rawdamage < 1 )
 			rawdamage := 1;
@@ -50,7 +49,11 @@ program dualplanaronhit( parms )
             PrintTextAbovePrivate( defender , "I'm dealing this much physical damage: " +rawdamage, defender );
 	endif
 	ApplyTheDamage( defender , attacker , rawdamage );
-	
+
+	if( proc )
+		// longer than any hold (7 seconds); erased when this one ends
+		SetObjProperty( targ , "#Windsbreath" , ReadGameClock() + 10 );
+
 	var wasfrozen := 0;
 	if (targ.frozen == 1)
 		wasfrozen := 1;
@@ -79,6 +82,8 @@ program dualplanaronhit( parms )
 	if (duration > 0)
 		if (!wasfrozen)
 			targ.frozen := 1;
+			// 2026-12-24: saved mark for our own hold; setup/modsetup.inc frees an NPC a restart left held
+			SetObjProperty( targ , "Windsbreath" , 1 );
 			IncRevision(targ);
 		endif
 		BuffOn(targ, "paralyze", 1, CInt(duration));
@@ -110,6 +115,7 @@ program dualplanaronhit( parms )
 	BuffOff(targ,"paralyze");
 	IncRevision(targ);
 	EraseObjProperty( targ , "Windsbreath" );
+	EraseObjProperty( targ , "#Windsbreath" );
 	endif
 
 endprogram

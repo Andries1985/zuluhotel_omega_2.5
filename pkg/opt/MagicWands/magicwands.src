@@ -11,6 +11,7 @@ use cfgfile;
 
 include "include/client";
 include "getspellid";
+include "include/spelldata";
 
 program magicwands( who, item )
 
@@ -22,14 +23,19 @@ if(!ReserveItem(item)) return; endif
 	endif
 
     	var charges := Cint(GetObjProperty(item, "charges"));
-	var shp := who.hp;
+	// 2026-12-24: a mobile has no hp or mana member, so damage never interrupted a wand
+	var shp := GetHP(who);
 	var sx := who.x;
 	var sy := who.y;
 	var sz := who.z;
-	var smana := who.mana;
+	var smana := GetMana(who);
 
     	if (charges)
         	var spellid := GetSpellId( item );
+		// 2026-12-24: a class that can't cast this circle is told so before the charge is used
+		if (!can_cast(who, GetCircle(spellid)))
+			return;
+		endif
 		var loop := cint((spellid + 7) / 8 * 500);
 		charges := charges - 1;
 		Performaction(who, 0x11);
@@ -38,7 +44,7 @@ if(!ReserveItem(item)) return; endif
 		while ( loop > 500)
 			loop := loop - 1000;
 			sleep(1);
-			if ((who.hp < shp ) and (smana>70))
+			if ((GetHP(who) < shp ) and (smana>70))
 				Sendsysmessage( who , "Your were interrupted while casting!");
 				PlayObjectCenteredEffect(who, 0x3735, 7, 7);
 				PlaySoundEffect(who, 0x05b);
@@ -48,7 +54,7 @@ if(!ReserveItem(item)) return; endif
 		endwhile
 	
 		sleepms(loop);
-		if ((who.hp < shp ) and (smana>70))
+		if ((GetHP(who) < shp ) and (smana>70))
 			Sendsysmessage( who , "Your were interrupted while casting!");
 			PlayObjectCenteredEffect(who, 0x3735, 7, 7);
 			PlaySoundEffect(who, 0x05b);
@@ -58,8 +64,17 @@ if(!ReserveItem(item)) return; endif
 
         	SetObjProperty(item, "charges", charges);
         	Detach();
-        	start_script( ":spells:"+scriptis(spellid) , who );
-        	
+        	// 2026-12-24: the spell scripts need the spell id; the charge pays for the mana, reagents and skill
+        	SetObjProperty(who, CASTINGOPT_PROP_NAME, {CASTINGOPT_NO_REAGENTS, CASTINGOPT_NO_MANA, CASTINGOPT_NO_SKILL_CHECK});
+        	var spell_process := start_script( ":spells:"+scriptis(spellid) , {who, spellid} );
+        	// 2026-12-24: TryToCast takes the options off. A spell that refuses before that gives the charge back,
+        	// and its options must not stay for the next spell.
+        	if (!WandSpellReachedCast(who, spell_process))
+        		EraseObjProperty(who, CASTINGOPT_PROP_NAME);
+        		SetObjProperty(item, "charges", charges + 1);
+        		return;
+        	endif
+
 		if (charges == 0)
         		PrintTextAbovePrivate( item, "That is out of charges", who );
 			destroyitem(item);
@@ -67,6 +82,21 @@ if(!ReserveItem(item)) return; endif
 	endif
 
 endprogram
+
+// 2026-12-24: 1 when the spell took the casting options off the caster, 0 when its script ended without that
+function WandSpellReachedCast(who, spell_process)
+
+	var spell_pid := spell_process.pid;
+	while (GetObjProperty(who, CASTINGOPT_PROP_NAME))
+		if (!GetProcess(spell_pid))
+			return 0;
+		endif
+		SleepMS(50);
+	endwhile
+
+	return 1;
+
+endfunction
 
 function IsWandEquipped (who,wand)
 

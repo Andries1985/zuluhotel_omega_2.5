@@ -48,6 +48,9 @@ program classinfo( who )
 	var nextline;
 	if( level >= 6 )
 		nextline := "<BASEFONT color=#FFCC33>You are at the maximum class level.</BASEFONT>";
+	elseif( classeid == CLASSEID_POWERPLAYER )
+		// 2026-12-24: every skill is a class skill here, so only the points count, not a share of the total
+		nextline := "<BASEFONT color=#FFCC33>Next level (" + (level+1) + "): " + PointsToNextClasseLevel( classe, total, number, level, maxclasse ) + " more in-class points needed.</BASEFONT>";
 	else
 		var nextpct := RequiredClassePercent( number, level );
 		var needed  := PointsToNextClasseLevel( classe, total, number, level, maxclasse );
@@ -66,7 +69,7 @@ program classinfo( who )
 	endif
 
 	var slackline := "";
-	if( level > 0 )
+	if( level > 0 and classeid != CLASSEID_POWERPLAYER )
 		var maxtotal := (SKILLID__HIGHEST + 1) * CLASSINFO_SKILL_CAP;
 		var slack    := PointsBeforeClasseDrop( classe, total, number, level, maxtotal );
 		var allowed  := outside + slack;

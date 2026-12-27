@@ -30,10 +30,12 @@ program textcmd_addhouse( who )
 	var price := RequestInput( who, who.backpack, "What is the price of the house? (esc to exit)" );
 	if(!price)
 		SendSysMessage( who, "Cancelled.");
+		return;	// 2026-12-24: cancel stops here, before anything is placed
 	endif
 	signtype := RequestInput( who, who.backpack, "Should the sign be facing E or S?" );
 	if(!signtype)
 		SendSysMessage( who, "Cancelled");
+		return;	// 2026-12-24: the same here
 	endif
 
 	SendSysMessage( who, "Select where to place sign." );
@@ -77,7 +79,7 @@ program textcmd_addhouse( who )
 			maxy := corner2.y;
 		else
 			miny := corner2.y;
-			maxy := corner2.y;
+			maxy := corner1.y;	// 2026-12-24: the area runs between the two corners
 		endif
 	
 		i := minx;

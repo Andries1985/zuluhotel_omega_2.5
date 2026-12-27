@@ -95,14 +95,18 @@ program cast_animate_dead( parms )
 	
 	var protection := GetResultingPlaneProtection( cast_on , plane );
 	if( protection )
-		var modifier := 100 - (protection * 20);
+		// 2026-12-24: necro protection is a percentage; the power is scaled from the power, not from the duration
+		var modifier := 100 - protection;
 		if( modifier < 1 )
 			modifier := 0;
 		endif
-			
+
 		duration := Cint( duration * modifier / 100 );
-		power := Cint( duration * modifier / 100 );
-		
+		power := Cint( power * modifier / 100 );
+		if( power > 95 )
+			power := 95;
+		endif
+
 		if( !duration or !power )
 			PrintTextAbovePrivate( cast_on , "The nature of the target prevent it from being animated!" , caster );
 			EraseObjProperty( caster , "#Casting" );
@@ -118,6 +122,14 @@ program cast_animate_dead( parms )
 	
 	var thecritter;
 	thecritter := CreateNPCfromTemplate( npctemplate , cast_on.x , cast_on.y , cast_on.z );
+	// 2026-12-24: no creature, so the corpse and what is in it stay
+	if( !thecritter )
+		PrintTextAbovePrivate( cast_on , "The corpse does not respond to your call." , caster );
+		EraseObjProperty( caster , "#Casting" );
+		return;
+	endif
+	// 2026-12-24: the tamed AI ends it after this time when a restart stopped this script (it is saved, it holds the loot)
+	SetObjProperty( thecritter , "SpellEndsAt" , CInt( ReadGameClock() + duration + 10 ) );
 
 	SetObjProperty( thecritter , "master" , caster.serial );
 	SetObjProperty( thecritter , "script" , thecritter.script );

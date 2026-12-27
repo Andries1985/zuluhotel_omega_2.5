@@ -21,7 +21,39 @@ function fixtree(tree,regrow,amt,PlacedBy)
 	setobjproperty(tree,"death",0);
 	setobjproperty(tree,"PlacedBy",PlacedBy);
 	tree.movable := 0;
-	start_script("regrow",{tree,regrow,PlacedBy});
+	// 2026-12-24: the fruit is worked out from this time, see TreeFruit()
+	setobjproperty(tree,"FruitTime",ReadGameClock());
+endfunction
+
+// 2026-12-24: the fruit on a tree right now: one more every "regrown" seconds, up to "maxamount"
+// (tree.cfg). "amt" is what was on it at "FruitTime". A tree without a FruitTime is full until
+// its first harvest.
+function TreeFruit(tree,elem)
+	var most := cint(elem.maxamount);
+	var wait := cint(elem.regrown);
+	var amount := cint(getobjproperty(tree,"amt"));
+	var since := cint(getobjproperty(tree,"FruitTime"));
+	var now := ReadGameClock();
+
+	if(!since)
+		if(!getobjproperty(tree,"FirstSetup"))
+			amount := most;
+		endif
+		since := now;
+	elseif((wait > 0) and (amount < most))
+		var grown := cint((now - since) / wait);
+		amount := amount + grown;
+		since := since + (grown * wait);
+	endif
+
+	if(amount >= most)
+		amount := most;
+		since := now;
+	endif
+
+	setobjproperty(tree,"amt",amount);
+	setobjproperty(tree,"FruitTime",since);
+	return amount;
 endfunction
 
 function DestroyTree(me, tree)

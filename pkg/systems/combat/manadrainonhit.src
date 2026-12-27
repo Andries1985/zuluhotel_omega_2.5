@@ -20,7 +20,8 @@ program manadrainonhit( parms )
 	
 	ApplyTheDamage( defender , attacker , rawdamage );
 	
-	if( !absorbed )
+	// 2026-12-24: nothing absorbed, nothing drained; below 0 the drain would run the wrong way
+	if( absorbed <= 0 )
 		return;
 	endif
 	

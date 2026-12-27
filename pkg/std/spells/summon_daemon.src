@@ -28,14 +28,16 @@ program summon_daemon( parms, spell_id )
 		endcase
 	else
 		caster := parms;
-		if (IsPaladin(caster))
-			SendSysMessage(caster, "Paladins may not cast this spell!");
-			return 0;
-		endif
 		// For scrolls, StartSpellScript isn't working >:(
 		if (TypeOf(parms) == "Array")
 			caster := parms[1];
 			spell_id := parms[2];
+		endif
+		// 2026-12-24: after the unpack, so the rule holds for scrolls too; the scroll's casting options end here
+		if (IsPaladin(caster))
+			SendSysMessage(caster, "Paladins may not cast this spell!");
+			EraseObjProperty(caster, CASTINGOPT_PROP_NAME);
+			return 0;
 		endif
 		if (TryToCast( caster, spell_id ) != SUCCESS);
 			EraseObjProperty(caster, "#Casting");

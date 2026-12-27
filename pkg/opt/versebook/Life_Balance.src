@@ -62,7 +62,7 @@ program Life_Balance(parms)
 		// Only play the sound effect every 7 seconds, as the song is 6.2 secs long. This is skipped the first time
 		if (ReadGameClock() >= last_played)
 			if (!PlayBardicMusic(who, diff, instrument))
-				return 0;
+				break;	// 2026-12-24: ends through EndVerse below
 			endif
 			last_played := ReadGameClock()+7;
 		endif
@@ -98,6 +98,8 @@ program Life_Balance(parms)
 
 	until ( InterruptedPlaying(who, x, y, stamina, hp) );
 
+	EndVerse(who);	// 2026-12-24: every way out clears #Casting
+
 endprogram
 
 function BalanceHealth(who, targets)
@@ -108,7 +110,9 @@ function BalanceHealth(who, targets)
 
 	// add up all the damage incurred
 	var missing_hp := 0;
+	var total_hp := 0;
 	foreach person in targets
+		total_hp += GetMaxHP(person);
 		missing_hp += (GetMaxHP(person)-GetHP(person));
 	endforeach
 
@@ -118,7 +122,9 @@ function BalanceHealth(who, targets)
 	endif
 
 	// redistribute all the damage
-	var hp_change := CInt(missing_hp/targets.size());
+	// 2026-12-24: everyone misses the same percentage afterwards, so a big pet's wounds can't be more than
+	// a player's whole health
+	var missing_share := CDbl(missing_hp) / CDbl(total_hp);
 	var last_person;
 	var balanced := 0;
 	foreach person in targets
@@ -126,7 +132,7 @@ function BalanceHealth(who, targets)
 		last_person := person;
 		PlaySoundEffect(person, SOUND_EFFECT);
 		var start_hp := GetHP(person);
-		SetHP(person, (GetMaxHP(person)-hp_change));
+		SetHP(person, (GetMaxHP(person)-CInt(GetMaxHP(person)*missing_share)));
 		if (start_hp != GetHP(person))
 			balanced := 1;
 		endif

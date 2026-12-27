@@ -28,6 +28,17 @@ function Fight( opponent )
 		return;
 	endif
 
+	// 2026-12-24: every opponent nests Fight(), post_combat() and look_around() a few calls deeper.
+	// Start the AI fresh well before the core's limit of 100 calls would end the script.
+	var myscript := GetProcess();
+	if (myscript.call_depth > 60)
+		RestartScript( me );
+		return;
+	endif
+
+	// 2026-12-24: bosses never flee, other monsters flee once (see NpcFleePoint in npcboosts.inc)
+	flee_point := NpcFleePoint( me, flee_point );
+
 	var oldprio := set_priority(50);
 
 	SetOpponent( opponent );
@@ -40,7 +51,7 @@ function Fight( opponent )
 
 	var loops := 0;
 	var steps := 0;
-    	var ev;
+    	var ev, nextev, newfoe;
 	var waittime := 0;
 	var randomruns := 0;
 	var oldx := opponent.x;
@@ -63,10 +74,22 @@ function Fight( opponent )
 				grabblocker();
 			endif
 
+		// 2026-12-24: now and then it picks an opponent anew, in this same fight. Calling look_around()
+		// from here nested one fight in the other until the core ended the script.
 		if (Random(50) == 1)
-			PeaceMade();
-			look_around ();
-			return;
+			newfoe := PickNewFoe();
+			if (newfoe)
+				opponent := newfoe;
+				SetOpponent( opponent );
+				turntoward( opponent );
+				oldx := opponent.x;
+				oldy := opponent.y;
+				oldd := distance(me,opponent);
+				loops := 0;
+				steps := 0;
+				randomruns := 0;
+				wasmoving := 1;
+			endif
 		endif
 	cd := CloseDistance( opponent );
 	case (cd)
@@ -142,6 +165,17 @@ function Fight( opponent )
 	in_combat_event_loop(opponent);
 
 	ev := wait_for_event( waittime );
+
+	// 2026-12-24: answer only the newest of the hits that are waiting, so that a peacemaking
+	// (or any other event) behind them is reached at once
+	while ( (ev.type == SYSEVENT_DAMAGED) or (ev.type == SYSEVENT_ENGAGED) )
+		nextev := wait_for_event(0);
+		if (!nextev)
+			break;
+		endif
+		ev := nextev;
+	endwhile
+
 	case (ev.type)
 		SYSEVENT_DAMAGED:
 		SYSEVENT_ENGAGED:
@@ -149,11 +183,26 @@ function Fight( opponent )
 			  process_combat_event(ev);
 			  if (Random(6)==1)
 				if ((!ev.source.npctemplate) or (ev.source.script == "tamed") || GetObjProperty(ev.source, "NPCAttack"))
-					opponent := ev.source;
-			  		SetOpponent( opponent );
-					turntoward( opponent );
+					// 2026-12-24: never turn on staff, the dead, the unseen or somebody out of range
+					if ( CanTurnOn( me, ev.source ) )
+						opponent := ev.source;
+				  		SetOpponent( opponent );
+						turntoward( opponent );
+						// a new opponent, so the chase counters start over
+						oldx := opponent.x;
+						oldy := opponent.y;
+						oldd := distance(me,opponent);
+						loops := 0;
+						steps := 0;
+						randomruns := 0;
+						wasmoving := 1;
+					endif
 				endif
 			  endif
+			endif
+			// 2026-12-24: a hit cuts the wait short; keep a pace so a crowd's hits don't speed the monster up
+			if (waittime)
+				Sleepms(500);
 			endif
 		        EVID_PEACEMADE:
 			PeaceMade();
@@ -166,25 +215,45 @@ function Fight( opponent )
       
 endfunction
 
+// 2026-12-24: the first one in sight it may fight, for the now and then change of opponent
+function PickNewFoe()
+
+	foreach critter in ListMobilesInLineOfSight( me, HALT_THRESHOLD )
+		if ((!critter.npctemplate or critter.script == "tamed") && CanTurnOn( me, critter ))
+			return critter;
+		endif
+	endforeach
+
+	return 0;
+
+endfunction
+
+// 2026-12-24: only system events go in the mask. EVID_PEACEMADE is sent by scripts, which reaches
+// the AI anyway; added to the mask it switched the damage events off.
 function EnableCombatEvents()
 
-    EnableEvents( SYSEVENT_ENGAGED + SYSEVENT_DAMAGED + EVID_PEACEMADE );
+    EnableEvents( SYSEVENT_ENGAGED + SYSEVENT_DAMAGED );
 
 endfunction
 
 function DisableCombatEvents()
 
-    DisableEvents( SYSEVENT_ENGAGED + SYSEVENT_DAMAGED + EVID_PEACEMADE );
+    DisableEvents( SYSEVENT_ENGAGED + SYSEVENT_DAMAGED );
 
 endfunction
 
 function flee(opponent)
 
-	EraseObjProperty(me,"killme");
-
+	// 2026-12-24: "killme" stays: a temporary monster that ran away still goes when nobody is around
 	if ( (me.script == "immobile") or (me.script == "immobilespell") or (me.frozen) or (me.paralyzed) )
 		sleep(1);
 		return;
+	endif
+
+	// 2026-12-24: running because of wounds happens once in its life, also after the restart below
+	if ((GetHP(me) * 100/GetMaxHP(me)) < flee_point)
+		SetObjProperty(me, "#HasFled", 1);
+		flee_point := 0;
 	endif
 
 	var numflees := getobjproperty(me,"#flees");
@@ -229,7 +298,7 @@ function flee(opponent)
 		in_combat_event_loop(opponent);
 		runs := runs +1;
 		ev := wait_for_event(0);
-		if (ev.type == SYSEVENT_DAMAGED)
+		if ((ev.type == SYSEVENT_DAMAGED) and (ev.source)) // 2026-12-24: damage without an attacker needs no answer
 			process_combat_event(ev);
 		endif
 	endwhile
@@ -294,9 +363,14 @@ function runrandom(opponent, numruns := 2)
 			case (ev.type)
 			EVID_PEACEMADE: return 1;
 			SYSEVENT_DAMAGED:
-				process_combat_event(ev);
-				if (ev.source.serial == opponent.serial)
-					flee(opponent);
+				// 2026-12-24: hit by the one it cannot reach it may run too, within the same limits
+				if (ev.source)
+					process_combat_event(ev);
+					if ((ev.source.serial == opponent.serial) and NpcFleePoint(me, 1))
+						SetObjProperty(me, "#HasFled", 1);
+						flee_point := 0;
+						flee(opponent);
+					endif
 				endif
 			endcase
 		endif
@@ -313,8 +387,8 @@ function PeaceMade()
 
 	SetWarMode( 0 );
 	SetOpponent( 0 );
+	DisableCombatEvents(); // 2026-12-24: before the pause, or the blows still landing in it undo the peace
 	sleep(1);
-	DisableCombatEvents();
 	EnableMainEvents();
 	// EraseObjProperty(me,"#fighttime");
 

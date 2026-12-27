@@ -46,11 +46,25 @@ function GetAvailableResource(who, resourceRequest)
 		dataFileHandle := 0;
 	endif
 
+	// 2026-12-24: a store only counts while the player is still at that house's cache and may take from it
+	if(dataFileHandle)
+		if(!IsStoreInReach(who, resourceRequest))
+			dataFileHandle := 0;
+		endif
+	endif
+
 	// Enumerate backpack
 	var backpack_amount := 0;
 	var backpack_items := array{};
 	foreach thing in EnumerateItemsInContainer(who.backpack)
 		if(CInt(thing.objtype) == objtype)
+			// 2026-12-24: a stack held by another script can't be paid with, so it isn't counted (1 = was free, 2 = ours already)
+			var held := ReserveItem(thing);
+			if(!held)
+				continue;
+			elseif(held == 1)
+				ReleaseItem(thing);
+			endif
 			backpack_amount := backpack_amount + thing.amount;
 			backpack_items.append(thing);
 		endif
@@ -78,9 +92,60 @@ function GetAvailableResource(who, resourceRequest)
 	};
 endfunction
 
+// 2026-12-24: 1 while the player stands at a cache of the house this request was made for, with the right to take from it.
+function IsStoreInReach(who, resourceRequest)
+	var access := FindAccessibleContainer(who, array{REMOVE_FROM_SECURE});
+	if(!access)
+		return 0;
+	endif
+	return (access.house.serial == resourceRequest.houseSerial);
+endfunction
+
 // ============================================================
 // Consumption
 // ============================================================
+
+// 2026-12-24: a payment is counted and taken in one uninterrupted step (PayResource). The caller must check the
+// result and pay BEFORE it makes the item: on 0 nothing may be made.
+function ConsumeResource(who, byref resourceRequest, amount)
+	var was_critical := Is_Critical();
+	Set_Critical(1);
+	var paid := PayResource(who, resourceRequest, amount);
+	if(!was_critical)
+		Set_Critical(0);
+	endif
+	return paid;
+endfunction
+
+// 2026-12-24: one payment in two materials. Both are counted before the first is taken, so it is paid whole or not at all.
+// request2 may be 0 for a craft without a second material. Returns 1 on success, 0 on failure.
+function ConsumeTwoResources(who, byref request1, amount1, byref request2, amount2)
+	if(!request2)
+		return ConsumeResource(who, request1, amount1);
+	endif
+	var needed2 := amount2;
+	if(CInt(request1.objtype) == CInt(request2.objtype))
+		needed2 := amount1 + amount2;
+	endif
+
+	var was_critical := Is_Critical();
+	Set_Critical(1);
+	var paid := 0;
+	var stock1 := GetAvailableResource(who, request1).total;
+	var stock2 := GetAvailableResource(who, request2).total;
+	if(stock1 < amount1 or stock2 < needed2)
+		SendSysMessage(who, "You don't have enough resources.");
+	else
+		paid := PayResource(who, request1, amount1);
+		if(paid)
+			paid := PayResource(who, request2, amount2);
+		endif
+	endif
+	if(!was_critical)
+		Set_Critical(0);
+	endif
+	return paid;
+endfunction
 
 // Consumes amount of a resource following the preferredSourceOrder in the ResourceRequest.
 // Uses resourceRequest.leaseKey to exclude the caller's own lease from availability checks.
@@ -90,7 +155,8 @@ endfunction
 // concurrent lease/withdraw races) we log the discrepancy via SysLog and inform the
 // player what was lost from each source so they can ticket it. Refund is NOT performed
 // at this layer — see `docs/PLAN.md` "ConsumeResource partial refund" for why.
-function ConsumeResource(who, byref resourceRequest, amount)
+// Call it through ConsumeResource or ConsumeTwoResources, which hold the critical flag.
+function PayResource(who, byref resourceRequest, amount)
 	var res := GetAvailableResource(who, resourceRequest);
 	if(res.total < amount)
 		SendSysMessage(who, "You don't have enough resources.");
@@ -110,7 +176,8 @@ function ConsumeResource(who, byref resourceRequest, amount)
 			remaining := ConsumeFromBackpack(res.backpack_items, remaining);
 			consumed_backpack := consumed_backpack + (before - remaining);
 		elseif(source == OMEGA_CACHE and res.dataFileHandle)
-			var consumed := ConsumeFromCache(resourceRequest, remaining);
+			// 2026-12-24: from the store that was counted above, the request's own handle can be 0
+			var consumed := ConsumeFromCache(resourceRequest, remaining, res.dataFileHandle);
 			remaining := remaining - consumed;
 			consumed_cache := consumed_cache + consumed;
 		endif
@@ -167,8 +234,7 @@ endfunction
 // Falls back to other keys matching the objtype prefix.
 // Sets resourceRequest.key if resolved during prefix scan (autodraw path).
 // Returns total amount consumed.
-function ConsumeFromCache(byref resourceRequest, amount)
-	var df := resourceRequest.dataFileHandle;
+function ConsumeFromCache(byref resourceRequest, amount, df)
 	var key := resourceRequest.key;
 	var objtype := resourceRequest.objtype;
 	var exclude_lease_key := resourceRequest.leaseKey;
@@ -228,6 +294,11 @@ endfunction
 // Returns 1 on success, 0 if no lease needed/possible.
 function LeaseResource(who, byref resourceRequest, amount, ttl := LEASE_DEFAULT_TTL)
 	if(!resourceRequest.dataFileHandle)
+		resourceRequest.leaseKey := 0;
+		return 0;
+	endif
+	// 2026-12-24: nothing is held back in a cache the player has left since picking the material
+	if(!IsStoreInReach(who, resourceRequest))
 		resourceRequest.leaseKey := 0;
 		return 0;
 	endif
@@ -721,6 +792,12 @@ function SelectMaterialFromList(who, access, valid_keys)
 
 	var selected_index := btn - RM_BTN_SELECT_BASE;
 	if(selected_index < 1 or selected_index > valid_keys.size())
+		return 0;
+	endif
+
+	// 2026-12-24: the player may have left or lost access while the list was open
+	if(!RecheckCacheAccess(who, access, REMOVE_FROM_SECURE))
+		SendSysMessage(who, "You must be near an Omega Cache Container you have access to.");
 		return 0;
 	endif
 

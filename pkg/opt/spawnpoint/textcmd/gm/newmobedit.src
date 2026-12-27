@@ -20,6 +20,7 @@ include ":gumps:requestgump";
 include "include/spelldata";
 include "include/npcspellnames";
 include ":admin:include/adminpanel";
+include ":staff:include/staff";
 //include "include/math";
 
 const TEXT_COLOR := 657;
@@ -148,6 +149,12 @@ program textcmd_mobedit(who)
 		return 0;
 	endif
 
+	// 2026-12-24: staff at or above your level cannot be edited (yourself can), as in mobedit.src
+	if (!mobile.isa(POLCLASS_NPC) && mobile.serial != who.serial && mobile.cmdlevel >= who.cmdlevel && who.cmdlevel < 5)
+		SendSysMessage(who, "You cannot edit a staff member at or above your level.");
+		return 0;
+	endif
+
 	if (mobile.isa(POLCLASS_NPC))
 		is_npc := 1;
 		custom_hits := CInt(GetObjProperty(mobile, "CustomHitsLevel")) / 100;
@@ -198,8 +205,8 @@ program textcmd_mobedit(who)
 		if( gump_ret[0] == 100 )
 			SendSysMessage(who, "Cancel button pressed", FONT_NORMAL, 43);
 			return 0;
-		elseif( !gump_ret[0] )
-			// Right-click close returns 0, which used to fall into the Warrior level 0 branch
+		elseif( !gump_ret[0] || gump_ret[0] == 1 )
+			// 2026-12-24: a right-click close comes back as 0, or as 1 from a window with text boxes like this one
 			SendSysMessage(who, "Canceled", FONT_NORMAL, 43);
 			return 0;
 		endif
@@ -229,9 +236,9 @@ program textcmd_mobedit(who)
 			SetCustomHitsLevel(who, mobile);
 		elseif ( gump_ret[0] == BTN_SPELLS )
 			EditNpcSpells(who, mobile);
-		elseif ( gump_ret[0] > 42 )
+		elseif ( gump_ret[0] > 43 )
 			// not a level button
-		elseif ( gump_ret[0] <= 7 )
+		elseif ( gump_ret[0] <= 7 || gump_ret[0] == 43 )	// 43 = Warrior level 1
 			var skill_change := GetLevelSkill(gump_ret[0]);
 			new_stats[28+SKILLID_ANATOMY ] := skill_change;
 			new_stats[28+SKILLID_FENCING ] := skill_change;
@@ -323,6 +330,7 @@ program textcmd_mobedit(who)
 			SendSysMessage(who, "No change detected.");
 			return 0;
 		endif
+		LogCommand(who, GetProcess(GetPid()).name, mobile.name+"/"+mobile.serial);	// 2026-12-24: edits are logged
 		// Before the HP field, so an HP typed into the gump still lands on top of the new maximum
 		if (is_npc)
 			ApplyStagedNpcEdits(who, mobile);
@@ -347,15 +355,15 @@ program textcmd_mobedit(who)
 			SendSysMessage(who, "Changing INT to: "+new_stats[4]);
 		endif
 		if (old_stats[5] != new_stats[5])
-			SetVital(mobile, VITALID_LIFE, Cint(new_stats[5]));
+			SetHp(mobile, Cint(new_stats[5]));	// 2026-12-24: whole points, up to the maximum (SetVital counts in hundredths)
 			SendSysMessage(who, "Changing HP to: "+new_stats[5]);
 		endif
 		if (old_stats[6] != new_stats[6])
-			SetVital(mobile, VITALID_STAMINA, Cint(new_stats[6]));
+			SetStamina(mobile, Cint(new_stats[6]));
 			SendSysMessage(who, "Changing Stamina to: "+new_stats[6]);
 		endif
 		if (old_stats[7] != new_stats[7])
-			SetVital(mobile, VITALID_MANA, Cint(new_stats[7]));
+			SetMana(mobile, Cint(new_stats[7]));
 			SendSysMessage(who, "Changing Mana to: "+new_stats[7]);
 		endif
 		if (old_stats[8] != new_stats[8])
@@ -589,7 +597,7 @@ function gump_mobedit(who)
 	GFTextEntry(mobedit, 408, 237, 59, 20, TEXT_COLOR, new_stats[28+SKILLID_WRESTLING], 28+SKILLID_WRESTLING);
 	
 	//Warrior LVL
-	GFAddButton(mobedit, 278, 319, 2225, 2225, GF_CLOSE_BTN, 1);
+	GFAddButton(mobedit, 278, 319, 2225, 2225, GF_CLOSE_BTN, 43);	// 2026-12-24: not 1, see the close test above
 	GFAddButton(mobedit, 306, 319, 2226, 2226, GF_CLOSE_BTN, 2);
 	GFAddButton(mobedit, 333, 319, 2227, 2227, GF_CLOSE_BTN, 3);
 	GFAddButton(mobedit, 360, 319, 2228, 2228, GF_CLOSE_BTN, 4);
@@ -1329,7 +1337,7 @@ function EditNpcSpells(who, mobile)
 	//Cancel
 	GFAddButton(gump, 30, 430, 2121, 2120, GF_CLOSE_BTN, 2);
 	//Save
-	GFAddButton(gump, 100, 430, 2123, 2124, GF_CLOSE_BTN, 1);
+	GFAddButton(gump, 100, 430, 2123, 2124, GF_CLOSE_BTN, 7);	// 2026-12-24: not 1, a right-click close with ticks comes back as 1
 	//Back to the template's own spells
 	GFAddButton(gump, 170, 432, 4005, 4006, GF_CLOSE_BTN, 3);
 	GFTextLine(gump, 205, 433, TEXT_COLOR, "Template");
@@ -1361,7 +1369,7 @@ function EditNpcSpells(who, mobile)
 	var result := GFSendGump(who, gump);
 
 	var chosen := array;
-	if (result[0] == 1)
+	if (result[0] == 7)
 		for (i := 1; i <= all_spells.size(); i := i + 1)
 			if (result[SPELL_CHK_BASE + i])
 				chosen.append(all_spells[i]);

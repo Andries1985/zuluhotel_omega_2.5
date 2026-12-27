@@ -65,6 +65,7 @@ function StartSpell( who )
 	who.frozen := 1;
 	place := CreateItemAtLocation( who.x, who.y, who.z, newitem, 1 );
 	place.movable := 0;
+	place.saveonexit := 0;	// 2026-12-25: the statue is not left behind by a restart
 	place.decay := ReadGameClock() + 30;
 
 	detach();

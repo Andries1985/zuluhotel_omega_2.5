@@ -1,7 +1,7 @@
 //////////////////////////////////////////////////////////////////////////////////////////
 // Toadstool
 //
-// RecordXYZ() - Records the staff members XYZ co-ord every 2 seconds
+// RecordXYZ() - Records the staff members XYZ co-ord every 30 seconds
 //
 //////////////////////////////////////////////////////////////////////////////////////////
 use uo;
@@ -10,13 +10,23 @@ use datafile;
 
 include "include/time";
 
+const STAFFLOG_KEEP_DAYS := 183;	// 6 months
+
 var LAST_XYZ;
 
 program RecordXYZ(who)
 
-while (who.connected)
+// 2026-12-24: holding the log open keeps it loaded, so it is not read from disk again for every line
+var logname := ":staff:"+CStr(who.acctname);
+var stafflog := OpenDataFile(logname);
+RemoveOldDays(stafflog);
 
-	sleep(2);
+// 2026-12-24: only the newest recorder of a character goes on after a quick relog
+SetObjProperty(who, "#RecordXYZPid", GetPid());
+
+while (who.connected && GetObjProperty(who, "#RecordXYZPid") == GetPid())
+
+	sleep(30);	// 2026-12-24: was 2
 
 	LAST_XYZ := GetObjProperty(who, "#LogXYZ");
 	if (LAST_XYZ[1] != who.x || LAST_XYZ[2] != who.y || LAST_XYZ[3] != who.z)
@@ -25,8 +35,28 @@ while (who.connected)
 
 endwhile
 
+UnloadDataFile(logname);
+
 endprogram
 
+// 2026-12-24: the log keeps the last 6 months, one element per day with the date ("YYYY-MM-DD") as key
+function RemoveOldDays(stafflog)
+
+if (!stafflog)
+	return;
+endif
+
+var oldest_secs := polcore().systime - STAFFLOG_KEEP_DAYS * 86400;
+var oldest := GetDateString(oldest_secs);
+var days := stafflog.keys();
+
+foreach day in days
+	if (day < oldest)
+		stafflog.DeleteElement(day);
+	endif
+endforeach
+
+endfunction
 
 function logxyz(who)
 
@@ -37,6 +67,10 @@ var filename := CStr(who.acctname);
 var file := OpenDataFile(":staff:"+filename);
 if (!file)
 	CreateDataFile( ":staff:"+filename, flags := DF_KEYTYPE_STRING );
+	file := OpenDataFile(":staff:"+filename);	// 2026-12-24: as in logon.src
+endif
+if (!file)
+	return;
 endif
 
 var currentelement := file.FindElement(date);

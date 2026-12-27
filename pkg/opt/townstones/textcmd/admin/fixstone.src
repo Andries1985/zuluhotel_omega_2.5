@@ -2,6 +2,8 @@
 use uo;
 use datafile;
 
+include ":townstone:citizens";
+
 const TOWNSTONE_DATAFILE := ":townstone:townstone_data";
 
 program textcmd_fixstone( who )
@@ -30,7 +32,9 @@ program textcmd_fixstone( who )
     eraseobjproperty (stone,"Pleibicito_Result");
     eraseobjproperty (stone,"timer");
     eraseobjproperty (stone,"nextcitizenelection");
-    eraseobjproperty (stone,"populacao");
+    // 2026-12-24: the citizens stay on the stone, so the population is counted again
+    var citizens := LoadCitizenList(stone);
+    setobjproperty (stone,"populacao",citizens.size());
     eraseobjproperty (stone,"votepercent");
     eraseobjproperty (stone,"votos");
     setobjproperty (stone,"candidatos",{});
@@ -111,6 +115,12 @@ function SyncTownstoneState(stone)
         citizen_state := {};
     endif
 
+    // 2026-12-24: the question of a running poll is text
+    var pleibicito_state := GetObjProperty(stone, "pleibicito");
+    if(!pleibicito_state)
+        pleibicito_state := 0;
+    endif
+
     elem.SetProp("gold", gold);
     elem.SetProp("town_id", town_id);
     elem.SetProp("stone_serial", stone.serial);
@@ -118,7 +128,7 @@ function SyncTownstoneState(stone)
     elem.SetProp("mayorserial", CInt(GetObjProperty(stone, "mayorserial")));
     elem.SetProp("populacao", CInt(GetObjProperty(stone, "populacao")));
     elem.SetProp("eleicao", CInt(GetObjProperty(stone, "eleicao")));
-    elem.SetProp("pleibicito", CInt(GetObjProperty(stone, "pleibicito")));
+    elem.SetProp("pleibicito", pleibicito_state);
     elem.SetProp("candidatos", candidatos_state);
     elem.SetProp("votos", CInt(GetObjProperty(stone, "votos")));
     elem.SetProp("votepercent", CInt(GetObjProperty(stone, "votepercent")));

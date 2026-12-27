@@ -16,6 +16,9 @@ const SPELL_EFFECT_ID		:= FX_SPELL_DISPEL;
 const SPELL_EFFECT_SPEED	:= SPEED_SPELL_DISPEL;
 const SPELL_EFFECT_LOOP		:= LOOP_SPELL_DISPEL;
 
+// 2026-12-24: the second totem ingredient, held by NukeTotemIngredient() until the potion is really used
+var totem_partner := 0;
+
 program use_product (me, what)
 
 	if( !ReserveItem(what) )
@@ -57,8 +60,7 @@ endprogram
 
 function FindItemType(what)
 
-	UnloadConfigFile("alchemyplus");
-
+	// 2026-12-24: alchemyplus.cfg stays loaded; reload the configs after editing it
 	var items := ReadConfigFile( "alchemyplus" );
 	var itemtype := GetObjProperty(what,"itemtype");
 
@@ -82,7 +84,32 @@ function PlayEffects(me,item)
 
 endfunction
 
+// 2026-12-24: a buff that can't take effect next to the running ones leaves the potion unused
+function BuffIsRefused( me , item )
+
+	var stat;
+	case( item.effect )
+		"cunning":	stat := "int";	break;
+		"bless":	stat := "all";	break;
+		"poly":		stat := "poly";	break;
+		default:	return 0;
+	endcase
+
+	if( CanModNoConflict( me , stat ) )
+		return 0;
+	endif
+
+	SendSysMessage( me , "Already under the influence!" );
+	CanDrink( me );
+	return 1;
+
+endfunction
+
 function DoEffect( me , item , what )
+
+	if( BuffIsRefused( me , item ) )
+		return;
+	endif
 
 	if (item.skillcheck)
 		if( !CheckSkill( me , SKILLID_ALCHEMY , item.skillcheck , item.skillcheck * 5 ) )
@@ -90,11 +117,13 @@ function DoEffect( me , item , what )
 				if( !CheckSkill( me , SKILLID_ALCHEMY , item.skillcheck , item.skillcheck * 5 ) )
 					DoBadThingTo(me,Random(cint(item.skillcheck/5)));
 					SubtractAmount(what, 1);
+					UseTotemPartner();
 					return;
 				endif
 			else
 				DoBadThingTo(me,Random(cint(item.skillcheck/5)));
 				SubtractAmount(what, 1);
+				UseTotemPartner();
 				return;
 			endif
 		endif
@@ -135,9 +164,27 @@ function DoInvisEffect( me , what )
 	SetObjProperty(me, "StealthCD", ReadGameClock()+10);
 	me.hidden := 1;
 
-	Sleep( duration );
-	
-	me.hidden := 0;
+	// 2026-12-24: the same mark as Invisibility (invisibility.src): this timer ends as soon as the drinker is
+	// revealed or hidden by something newer
+	var my_pid := GetPid();
+	SetObjProperty( me , "#InvisPid" , my_pid );
+	while( duration > 0 )
+		Sleep( 1 );
+		duration := duration - 1;
+		if( me )
+			if( GetObjProperty( me , "#InvisPid" ) != my_pid )
+				return;
+			elseif( !me.hidden )
+				EraseObjProperty( me , "#InvisPid" );
+				return;
+			endif
+		endif
+	endwhile
+
+	if( GetObjProperty( me , "#InvisPid" ) == my_pid )
+		EraseObjProperty( me , "#InvisPid" );
+		me.hidden := 0;
+	endif
 
 endfunction
 
@@ -358,21 +405,26 @@ function MakeTotem( me , what )
 		SendSysMessage(me, "You need to be at least level 4 mage to do that.");
 		return 0;
 	endif
-	SubtractAmount(what, 1);
-	
+
 	set_critical(1);
 	detach();
 	var parms := struct;
 	parms.+ script := "humuc";
 
-	var thecritter := CreateNPCfromTemplate("humuc", cint(me.x - 1), me.y, me.z, parms);
-	
+	var thecritter := CreateNPCfromTemplate("humuc", cint(me.x - 1), me.y, me.z, parms, me.realm);
+
 	if (!thecritter)
-		thecritter := CreateNPCfromTemplate("humuc", me.x, cint(me.y - 1), me.z, parms);
+		thecritter := CreateNPCfromTemplate("humuc", me.x, cint(me.y - 1), me.z, parms, me.realm);
 		if (!thecritter)
+			set_critical(0);
+			SendSysMessage(me, "There is no room for the totem here.");
 			return;
 		endif
 	endif
+
+	// 2026-12-24: both ingredients are used only once the totem stands
+	SubtractAmount(what, 1);
+	UseTotemPartner();
 
 	SetObjProperty( thecritter , "master" , me.serial );
 	SetObjProperty( thecritter , "script" , thecritter.script );
@@ -434,9 +486,11 @@ function NukeTotemIngredient(me,item)
 		if (otheritem.objtype == 0xff93 || otheritem.objtype == 0xff92)
 			otherthing := FindItemType(otheritem);
 			if (otherthing.itemtype == findtype)
-				thingfound := 1;
-				SubtractAmount(otheritem, 1);
-				return 1;
+				// 2026-12-24: only held here, UseTotemPartner() takes it
+				if (ReserveItem(otheritem))
+					totem_partner := otheritem;
+					return 1;
+				endif
 			endif
 		endif
 	endforeach
@@ -446,6 +500,15 @@ function NukeTotemIngredient(me,item)
 		return 0;
 	else
 		return 0;
+	endif
+
+endfunction
+
+function UseTotemPartner()
+
+	if (totem_partner)
+		SubtractAmount(totem_partner, 1);
+		totem_partner := 0;
 	endif
 
 endfunction
@@ -542,6 +605,12 @@ function DoRess( me , what)
 						endif
 					endwhile
 
+					// 2026-12-24: the corpse must still be there after the wait
+					if( !patient )
+						SendSysMessage( me , "There is nothing left to resurrect.", FONT_NORMAL, 2595 );
+						return;
+					endif
+
 					var npc := CreateNPCFromTemplate(GetObjProperty(patient, "npctemplate"), patient.x, patient.y, patient.z);
 					if(npc)
 						var color := getobjproperty(patient,"color");
@@ -559,6 +628,10 @@ function DoRess( me , what)
 							setobjproperty(npc,"color", color);
 						endif
 						SendSysMessage( me , "You resurrected "+npc.name+"!", FONT_NORMAL, 2601 );
+					else
+						SendSysMessage( me , "The resurrection failed.", FONT_NORMAL, 2595 );
+						EraseObjProperty(patient, "#Ressing");
+						return;
 					endif
 				endif
 			endif
@@ -591,6 +664,19 @@ function DoRess( me , what)
 						return;
 					endif
 				endwhile
+
+				// 2026-12-24: the ghost must still be dead and near after the wait
+				EraseObjProperty(patient, "#Ressing");
+				if( !patient || !patient.dead )
+					SendSysMessage( me , "That isn't dead!", FONT_NORMAL, 2595 );
+					return;
+				elseif( (patient.realm != me.realm) || (Distance( me , patient ) > 2) )
+					SendSysMessage( me , "The target is too far.", FONT_NORMAL, 2595 );
+					return;
+				elseif( me.dead )
+					SendSysMessage( me , "I'm dead and cannot do that.", FONT_NORMAL, 2595 );
+					return;
+				endif
 
 				ResurrectMobile( patient , me );
 				SendSysMessage( me , "You resurrected "+patient.name+"!", FONT_NORMAL, 2601 );

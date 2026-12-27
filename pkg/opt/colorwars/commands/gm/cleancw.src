@@ -22,6 +22,7 @@ program CleanArena()
 	endforeach
 	foreach guy in EnumerateOnlineCharacters()
 		EraseObjProperty(guy,"cwarring");
+		EraseObjProperty(guy,"#usingcwstone");	// 2026-12-24: the stone works again for everybody
 	endforeach
 	foreach mob in ListMobilesNearLocation( 6080, 1356, LIST_IGNORE_Z, 100 )
 		EraseObjProperty(mob,"cwarring");

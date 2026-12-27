@@ -123,6 +123,9 @@ program spell_gate( caster, spell_id )
         	return;
 	endif
 	
+	// 2026-12-24: only this script removes the gates, so they are never written to the world save
+	gate1.saveonexit := 0;
+	gate2.saveonexit := 0;
 	SetObjProperty( gate1, "GateDestX", gate2.x );
 	SetObjProperty( gate1, "GateDestY", gate2.y );
 	SetObjProperty( gate1, "GateDestZ", gate2.z );

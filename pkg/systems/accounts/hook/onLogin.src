@@ -24,6 +24,7 @@ include ":accounts:accounts";
 include ":accounts:settings";
 include ":security:report";
 include "include/security";
+include "include/ipban";
 include "include/string"; // Added for RemoveSpaces()
 
 CONST OFFSET_ACCOUNT_NAME	:= 0x01;
@@ -56,13 +57,23 @@ exported function LoginHook( connection, byref packet )
 		return 0;
 	endif
 
-	if(GetGlobalProperty( "blockLogin" ))
-		DeniedMSG( connection, 8);
-		return 0;
-	endif
-
 	username := Lower( username );
 	password := password;
+
+	// Startup block (scripts/blockLogin.src): no players for the first 3 minutes, while the
+	// equip templates are validated. Return 1, or the core carries on with the login.
+	if( GetGlobalProperty( "blockLogin" ) && !ACCT_IsStaff( FindAccount( username )))
+		DeniedMSG( connection, 5 );
+		return 1;
+	endif
+
+	// 2026-12-24: a banned address is refused here, before the character enters the world. The kick in
+	// logon.ecl holds up every new login for about 150 seconds.
+	if( IPBan_IsListed( connection.ip ) && !ACCT_IsStaff( FindAccount( username )))
+		SysLog( "LoginAccount() Denied: banned IP "+connection.ip+" (account "+username+")." );
+		DeniedMSG( connection, 3 );
+		return 1;
+	endif
 
 	var theft_level := AcctHackChecks( username, password, connection.ip );
 	case( theft_level )
@@ -84,8 +95,11 @@ exported function LoginHook( connection, byref packet )
 			DeniedMSG( connection, 4);
 			return 0;
 			break;
-		ACCT_LOGIN_HACK: // Too many invalid logins for this IP. Leave user hanging.
-			return 0;
+		ACCT_LOGIN_HACK: // Too many invalid logins for this account from this IP.
+			// 2026-12-24: refused here (return 1); with return 0 the core carries on with the login.
+			DeniedMSG( connection, 3 );
+			DisconnectClient( connection );
+			return 1;
 			break;
 	endcase
 
@@ -169,57 +183,68 @@ function AcctHackChecks( username, password, ip )
 	var account := FindAccount( username );
 	if( !account )
 		return ACCT_NOT_EXIST;
-	elseif( !account.CheckPassword( password ))
-		var settings := ACCT_GetSettingsCfgElem( "Settings" );
-		var failure_interval := GetConfigInt( settings, "FailureInterval" );
-		var failed_login := account.GetProp( "#FailedLogin" );
+	endif
 
-		// First attempt at failing the password check.
-		if( !failed_login[ip] )
-			if( Lower( TypeOf( failed_login )) != "dictionary" )
-				failed_login := dictionary{};
-			endif
+	// 2026-12-24: the lock is looked at before the password, so it holds for the right one too. It is kept per
+	// account and per IP: failures from elsewhere never lock out the owner. MaxLoginFailures 0 switches it off.
+	var settings := ACCT_GetSettingsCfgElem( "Settings" );
+	var max_failures := GetConfigInt( settings, "MaxLoginFailures" );
+	var failure_interval := GetConfigInt( settings, "FailureInterval" );
+	var disable_length := GetConfigInt( settings, "DisableLength" ) * 60;
+	var disable_grace := GetConfigInt( settings, "DisableGrace" ) * 60;
+	var time_now := POLCore().systime;
 
-			failed_login.insert( ip, array{1, POLCore().systime+failure_interval} );
-			account.SetProp( "#FailedLogin", failed_login );
-			ReportText( "Invalid login credentials for account: "+username+" IP: "+ip, REPORT_SYSLOG );
-			return ACCT_LOGIN_FAIL; // Let pol tell the user it's an incorrect password.
-		else
-			var max_failures := GetConfigInt( settings, "MaxLoginFailures" );
-			var disable_length := GetConfigInt( settings, "DisableLength" ) * 60;
-			var disable_grace := GetConfigInt( settings, "DisableGrace" ) * 60;
+	var failed_login := account.GetProp( "#FailedLogin" );
+	if( Lower( TypeOf( failed_login )) != "dictionary" )
+		failed_login := dictionary{};
+	endif
 
-			if( failed_login[ip][1] >= max_failures && ( failed_login[ip][2] >= POLCore().systime ))
-		  	        // Too many failure attempts. Leave the user hanging at login for the next
-		  	        // disable_length minutes if disable timer is greater than disable_grace.
-		 		failed_login[ip][1] += 1;
-		 		if( failed_login[ip][2] > disable_grace )
-					failed_login[ip][2] := POLCore().systime+disable_length;
-					ReportText( "Disabling account ["+username+"] - IP ["+ip+"] for "+disable_length+" seconds. Invalid logins >= "+max_failures+"." , REPORT_SYSLOG );
-		 		endif
-				account.SetProp( "#FailedLogin", failed_login );
-	  		        return ACCT_LOGIN_HACK; // Leave user hanging.
-		 	elseif( failed_login[ip][1] >= max_failures && ( failed_login[ip][2] <= POLCore().systime ))
-		  	        // User attempted to login with the wrong password after disable_length minutes.
-		 		// Reset user's wait time.
-		 		ReportText( "Resetting disable timer on account ["+username+"] - IP ["+ip+"]", REPORT_SYSLOG );
-		 		failed_login.Erase( ip );
-		 		account.SetProp( "#FailedLogin", failed_login );
-		  	        return ACCT_LOGIN_FAIL;
-		 	elseif( failed_login[ip][1] <= max_failures )
-		  	        ReportText( "Invalid login credentials for account: "+username+" IP: "+ip, REPORT_SYSLOG );
-
-		 		if( failed_login[ip][2] >= POLCore().systime )
-					failed_login[ip][1] += 1;
-				else
-					failed_login[ip][1] := 1;
+	if( max_failures >= 1 )
+		if( failed_login.Exists( ip ))
+			if( failed_login[ip][1] >= max_failures )
+				if( failed_login[ip][2] >= time_now )
+					// Still locked. Starts again at disable_length only while more than disable_grace is left.
+					if( ( failed_login[ip][2] - time_now ) > disable_grace )
+						failed_login[ip][2] := time_now + disable_length;
+						account.SetProp( "#FailedLogin", failed_login );
+					endif
+					return ACCT_LOGIN_HACK;
 				endif
 
-				failed_login[ip][2] := POLCore().systime+failure_interval;
+				// The lock has run out.
+				ReportText( "Resetting disable timer on account ["+username+"] - IP ["+ip+"]", REPORT_SYSLOG );
+				failed_login.Erase( ip );
 				account.SetProp( "#FailedLogin", failed_login );
-		  	        return ACCT_LOGIN_FAIL;
-		 	endif
+			endif
 		endif
+	endif
+
+	if( !account.CheckPassword( password ))
+		// Failures add up while each comes within failure_interval of the last.
+		var fail_count := 1;
+		if( failed_login.Exists( ip ))
+			if( failed_login[ip][2] >= time_now )
+				fail_count := CInt( failed_login[ip][1] ) + 1;
+			endif
+		endif
+
+		var wait_time := failure_interval;
+		if( max_failures >= 1 && fail_count >= max_failures )
+			wait_time := disable_length;
+			ReportText( "Disabling account ["+username+"] - IP ["+ip+"] for "+disable_length+" seconds. Invalid logins >= "+max_failures+"." , REPORT_SYSLOG );
+		else
+			ReportText( "Invalid login credentials for account: "+username+" IP: "+ip, REPORT_SYSLOG );
+		endif
+
+		failed_login[ip] := array{ fail_count, time_now + wait_time };
+		account.SetProp( "#FailedLogin", failed_login );
+		return ACCT_LOGIN_FAIL; // Let pol tell the user it's an incorrect password.
+	endif
+
+	// Right password: the earlier failures from this IP are forgotten.
+	if( failed_login.Exists( ip ))
+		failed_login.Erase( ip );
+		account.SetProp( "#FailedLogin", failed_login );
 	endif
 
 	// Passed password/hack check, let user login.

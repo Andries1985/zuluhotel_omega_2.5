@@ -21,6 +21,7 @@ include ":staff:include/staff";
 include ":admin:include/adminpanel";
 include "include/constants/locations";
 include "include/NameChecker";
+include ":guilds:include/guilds";	// 2026-12-24: RemoveMember, DisbandGuild
 
 const TEXTSTARTLOCY :=  70;
 
@@ -486,7 +487,7 @@ var layout3 := {
 "text     30  0  910 0 ",
 "text    410  0  910 1 ",
 
-"button  508 0 4011 4013 1 0 1", //modify notes button
+"button  508 0 4011 4013 1 0 20", //modify notes button (2026-12-24: not 1, a right-click close comes back as 1)
 
 "textentry 30 30 500 20 910 2 2",
 "textentry 30 50 500 20 910 3 3",
@@ -584,11 +585,10 @@ program textcmd_info( character , whom )
   tempitem := who.title_race;
   if (tempitem<>"") data[154] := who.title_race; endif
 
-  var guild_id:=getobjproperty(who,"guild_id");
-  
-  if (guild_id.errortext)
+  // 2026-12-24: 12 and 13 are the guild button and its text
+  if (!who.guild)
+    layout[12]:="";
     layout[13]:="";
-    layout[14]:="";
   endif
 
   FillInStats( who );
@@ -632,6 +632,9 @@ program textcmd_info( character , whom )
       SendSysMessage( who , character.name + " is trying to freeze you.");
       return;
     endif
+    if( !MayMoveOrFreeze( character , who , "freeze" ) )
+      return;
+    endif
     who.frozen := 1;
     SendSysmessage( character , whoname + " is frozen.");
     LogCommand(character, GetProcess(GetPid()).name, who.name+"/"+who.serial, "Freeze");
@@ -640,6 +643,7 @@ program textcmd_info( character , whom )
 
   if (result[0]==18)
     who.frozen := 0;
+    EraseObjProperty( who , "frozen" );	// 2026-12-24: the AI freezes itself again at its next start while this is set
     SendSysmessage( character , whoname + " is unfrozen.");
     LogCommand(character, GetProcess(GetPid()).name, who.name+"/"+who.serial, "Unfreeze");
     return;
@@ -680,7 +684,8 @@ program textcmd_info( character , whom )
       return;
     endif
 
-    var val := cint(SendTextEntryGump( character, "How many days will this account remain jailed? (Max 14)", 40 ));
+    // 2026-12-24: the jail holds this character, not the other ones on the account
+    var val := cint(SendTextEntryGump( character, "How many days will this character remain jailed? (Max 14)", 40 ));
     var time:=0;
     case(val)
       1: time := 86400;
@@ -764,6 +769,13 @@ program textcmd_info( character , whom )
   endif
 
   if (result[0]==23) // summon
+    if( who.cmdlevel >= character.cmdlevel and character.cmdlevel < 5 )
+      SendSysMessage( who , character.name + " is trying to summon you.");
+      return;
+    endif
+    if( !MayMoveOrFreeze( character , who , "summon" ) )
+      return;
+    endif
     MoveObjectToLocation( who, character.x , character.y , character.z, character.realm );
     LogCommand(character, GetProcess(GetPid()).name, who.name+"/"+who.serial, "Summon");
     showflame(who);
@@ -824,7 +836,13 @@ program textcmd_info( character , whom )
 
   if (result[0]==27) // Gender
 
-    tempitem := cint(RequestInput( character, character.backpack, "Enter a gender(0=male, 1=female)"));
+    // 2026-12-24: ESC cancels, only a typed 0 means male
+    tempitem := RequestInput( character, character.backpack, "Enter a gender(0=male, 1=female)");
+    if (!tempitem)
+      SendSysMessage(character, "Canceled.");
+      return;
+    endif
+    tempitem := cint(tempitem);
 
     if ((tempitem==1) or (tempitem==0))
       who.gender := tempitem;
@@ -846,8 +864,10 @@ program textcmd_info( character , whom )
   endif
 
   if ( YesNo(character,"Delete Race?") )
-    who.title_race :="";
-    who.color := who.truecolor;
+    if( !RemoveRace( who ) )	// 2026-12-24: also gives the own skin back
+      SendSysMessage( character, whoname + " has no race." );
+      return;
+    endif
     SendSysMessage( character, "Race has been removed." );
     SendSysMessage( who, "Your race has been removed." );
     LogCommand(character, GetProcess(GetPid()).name, who.name+"/"+who.serial, "Delete Race");
@@ -864,8 +884,10 @@ program textcmd_info( character , whom )
       noaccess(character);
       return;
     endif
-    removeguild(character,who);
-    LogCommand(character, GetProcess(GetPid()).name, who.name+"/"+who.serial, "Remove Guild");
+    // 2026-12-24: logged only when it was done
+    if( removeguild(character,who) )
+      LogCommand(character, GetProcess(GetPid()).name, who.name+"/"+who.serial, "Remove Guild");
+    endif
     return;
   endif
 
@@ -933,13 +955,14 @@ program textcmd_info( character , whom )
   endif
   var whataction := SendDialogGump( character, layout3, testdata );
 
-  if (whataction[0]<>1) return; endif
+  if (whataction[0]<>20) return; endif
 
   var subnote, i;
 
   note :="";
 
-  For (i:=2; i<=12; i:=i+1)
+  // 2026-12-24: the 12 lines are entries 2 to 13; an empty note is saved too, so a note can be cleared
+  For (i:=2; i<=13; i:=i+1)
   subnote:=whataction[i];
   subnote[1, Find(subnote, ": ", 1)+1]:="";
   If (subnote<>"")
@@ -947,10 +970,8 @@ program textcmd_info( character , whom )
   EndIf
   EndFor
 
-  if(note)
-    acc.setprop("Notes", note);
-    RecordAccountNote(acc, note, ADMINPANEL_INITIATOR_STAFF);
-  endif
+  acc.setprop("Notes", note);
+  RecordAccountNote(acc, note, ADMINPANEL_INITIATOR_STAFF);
   LogCommand(character, GetProcess(GetPid()).name, who.name+"/"+who.serial, "Set Note: "+note);
   return;
   endif
@@ -968,27 +989,29 @@ program textcmd_info( character , whom )
       SendSysMessage( who , character.name + " is trying to summon you in cage.");
       return;
     endif
+    if( !MayMoveOrFreeze( character , who , "cage" ) )
+      return;
+    endif
 
     MoveObjecttoLocation(who, character.x+1, character.y+1, character.z, character.realm, MOVEOBJECT_FORCELOCATION);
-    tempitem := CreateItemAtLocation( who.x-1,who.y, who.z, 0x821, 1, who.realm );
-    tempitem.decay :=20;
-    tempitem := CreateItemAtLocation( who.x+1,who.y, who.z, 0x821, 1, who.realm );
-    tempitem.decay :=20;
+    // 2026-12-24: the bars are immovable and never decay, so the .admin cage helper removes them after 30 seconds
+    var cage_bars := {};
+    cage_bars.append( CreateItemAtLocation( who.x-1,who.y, who.z, 0x821, 1, who.realm ) );
+    cage_bars.append( CreateItemAtLocation( who.x+1,who.y, who.z, 0x821, 1, who.realm ) );
 
-    tempitem := CreateItemAtLocation( who.x-1,who.y+1, who.z, 0x821, 1, who.realm );
-    tempitem.decay :=20;
-    tempitem := CreateItemAtLocation( who.x+1,who.y+1, who.z, 0x821, 1, who.realm );
-    tempitem.decay :=20;
+    cage_bars.append( CreateItemAtLocation( who.x-1,who.y+1, who.z, 0x821, 1, who.realm ) );
+    cage_bars.append( CreateItemAtLocation( who.x+1,who.y+1, who.z, 0x821, 1, who.realm ) );
 
-    tempitem := CreateItemAtLocation( who.x,who.y-1, who.z, 0x823, 1, who.realm );
-    tempitem.decay :=20;
-    tempitem := CreateItemAtLocation( who.x,who.y+1, who.z, 0x823, 1, who.realm );
-    tempitem.decay :=20;
+    cage_bars.append( CreateItemAtLocation( who.x,who.y-1, who.z, 0x823, 1, who.realm ) );
+    cage_bars.append( CreateItemAtLocation( who.x,who.y+1, who.z, 0x823, 1, who.realm ) );
 
-    tempitem := CreateItemAtLocation( who.x+1,who.y-1, who.z, 0x823, 1, who.realm );
-    tempitem.decay :=20;
-    tempitem := CreateItemAtLocation( who.x+1,who.y+1, who.z, 0x823, 1, who.realm );
-    tempitem.decay :=20;
+    cage_bars.append( CreateItemAtLocation( who.x+1,who.y-1, who.z, 0x823, 1, who.realm ) );
+    cage_bars.append( CreateItemAtLocation( who.x+1,who.y+1, who.z, 0x823, 1, who.realm ) );
+    foreach bar in cage_bars
+      bar.saveonexit := 0;
+    endforeach
+    // no client and no admin: the helper then only removes the bars
+    Start_Script( "misc/cagecleanup", { 0, cage_bars, 0, "" } );
     who.paralyzed := 1;
 
     showflame(who);
@@ -1046,83 +1069,94 @@ program textcmd_info( character , whom )
 
 endprogram
 
+// 2026-12-24: works on the guild the player is really in (client.guild) and reports a removal that failed.
+// The same function is in admin/admin.src.
 function removeguild(who,client)
 
-  var guild_id:=cint(getobjproperty(client,"guild_id"));
-  var guild:=FindGuild(guild_id);
+  if( !client.guild )
+    SendSysMessage(who,client.name+" is not in a guild.",3,34);
+    return 0;
+  endif
 
   SendSysMessage(who,"Remove their guild?",3,34);
 
-  var answer:=YesNo(who,"Remove Guild?");
-
-  if (!answer)
+  if( !YesNo(who,"Remove Guild?") )
     SendSysMessage(who,"Guild not removed.",3,34);
-    return;
+    return 0;
   endif
 
-    LogCommand(who, GetProcess(GetPid()).name, client.name+"/"+client.serial, "Remove Guild");
-  var gm:=findgm(guild);
+  // read after the answer: the player can have left the guild or the game meanwhile
+  var guild := client.guild;
+  if( !client or !guild )
+    SendSysMessage(who,"Guild not removed: the player has left the guild or the game.",3,34);
+    return 0;
+  endif
 
-  if (client.serial==gm[2]) guild.setprop("gm",0); endif
+  var guildname := guild.getprop("GuildName");
+  var guildmembers := guild.members;
 
-  guild.removemember(client);
-  eraseobjproperty(client,"guild_id");
-  eraseobjproperty(client,"fealty");
-  fixnameguild(client);
-  client.title_guild:="";
-  eraseobjproperty(client,"abv");
-  eraseobjproperty(client,"talkchat");
-  eraseobjproperty(client,"hearchat");
+  if( guildmembers.size() < 2 )
+    DisbandGuild(guild);	// nobody would be left in it
+  else
+    if( guild.getprop("GuildMaster") == client.serial )	// the guild is never left without a leader
+      foreach member in guildmembers
+        if( member.serial != client.serial )
+          guild.setprop("GuildMaster", member.serial);
+          SendSysMessage(member,"You are now the Guild Master!",3,53);
+          SendSysMessage(who,member.name+" is now the Guild Master of "+guildname+".",3,34);
+          break;
+        endif
+      endforeach
+    endif
+    RemoveMember(client);
+  endif
 
-  SendSysMessage(client,"You are no longer a member of "+guild.getprop("guildname")+".",3,70);
+  if( client.guild )
+    SendSysMessage(who,"The guild could not be removed.",3,34);
+    return 0;
+  endif
+
+  SendSysMessage(client,"You are no longer a member of "+guildname+".",3,70);
   SendSysMessage(who,"Guild has been removed.",3,70);
+  return 1;
 
-  var i,all:=guild.members;
+endfunction
 
-  if (all.size()==0)
-    all:=guild.allyguilds;
 
-    if (all.size()<>0)
-      for(i:=1;i<=all.size();i:=i+1)
-        guild.removeallyguild(all[i]);
-      endfor
-    endif
+// 2026-12-24: takes the race away and gives back the skin remembered by the race gate, or a plain one when
+// it is not known (race chosen before that). Returns 0 when there was no race. The same function is in admin/admin.src.
+function RemoveRace(who)
 
-    all:=guild.enemyguilds;
-
-    if (all.size()<>0)
-      for(i:=1;i<=all.size();i:=i+1)
-      guild.removeenemyguild(all[i]);
-      endfor
-    endif
-
-    DestroyGuild(guild);
-
-    SendSysMessage(who,"You will need to delete the old guildstone.",3,34);
+  var race := who.title_race;
+  if( !race )
+    return 0;
   endif
 
+  var skin := GetObjProperty( who, "OriginalSkin" );
+  if( Find( race, "Human", 1 ) == 1 )
+    skin := who.truecolor;	// a human already has the own skin
+  elseif( TypeOf( skin ) != "Integer" )
+    skin := 1002;
+  endif
+
+  who.title_race := "";
+  who.truecolor := skin;
+  who.color := skin;
+  EraseObjProperty( who, "OriginalSkin" );
+  return 1;
+
 endfunction
 
 
-function fixnameguild(who)
-  var abv:=getobjproperty(who,"abv"),result:=find(who.name," ["+abv+"]",1),name:=who.name;
+// 2026-12-24: freezing, summoning, caging or sending a player needs level 4, as in .freeze and .teleto
+function MayMoveOrFreeze( character, who, action )
 
-  result:=result-1;
-  name:=name[1,result];
-  RecordCharacterNameChange(who,name,ADMINPANEL_INITIATOR_STAFF);
-  who.name:=name;
-endfunction
-
-
-function findgm(guild)
-
-  var returninfo:={"In Vote","0"},i,all:=guild.members,gm:=guild.getprop("gm");
-
-  for(i:=1;i<=all.size();i:=i+1)
-  if (all[i].serial==gm) returninfo[1]:=all[i].name; returninfo[2]:=all[i].serial; returninfo[3]:=all[i]; endif
-  endfor
-
-  return returninfo;
+  if( character.cmdlevel < 4 and !who.isa(POLCLASS_NPC) )
+    SendSysMessage( character, "You can only do that to NPCs." );
+    LogCommand( character, GetProcess(GetPid()).name, character.name+" tried to "+action+" a player." );
+    return 0;
+  endif
+  return 1;
 
 endfunction
 
@@ -1276,12 +1310,15 @@ endif
 
     SendSysmessage( character, "Caution! Values are changed immediately, Integers only!. Hit ESC to cancel." );
 
-    var val := cint(RequestInput( character, character.backpack, "Enter a new value."));
+    // 2026-12-24: the raw answer tells ESC (0) from a typed 0 ("0"), so ESC keeps the skill
+    var typedval := RequestInput( character, character.backpack, "Enter a new value.");
 
-    if( ((!val) and (val != 0)) )
+    if( !typedval )
        SendSysmessage( character , "Canceled." );
        return;
     endif
+
+    var val := cint(typedval);
 
     SetBaseSkill( who , skill ,val  );
 	LogCommand(character, GetProcess(GetPid()).name, who.name+"/"+who.serial, "Edit Skill "+skill+": "+val);
@@ -1349,13 +1386,25 @@ function invokegomenu( who)
     if ( goresult[0] > MaxLocs ) // teleporting someone else
       SendSysmessage( who , "Select a MOBILE." );
       Traveler :=  Target( who , TGTOPT_NOCHECK_LOS );
+      // 2026-12-24: stops here; and sending somebody away follows the same rule as Summon
       if(!Traveler or !GetStrength(Traveler))
         SendSysmessage( who , "Invalid selection." );
+        return;
+      endif
+      if( Traveler.serial != who.serial )
+        if( Traveler.cmdlevel >= who.cmdlevel and who.cmdlevel < 5 )
+          SendSysMessage( Traveler , who.name + " is trying to send you away.");
+          return;
+        endif
+        if( !MayMoveOrFreeze( who , Traveler , "send" ) )
+          return;
+        endif
       endif
     else
       Traveler := who;
     endif
-    MoveObjecttoLocation(Traveler, Dest.X, Dest.Y, GetMapInfo(Dest.X, Dest.Y).Z, dest.realm);
+    // 2026-12-24: golocs.cfg has the height (Z) and the map (R) of every place
+    MoveObjecttoLocation(Traveler, Dest.X, Dest.Y, Dest.Z, Dest.R, MOVEOBJECT_FORCELOCATION);
     showflame(Traveler);
     UnloadConfigFile("::golocs");
   endif

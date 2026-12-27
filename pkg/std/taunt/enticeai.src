@@ -19,18 +19,24 @@ var me := self();
 program Enticed_AI()
 
 PeaceMade(); // Sets the npc to peacemade, function below
+SetAnchor( 0, 0, 0, 0 );	// 2026-12-24: no wander limit while it follows the music; its own AI sets it again
 
 // Setting up the vars
 var who := GetObjProperty(me, "#EnticedBy");
 if(who)
 	who := SystemFindObjectBySerial(who, SYSFIND_SEARCH_OFFLINE_MOBILES);
-else
-	return;
 endif
+// 2026-12-24: without the bard (#EnticedBy is gone after a restart) endtime stays 0, the walk below is skipped and
+// the npc gets its own script back at the end like always
 var mainaiscript := GetObjProperty(me, "AiScript");
-var endtime := CInt(GetObjProperty(me, "#Duration"));
-var x := who.x;
-var y := who.y;
+var endtime := 0;
+var x := 0;
+var y := 0;
+if(who)
+	endtime := CInt(GetObjProperty(me, "#Duration"));
+	x := who.x;
+	y := who.y;
+endif
 var myhp := GetHP(me);
 
 // Important check.

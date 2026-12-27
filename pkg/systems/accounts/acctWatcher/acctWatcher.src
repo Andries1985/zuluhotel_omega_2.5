@@ -51,6 +51,8 @@ function CheckForDeletion( account, settings )
 	if( !last_used )
 		ReportText( "Account ("+account.name+") has no last login time. It has been set now though.", REPORT_SYSLOG );
 		ACCT_SetLastLogin(account);
+		// 2026-12-24: its idle time starts now, so it is not deleted in this pass
+		return 0;
 	endif
 	
 	var deletion_time := POLCore().systime - ( max_idle_time * SECONDS_IN_DAY );

@@ -85,6 +85,7 @@ function LootCorpse(who, corpse)
 
 var items := EnumerateItemsInContainer(corpse);
 var xy;
+var stayed := 0;
 
 if (who.dead || (Distance(who, corpse) > 2) || !CheckLineOfSight( who, corpse ))
 	SendSysMessage(who, "Cancelled", 3, 43);
@@ -110,8 +111,18 @@ foreach item in items
 			MoveItemToContainer( item, who.backpack, 142, 131 );
 			sleepms(500);
 		endif
+		// 2026-12-24: count what didn't fit; the hair shown on a corpse can't be moved and doesn't count
+		if (item.container == corpse && item.movable)
+			stayed := stayed + 1;
+		endif
 	endif
 endforeach
+
+// the corpse isn't set to ignore, so the window comes back for the rest
+if (stayed)
+	SendSysMessage(who, "Your pack can't hold everything: " + stayed + " item(s) stayed on your corpse.", 3, 43);
+	return 0;
+endif
 
 SendSysMessage(who, "All items moved into your pack!", 3, 53);
 SetObjProperty(corpse, "LootGumpIgnore", 1);

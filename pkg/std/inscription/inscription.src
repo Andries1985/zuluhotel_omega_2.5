@@ -1052,8 +1052,8 @@ function CreateRunebook( character , item )
 		if( !found )
 			SendSysMessage( character , "You don't have all needed components." );
 			return;
-		elseif( thing.objtype == UOBJ_BLANK_SCROLL and found.amount < needed_blank )
-			SendSysMessage( character , "You don't have enough blank scrolls." );
+		elseif( thing == UOBJ_BLANK_SCROLL and found.amount < needed_blank )	// 2026-12-24: thing is the object type itself
+			SendSysMessage( character , "You need " + needed_blank + " blank scrolls in one stack." );
 			return;
 		elseif( !ReserveItem( found ) )
 			return;
@@ -1061,21 +1061,25 @@ function CreateRunebook( character , item )
 		the_component.append( found );
 	endforeach
 	
+	// 2026-12-24: the mana is checked before any component is taken
+	if( GetMana(character) < manacost )
+		SendSysMessage( character , "You don't have enough mana." );
+		return;
+	endif
+
 	foreach object in the_component
 		var amount := 1;
 		if( object.objtype == UOBJ_BLANK_SCROLL )
 			amount := needed_blank;
 		endif
-		SubtractAmount( object , amount );
+		if( !SubtractAmount( object , amount ) )
+			SendSysMessage( character , "You don't have all needed components." );
+			return;
+		endif
 	endforeach
-	
-	if( GetMana(character) < manacost )
-		SendSysMessage( character , "You don't have enough mana." );
-		return;
-	else
-		SetMana(character, GetMana(character)- manacost);
-	endif
-	
+
+	SetMana(character, GetMana(character)- manacost);
+
 	if(!GetObjProperty(character, "toggleDiff"))
 		SendSysmessage( character , "Inscription Difficulty: "+idifficulty );
 		SendSysmessage( character , "Magery Difficulty: "+mdifficulty );
@@ -1093,9 +1097,8 @@ function CreateRunebook( character , item )
 	endif
 		
 	PlaySoundEffect( character , SOUND_EFFECT_INSCRIPTION );
-	var runebook   := CreateItemInBackpack( character , UOBJ_RUNEBOOK );
+	var runebook   := CreateInPackOrAtFeet( character , UOBJ_RUNEBOOK );	// 2026-12-24: the components are already used up
 	if( !runebook )
-		SendSysMessage( character , "Your backpack is full!" );
 		return;
 	endif
 	
@@ -1202,23 +1205,25 @@ function CreateScroll( character , skill , points , blankscroll , scrollobjtype 
 	endif
 
 	/*** If inscription failed, autolooping can continue ***/
-	if( !CheckSkill( character , SKILLID_INSCRIPTION , skill , points ) )
+	// 2026-12-24: success and failure use one blank scroll; it is paid first and without it nothing is made
+	var inscribed := CheckSkill( character , SKILLID_INSCRIPTION , skill , points );
+	var paid;
+	if(scrollRequest)
+		paid := ConsumeResource(character, scrollRequest, 1);
+	else
+		paid := SubtractAmount( blankscroll , 1 );
+	endif
+	if( !paid )
+		break;
+	endif
+
+	if( !inscribed )
 		SendSysmessage( character , "You fail and destroy the scroll" );
-		if(scrollRequest)
-			ConsumeResource(character, scrollRequest, 1);
-		else
-			SubtractAmount( blankscroll , 1 );
-		endif
 	else
 	/*** That's ok ***/
-		CreateItemInBackpack( character , scrollobjtype );
+		CreateInPackOrAtFeet( character , scrollobjtype );
 		PlaySoundEffect( character , SOUND_EFFECT_INSCRIPTION );
 		SendSysmessage( character , "You create the scroll and put it in your backpack" );
-		if(scrollRequest)
-			ConsumeResource(character, scrollRequest, 1);
-		else
-			SubtractAmount( blankscroll , 1 );
-		endif
 	endif
 
 	// Extend lease for next iteration (if cache-sourced)

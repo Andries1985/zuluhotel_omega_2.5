@@ -1,31 +1,42 @@
 // herdedai.src was created by Maximilian Scherr
 use uo;
 use npc;
+use cfgfile;
 
 var npc := Self();
 
 program herdedai()
   SetObjProperty( npc , "#herded" , ReadGameClock() );
+  SetAnchor( 0, 0, 0, 0 );	// 2026-12-24: no wander limit while it is herded; its own AI sets it again
   var locationx := CInt(GetObjProperty(npc, "locationx"));
   var locationy := CInt(GetObjProperty(npc, "locationy"));
-  var originalscript := GetObjProperty(npc, "originalscript");
   if ((!locationx) or (!locationy))
-    EraseObjProperty(npc, "loctionx");
-    EraseObjProperty(npc, "loctiony");
-  EraseObjProperty(npc, "originalscript");
-  EraseObjProperty(npc, "#herded");
-     npc.script := originalscript;
-    RestartScript(npc);
+    BackToOwnScript();
+    return;
   endif
   var count := 0;
   repeat
     RunTowardLocation(locationx, locationy);
     count := count+1;
   until (((npc.x == locationx or npc.x == locationx - 1 or npc.x == locationx + 1) and (npc.y == locationy or npc.y == locationy - 1 or npc.y == locationy + 1)) or ( ReadGameClock() > Cint(GetObjProperty( npc , "#herded" ) + 30) ) || count >= 50);
-  EraseObjProperty(npc, "loctionx");
-  EraseObjProperty(npc, "loctiony");
+  BackToOwnScript();
+endprogram
+
+// 2026-12-24: a creature without a stored script (or with this one stored) takes the script of its template.
+// It used to restart this script over and over, which took a whole processor core.
+function BackToOwnScript()
+  var originalscript := GetObjProperty(npc, "originalscript");
+  if (!originalscript or (originalscript == ":herding:herdedai") or (originalscript == ":taunt:enticeai"))
+    var elem := FindConfigElem(ReadConfigFile("::npcdesc"), npc.npctemplate);
+    originalscript := elem.script;
+    if (!originalscript)
+      originalscript := "killpcs";
+    endif
+  endif
+  EraseObjProperty(npc, "locationx");	// 2026-12-24: the names herd.src writes
+  EraseObjProperty(npc, "locationy");
   EraseObjProperty(npc, "originalscript");
   EraseObjProperty(npc, "#herded");
-   npc.script := originalscript;
+  npc.script := originalscript;
   RestartScript(npc);
-endprogram
+endfunction

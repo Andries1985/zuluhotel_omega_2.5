@@ -29,9 +29,23 @@ program cast_wraithform( parms )
 		endif
 
 	else
-		caster := parms;	
-      
+		caster := parms;
+
+		// 2026-12-24: a buff that keeps the form's bonus off is refused before mana and reagents are spent
+		if( !CanModNoConflict( caster , "poly" ) )
+			SendSysMessage( caster , "Another magical effect on you conflicts with that form." );
+			EraseObjProperty( caster , "#Casting" );
+			return;
+		endif
+
 		if( TryToCast( caster, SPELLID_WRAITHFORM ) != SUCCESS )
+			EraseObjProperty( caster , "#Casting" );
+			return;
+		endif
+
+		// 2026-12-24: asked again after the casting time
+		if( !CanModNoConflict( caster , "poly" ) )
+			SendSysMessage( caster , "Another magical effect on you conflicts with that form." );
 			EraseObjProperty( caster , "#Casting" );
 			return;
 		endif
@@ -42,7 +56,14 @@ program cast_wraithform( parms )
 		EraseObjProperty( caster , "#Casting" );
 		return;
 	endif
-	
+
+	// 2026-12-24: one wraith form at a time, also when an armor buff keeps the "poly" mod off
+	if( GetProcess( CInt( GetObjProperty( caster , "#WraithformPid" ) ) ) )
+		SendSysMessage( caster , "You're already polymorphed in something." );
+		EraseObjProperty( caster , "#Casting" );
+		return;
+	endif
+
 	var oldCharGraphic	:= caster.graphic;
 	var oldCharColor	:= caster.color;
 	var casterSkill	:= GetEffectiveSkill( caster , SKILLID_MAGERY );
@@ -53,18 +74,27 @@ program cast_wraithform( parms )
 
 	sleeptime	:= Cint( sleeptime / ClasseBonus( caster , CLASSEID_MAGE ) );
 	
+	if( sleeptime < 1 )
+		sleeptime := 1;
+	endif
+
 	var damageDie		:= "2d" + powerlvl;
 
-	caster.color		:= WRAITHFORM_WRAITH_COLOR;
-	
 	PlaySoundEffect( caster , WRAITHFORM_MORPH_SOUND );
-	
+
+	SetObjProperty( caster , "#WraithformPid" , GetPid() );
 	EraseObjProperty( caster , "#Casting" );
-	PolymorphMobile( caster , WRAITHFORM_WRAITH_GRAPHIC , WRAITHFORM_WRAITH_GRAPHIC , duration , 1 );
-	SendBoostMessage( caster, caster, "wraithform", 1, duration, 0 );
-	
-	while( duration > 0 and !caster.dead )
-	
+	// 2026-12-24: the form lasts as long as the drain (duration counts drains, one every sleeptime seconds)
+	var form_time		:= duration * sleeptime;
+	PolymorphMobile( caster , WRAITHFORM_WRAITH_GRAPHIC , WRAITHFORM_WRAITH_COLOR , form_time , 1 );
+	SendBoostMessage( caster, caster, "wraithform", 1, form_time, 0 );
+
+	// 2026-12-24: polymorphing.src changes the body in its own script; the drain stops when that body is gone
+	SleepMS( 500 );
+	var form_body		:= caster.graphic;
+
+	while( duration > 0 and caster and !caster.dead and caster.graphic == form_body )
+
 		var victims := ListMobilesNearLocation( cint(caster.x) , cint(caster.y) , cint(caster.z) , cint(range) );
 
 		victims := SmartAoE(caster, victims);
@@ -96,10 +126,12 @@ program cast_wraithform( parms )
 		
 	endwhile
 
-	if( caster.dead == 1 )
-		oldCharGraphic := oldCharGraphic + 2;
+	EraseObjProperty( caster , "#WraithformPid" );
+	// 2026-12-24: the form already ended (death, dispel, time) and the body may be another one by now
+	if( caster.dead or caster.graphic != form_body )
+		return;
 	endif
-	
+
 	caster.graphic	:= oldCharGraphic;
 	caster.color	:= oldCharColor;
 	PlayObjectCenteredEffect( caster , WRAITHFORM_MORPH_EFFECT , SPELL_EFFECT_SPEED , SPELL_EFFECT_LOOP );

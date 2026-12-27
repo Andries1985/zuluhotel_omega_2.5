@@ -79,6 +79,9 @@ function CloseDistance( opponent )
   
 Sleepms(sleepdelay);
 
+	// 2026-12-24: it is always in place: the fight loop turns it to its opponent and keeps its one second pace
+	return 1;
+
 endfunction
 
 

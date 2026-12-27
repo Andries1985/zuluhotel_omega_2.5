@@ -320,7 +320,9 @@ program open_runebook( who, runebook )
 			if( !GateWithoutCharges( who, runebook, runes_def, index ) )
 				SendSysmessage( who, "Gate Failed." );
 			endif
-			break;
+			// 2026-12-24: the book was free during the gate, so the list read before it is not saved
+			// (DestroyRune and RemoveRefusedEntry save their own change)
+			return;
 
 		4:	if( SetDefaultLocation( runebook, runes_def, index, defloc ) )
 				msg := "Rune " + runes_def[index].name + " was successfuly set as default location.";
@@ -406,8 +408,8 @@ function RecallWithCharges( who, runebook, byref charges, byref runes_def, index
 		SetObjProperty( runebook, "charges", new_charges );
 		IncRevision(runebook);
 		charges	:= new_charges;
-		SetObjProperty( who, "betatest", 1 );
 
+		// 2026-12-24: the last parameter alone says a charge pays for this recall
 		var result := CustomRecall( who, tox, toy, toz, 1 );
 		if( result == TRAVEL_REFUSED_BY_HOUSE )
 			RemoveRefusedEntry( who, runebook, runes_def, tox, toy, toz );	// Patch 1.1.4
@@ -469,19 +471,19 @@ function GateWithoutCharges( who, runebook, byref runes_def, index )
 	endif
     
     //A gate is about to be opened from this runebook.
-    //sets its opengate prop to 1
-    SetObjProperty(runebook, "opengate", 1);
+    // 2026-12-24: #opengate holds the time the gate is closed again (casting + 30 seconds). It isn't saved,
+    // and a gate that fails puts back the time of a gate that is still open.
+	var gate_before := CInt( GetObjProperty( runebook, "#opengate" ) );
+    SetObjProperty( runebook, "#opengate", ReadGameClock() + 45 );
 	var result := CustomGate( who, tox, toy, toz );
 	if( result == TRAVEL_REFUSED_BY_HOUSE )
-		SetObjProperty(runebook, "opengate", 0);
+		SetObjProperty( runebook, "#opengate", gate_before );
 		RemoveRefusedEntry( who, runebook, runes_def, tox, toy, toz );	// Patch 1.1.4
 		return 0;
 	elseif( !result )
-		SetObjProperty(runebook, "opengate", 0);
+		SetObjProperty( runebook, "#opengate", gate_before );
 		return 0;
 	endif
-    //The gate is closed already. Sets opengate back to 0.
-    SetObjProperty(runebook, "opengate", 0);
 	return 1;
 endfunction
 
@@ -567,16 +569,16 @@ function DropRune( who, runebook, byref runes_def, index )
 		return 0;
 	endif
 
+    //No rune leaves the book while a gate opened from it is still there.
+    // 2026-12-24: the time test, and asked before the default location is touched
+    if( CInt( GetObjProperty( runebook, "#opengate" ) ) > ReadGameClock() )
+        set_critical(0);
+        return 0;
+    endif
+
 	if( runes_def[index].defloc )
 		ResetDefaultLocation( runebook, runes_def, index );
 	endif
-    
-
-    //Checks if there is a gate opened sent from that runebook
-    //this is a work around to prevent players from duping runes.
-    if(GetObjProperty(runebook, "opengate") == 1)
-        return 0;
-    endif
 
 	var rune := CreateItemInContainer( who.backpack, UOBJ_RUNE );
 	if( !rune )
@@ -648,6 +650,7 @@ function DestroyRune( runebook, byref runes_def, index )
 		set_critical(0);
 		return 0;
 	endif
+	SetObjProperty( runebook, "RuneDefs", runes_def );	// 2026-12-24: saved here, not only by the caller
 
 	set_critical(0);
 	return 1;

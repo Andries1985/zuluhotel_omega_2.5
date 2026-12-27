@@ -757,17 +757,26 @@ foreach thing in items2
 	DestroyItem(thing);
 endforeach
 var returnInfo := totalsellprice;
-if (totalsellprice <= 60000)
-	CreateItemInBackpack(who, "goldcoin", totalsellprice);
-else
-	repeat
-		if (totalsellprice > 60000)
-			CreateItemInBackpack(who, "goldcoin", 60000);
-		else 
-			CreateItemInBackpack(who, "goldcoin", totalsellprice);
+
+// 2026-12-24: gold that doesn't fit in the seller's pack goes to the seller's feet
+var at_feet := 0;
+while (totalsellprice > 0)
+	var pile_amount := totalsellprice;
+	if (pile_amount > 60000)
+		pile_amount := 60000;
+	endif
+	if (!CreateItemInBackpack(who, "goldcoin", pile_amount))
+		if (CreateItemAtLocation(who.x, who.y, who.z, "goldcoin", pile_amount, who.realm))
+			at_feet := at_feet + pile_amount;
+		else
+			SysLog("Merchant " + me.serial + " could not pay " + pile_amount + " gold to " + who.serial);
 		endif
-		totalsellprice := totalsellprice - 60000;
-	until (totalsellprice <= 0);
+	endif
+	totalsellprice := totalsellprice - pile_amount;
+endwhile
+
+if (at_feet)
+	SendSysMessage(who, "Your backpack can't hold all of it, " + at_feet + " gold is at your feet.");
 endif
 
 return returnInfo;

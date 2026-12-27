@@ -25,6 +25,7 @@ program summon_creature( parms )
 	
 	var thecritter := CreateNPCfromTemplate( npctemplate , cint(caster.x + Random(1)) , cint(caster.y + Random(1)) , cint(caster.z) );
 	SetObjProperty( thecritter , "summoned" , 1 );
+	thecritter.saveonexit := 0;	// 2026-12-24: only this script ends it, so it must not outlive a restart
 
 	var ev := {};
 	ev.+type := SYSEVENT_ENGAGED;

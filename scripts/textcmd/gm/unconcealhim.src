@@ -11,7 +11,7 @@ Program unconcealme( who )
 	endif
     LogCommand(who, GetProcess(GetPid()).name, who.name + "Unconcealed "+targ.name);
 
-    if(targ.cmdlvl >= who.cmdlevel)
+    if(targ.cmdlevel >= who.cmdlevel)	// 2026-12-24: the member is called cmdlevel
         SendSysMessage(who, "You can't unconceal equal or higher staff levels then yourself.");
         SendSysMessage(targ, who.name+" tried to unconceal you!");
         return;

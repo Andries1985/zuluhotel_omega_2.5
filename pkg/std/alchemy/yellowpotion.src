@@ -17,7 +17,9 @@ program drink_blue (character, potion)
 
 	else
 		var power	:= GetPotionStrength( potion );
-		EmptyBottle( character , potion );
+		if( !EmptyBottle( character , potion ) )	// 2026-12-24: no potion taken, no effect
+			return;
+		endif
 		var healed	:= RandomDiceStr( "12d" + CStr( power + 1 ) );
 		var bonus := GetObjProperty( character , "HealingIncrease" );
 		if( bonus )

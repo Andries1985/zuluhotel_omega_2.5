@@ -1,8 +1,10 @@
 // Synopsis: Reset a player account's password by account name
 use os;
 use uo;
+use basic;
 
 include "include/attributes";
+include ":staff:include/staff";
 
 program resetpw( who, acc )
 	
@@ -10,10 +12,29 @@ acc := FindAccount(acc);
 
 if (!acc)
 	SendSysMessage(who, "Could not find that account!");
+	return;	// 2026-12-24
+endif
+
+// 2026-12-24: not on an account that holds staff of your own level or higher (level 5 and your own account excepted)
+if (who.cmdlevel < 5 && Lower(acc.name) != Lower(who.acctname))
+	var acclevel := CInt(acc.defaultcmdlevel);
+	var slot;
+	for (slot := 1; slot <= 7; slot := slot+1)
+		var charlevel := CInt(acc.GetCharacter(slot).cmdlevel);
+		if (charlevel > acclevel)
+			acclevel := charlevel;
+		endif
+	endfor
+	if (acclevel >= who.cmdlevel)
+		SendSysMessage(who, "That account belongs to staff of your own level or higher.");
+		return;
+	endif
 endif
 
 var newpw := "temp"+RandomInt(1000);
 acc.setpassword(newpw);
+// 2026-12-24: staff log line, without the password
+LogCommand(who, GetProcess(GetPid()).name, "account "+acc.name, "Password reset");
 
 SendSysMessage(who, "Account: "+acc.name+" Password reset to: "+newpw);
 		

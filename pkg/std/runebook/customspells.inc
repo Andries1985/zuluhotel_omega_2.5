@@ -99,7 +99,8 @@ function CustomRecall( caster, x, y, z, from_charge := 0 )
 		return 0;
 	endif*/
 
-	if(!GetObjProperty( caster, "betatest" ))
+	// 2026-12-24: free of reagents, mana and the Magery check only when a charge paid for this very recall
+	if( !from_charge )
         	if(!ConsumeReagents( caster, SPELLID_RECALL ))
 		   	PrintTextAbovePrivate(caster,"*No reagents*", caster);
 			PlayObjectCenteredEffect(caster, FX_SPELL_FIZZLE, SPEED_SPELL_FIZZLE,LOOP_SPELL_FIZZLE );
@@ -123,7 +124,6 @@ function CustomRecall( caster, x, y, z, from_charge := 0 )
         	endif
         endif
 
-	EraseObjProperty( caster, "betatest" );
 	if( !can_cast( caster , circle ) )
 		return 0;
 	endif
@@ -363,6 +363,9 @@ function CustomGate( caster, x, y, z )
 		return 0;
 	endif
 
+	// 2026-12-24: only this script removes the gates, so they are never written to the world save
+	gate1.saveonexit := 0;
+	gate2.saveonexit := 0;
 	SetObjProperty( gate1, "GateDestX", gate2.x );
 	SetObjProperty( gate1, "GateDestY", gate2.y );
 	SetObjProperty( gate1, "GateDestZ", gate2.z );

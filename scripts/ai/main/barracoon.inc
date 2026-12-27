@@ -76,7 +76,7 @@ function PolymorphOpponent(who)
   if( CanMod( who , "poly" ) )
 	  dismount(who);
 	  who.graphic := 0x2a;
-	  PolymorphMobile(who, 0x2a, 0, 60);
+	  PolymorphMobile(who, 0x2a, 0, 60, 1); // 2026-12-24: only a form with a modifier gets the 60 second timer
 	  PrintTextAbove(me, "You will join my legion, "+ who.name +"!");
   endif
   return;

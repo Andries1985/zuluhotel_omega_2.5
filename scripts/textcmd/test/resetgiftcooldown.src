@@ -16,7 +16,7 @@ program resetgiftcooldown(who)
 		return 0;
 	endif
 
-	SetObjProperty(mobile, "#GiftedAlready", 0);
+	EraseObjProperty(mobile, "GiftedAlready");	// 2026-12-24: same prop name as Christmasgifts.src
 	SendSysMessage(who, "Gift cooldown cleared for " + mobile.name + ".");
 	if(mobile != who)
 		SendSysMessage(mobile, "Your Christmas gift cooldown has been reset by staff.");

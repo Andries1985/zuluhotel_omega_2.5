@@ -85,24 +85,34 @@ program editcharacter( who )
 
 	RecordCharacterNameChange( target_char, name, ADMINPANEL_INITIATOR_STAFF );
 	SetName( target_char, name );
-	target_char.gender := gender;
-	target_char.trueobjtype := graphic;
-	target_char.graphic := graphic;
-	target_char.TrueColor := color;
-	target_char.color := color;
+	// 2026-12-24: only what was changed in the window is written, so a temporary look or a skill's tenths stay as they are
+	if( gender != CInt( defaults[ENTRY_GENDER] ) )
+		target_char.gender := gender;
+	endif
+	if( graphic != CInt( defaults[ENTRY_GRAPHIC] ) )
+		target_char.trueobjtype := graphic;
+		target_char.graphic := graphic;
+	endif
+	if( color != CInt( defaults[ENTRY_COLOR] ) )
+		target_char.TrueColor := color;
+		target_char.color := color;
+	endif
 
 	SetBaseStrength( target_char, strength - GetStrengthMod(target_char) );
 	SetBaseDexterity( target_char, dexterity - GetDexterityMod(target_char) );
 	SetBaseIntelligence( target_char, intelligence - GetIntelligenceMod(target_char) );
 
-	SetVital( target_char, VITALID_LIFE, strength );
-	SetVital( target_char, VITALID_STAMINA, dexterity );
-	SetVital( target_char, VITALID_MANA, intelligence );
+	// 2026-12-24: SetVital counts in hundredths, these take whole points
+	SetHp( target_char, strength );
+	SetStamina( target_char, dexterity );
+	SetMana( target_char, intelligence );
 
 	for( i := 0; i <= SKILLID__HIGHEST; i := i + 1 )
 		var entry_id := SKILL_ENTRY_BASE + i;
-		var skill_value := ClampInt( CInt( GFExtractData(result, entry_id) ), 0, 150 );
-		SetBaseSkill( target_char, i, skill_value );
+		var skill_value := CInt( GFExtractData(result, entry_id) );
+		if( skill_value != CInt( defaults[entry_id] ) )
+			SetBaseSkill( target_char, i, ClampInt( skill_value, 0, 150 ) );
+		endif
 	endfor
 
 	SendSysMessage( who, "Updated character '" + target_char.name + "'." );

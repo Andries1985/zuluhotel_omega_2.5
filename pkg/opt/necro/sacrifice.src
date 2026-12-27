@@ -99,10 +99,11 @@ program sacrifice( parms )
 				Send_attack( mobile , caster , SPELLID_SACRIFICE );
 				PlaySoundEffect( mobile , SFX_SPELL_SACRIFICE );
 				PlayStationaryEffect( mobile.x,mobile.y,mobile.z , FX_SPELL_SACRIFICE , SPEED_SPELL_SACRIFICE , LOOP_SPELL_SACRIFICE );
+				// 2026-12-24: dam holds the doubling of a cursed item
 				if( mobile.npctemplate )
-					ApplyplanarDamage( caster , mobile , circ , dmg , plane );
+					ApplyplanarDamage( caster , mobile , circ , dam , plane );
 				else
-					ApplyplanarDamage( caster , mobile , circ , Cint(dmg / 2) , plane );
+					ApplyplanarDamage( caster , mobile , circ , Cint(dam / 2) , plane );
 				endif
 			endif
 		endif

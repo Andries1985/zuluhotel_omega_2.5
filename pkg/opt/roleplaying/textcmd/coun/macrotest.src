@@ -12,13 +12,13 @@ program warn_gump(who)
 			"nomove",
 			"nodispose",                                                
 			"page 0",                                                  
-			"GumpPic 860 300 9460",		                           		
-			"text 918 330 238 0",								// The main headline 
+			"GumpPic 60 50 9460",			// 2026-12-24: moved to the left, x 860-956 is off-screen on a small client
+			"text 118 80 238 0",								// The main headline
 			"page 1",	                                   		// Initialize the page
-			"text 893 360 190 1",
-			"text 893 375 190 2",
-			"text 888 390 190 3",
-			"button 956 420 249 248 1 0 1"						// Okay button
+			"text 93 110 190 1",
+			"text 93 125 190 2",
+			"text 88 140 190 3",
+			"button 156 170 249 248 1 0 1"						// Okay button
 		};
 
 	var gfdata := {
@@ -50,6 +50,17 @@ program warn_gump(who)
 		return;
 	else
 		EraseObjProperty(player,"starttime");
+	endif
+
+	// 2026-12-24: only the OKAY button is an answer; without it the player has left. The check ends without jail and
+	// staff can repeat it.
+	if (gump[0] != 1)
+		foreach staff in EnumerateOnlineCharacters()
+			if( staff.cmdlevel >= 1 )
+				SendSysMessage( staff, player.name + " disconnected during the macro-test and did not answer.", 3, 2581 );
+			endif
+		endforeach
+		return;
 	endif
 
 	PlayLightningBoltEffect( player );

@@ -8,7 +8,7 @@ include "include/client";
 const SETPH_RADIO_HUNT  := 100;
 const SETPH_RADIO_RES   := 200;
 const SETPH_RADIO_SKILL := 300;
-const SETPH_BTN_OKAY    := 1;
+const SETPH_BTN_OKAY    := 7;	// 2026-12-24: not 1, a right-click close with a choice or text comes back as 1
 
 program textcmd_setPH(who)
 

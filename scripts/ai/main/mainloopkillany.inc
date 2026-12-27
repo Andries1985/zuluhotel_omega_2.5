@@ -77,7 +77,8 @@ endfunction
 
 function look_around()
 	foreach critter in ListMobilesInLineOfSight( me, HALT_THRESHOLD )
-		if ( (critter.script != "humuc") and (!critter.script["merchant"]) )
+		// 2026-12-24: somebody just resurrected is left alone while protected
+		if ( (critter.script != "humuc") and (!critter.script["merchant"]) and !IsResProtected(critter) )
               	Fight( critter );
 			return;
 		endif

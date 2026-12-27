@@ -148,6 +148,12 @@ function CopyLottery(source, destination)
 	SetObjProperty(destination, "LottoQuantity", lotto_quantity);
 	SetObjProperty(destination, "LottoChance", lotto_chance);	
 	SetObjProperty(destination, "LottoItem", lotto_item);
-	
+	// 2026-12-24: the two tick boxes of .cfglotto
+	if(Getobjproperty(source, "LottoSingle"))
+		SetObjProperty(destination, "LottoSingle", 1);
+	endif
+	if(Getobjproperty(source, "LottoLootBag"))
+		SetObjProperty(destination, "LottoLootBag", 1);
+	endif
 
 endfunction

@@ -190,6 +190,26 @@ function CanMod( who , stat , persistedprop := 0 )
 endfunction
 
 
+// 2026-12-24: CanMod() only sees a running mod of the same name. AddToStatMods() also refuses one that conflicts with
+// a running mod (TempModConflicts), so ask this one before something is used up for a buff.
+function CanModNoConflict( who , stat )
+
+	var currentmods := GetObjProperty( who , "#mods" );
+	if( !currentmods )
+		return 1;
+	endif
+
+	foreach mmod in currentmods
+		if( TempModConflicts( mmod[1] , stat ) )
+			return 0;
+		endif
+	endforeach
+
+	return 1;
+
+endfunction
+
+
 function CurePoison( who , sound := 0 , msg := 0)
 
 	Set_Critical( 1 );
@@ -399,15 +419,12 @@ function SetPoison( who , plvl , msg := 0, caster := 0, shuriken := 0, credit :=
 		plvl := 1;
 	endif
 
-	if(caster)
-		RecordCharacterPoisoning(who, CStr(caster.name), plvl);
-	endif
-
 	if( !credit )
 		credit := caster;
 	endif
 
 	// processpoisonmod records the credit, once it knows whether this poisoning lands.
+	// 2026-12-24: and the admin panel's poison history, for the same reason.
 	var parms := {};
 	parms[1] := who;
 	parms[2] := plvl;
@@ -490,8 +507,13 @@ function UndoTheMod( who , prop , amt , liche := 0 )
 						SetIntelligenceMod(who, GetIntelligenceMod(who)-amt);
 					else
 						SetStrengthMod(who, GetStrengthMod(who) - amt);
-						SetDexterityMod(who, GetDexterityMod(who) - amt);
-						SetIntelligenceMod(who, GetIntelligenceMod(who)-liche);
+						// 2026-12-24: liche is { Intelligence, Dexterity }, as processtempmod.src put them on;
+						// another form's mod carries no pair and changed all three stats by amt
+						if( !liche )
+							liche := { amt, amt };
+						endif
+						SetDexterityMod(who, GetDexterityMod(who) - liche[2]);
+						SetIntelligenceMod(who, GetIntelligenceMod(who) - liche[1]);
 						EraseObjProperty( who, "IsLiche" );
 						if(GetObjProperty( who, "Type" ) == "Undead")
 							EraseObjProperty( who, "Type" );
@@ -552,6 +574,46 @@ function UndoTheMod( who , prop , amt , liche := 0 )
 		PrintTextAbovePrivate(who,msg,who);
 	endif
 	IncRevision(who);
+endfunction
+
+
+// 2026-12-25: called at death. Ends the Liche form and nothing else: its own stat bonus comes off, every other running effect stays
+function EndLicheForm( who )
+
+	if( !GetObjProperty( who , "IsLiche" ) )
+		return 0;
+	endif
+
+	Set_Critical( 1 );
+
+	var newmods := {};
+	var modarray := GetObjProperty( who , "#mods" );
+	if( modarray )
+		foreach mmod in modarray
+			if( mmod[1] == "poly" )
+				UndoTheMod( who , mmod[1] , mmod[2] , mmod[4] );
+			else
+				newmods.append( mmod );
+			endif
+		endforeach
+	endif
+
+	if( len( newmods ) )
+		SetObjProperty( who , "#mods" , newmods );
+	else
+		EraseObjProperty( who , "#mods" );
+	endif
+
+	// Without a bonus (after a restart) only the marks are left
+	EraseObjProperty( who , "IsLiche" );
+	if( GetObjProperty( who , "Type" ) == "Undead" )
+		EraseObjProperty( who , "Type" );
+	endif
+
+	Set_Critical( 0 );
+
+	return 1;
+
 endfunction
 
 

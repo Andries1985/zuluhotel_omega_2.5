@@ -48,6 +48,7 @@ program skill_hide ( hider )
 		if(!hider.hidden)
 			hider.hidden := 1;
 		endif
+		EraseObjProperty( hider , "#InvisPid" );	// 2026-12-24: an earlier spell, potion or song no longer ends this hide
 		PrintTextAbovePrivate( hider, "You have hidden yourself well" , hider );
 	else
 		if(hider.hidden)

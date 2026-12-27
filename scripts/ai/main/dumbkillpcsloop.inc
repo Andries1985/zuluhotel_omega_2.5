@@ -86,7 +86,8 @@ endfunction
 function look_around()
 
 	foreach critter in ListMobilesInLineOfSight( me, HALT_THRESHOLD )
-          if (!critter.npctemplate or critter.script == "tamed" || GetObjProperty(critter, "NPCAttack"))
+          // 2026-12-24: somebody just resurrected is left alone while protected
+          if ((!critter.npctemplate or critter.script == "tamed" || GetObjProperty(critter, "NPCAttack")) && !IsResProtected(critter))
                 Fight( critter );
           endif
 	endforeach

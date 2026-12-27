@@ -34,12 +34,26 @@ var thepoints := get_default_points(SKILLID_REMOVETRAP);
         return;
      endif
 
+     // 2026-12-24: a trap is only removed from close by and within reach
+     if( Distance( character , item ) > 2 )
+        SendSysmessage( character , "That is too far away." );
+        return;
+     endif
+
+     if( !Accessible( character , item ) )
+        SendSysmessage( character , "You can't reach that." );
+        return;
+     endif
+
      if( GetObjProperty(item,"trap_type") )
         if( CheckSkill( character, SKILLID_REMOVETRAP, -1, thepoints ) )
             EraseObjProperty( item, "trap_type" );
             EraseObjProperty( item, "trap_strength" );
             EraseObjProperty( item, "trapped_by" );
-            item.usescript := "";
+            // 2026-12-24: only the trap's own use script goes, any other one stays
+            if( Lower( CStr( item.usescript ) ) == ":traps:traps" )
+               item.usescript := "";
+            endif
 		   SendSysmessage( character , "You sucessfully disarmed the trap." );
         else
            SendSysmessage( character , "You failed to disarm the trap." );

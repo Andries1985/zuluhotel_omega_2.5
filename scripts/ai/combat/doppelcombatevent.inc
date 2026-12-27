@@ -9,10 +9,12 @@ function process_combat_event(ev)
 			check_for_change();
                        	if (will_cast)
                        		if ( (GetHP(me) < (GetStrength(me)/2)) and !(GetObjProperty( me , "Type" ) == "Undead" ) )
+				    if (MayHealItself(me)) // 2026-12-24: at most every 10 seconds
                                 	CastSpell(me,me,"gheal");
 					if( me.poisoned )
 						CastSpell(me,me,"cure");
                        			endif
+				    endif
                        		endif
                        	endif
                         if ((GetHP(me) * 100/GetMaxHP(me)) < flee_point)
@@ -106,6 +108,7 @@ function check_for_change()
 			return 0;
 		else
 			num_changes := num_changes + 1;
+			SetObjProperty(me, "#numchanges", num_changes); // 2026-12-24: each shape comes once, also after an AI restart
 			SetHP(me, GetStrength(me)); 
 			var parm := splitwords(graphics[num_changes]);
 			var form := cint(parm[1]);

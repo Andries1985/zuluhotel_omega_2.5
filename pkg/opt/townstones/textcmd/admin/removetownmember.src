@@ -149,26 +149,17 @@ function CleanupElectionMembership(stone, target_char, populacao)
 		return;
 	endif
 
-	var candidatos := GetObjProperty(stone, "candidatos");
-	if(!candidatos)
-		candidatos := {};
+	var votos := CInt(GetObjProperty(stone, "votos"));
+
+	// 2026-12-24: the votes for the other candidates stay with them (WithdrawCandidate, citizens.inc).
+	// The options of a poll are nobody's and stay as they are.
+	if(eleicoes)
+		var candidatos := GetObjProperty(stone, "candidatos");
+		if(candidatos)
+			votos := votos - WithdrawCandidate(stone, candidatos, target_char.serial);
+		endif
 	endif
 
-	// candidatos is stored as [serial, name, serial, name, ...] pairs - must be
-	// walked two at a time, not as a flat list, or removal desyncs every pair after it.
-	var newlist := {};
-	var cand_idx;
-	for(cand_idx := 1; cand_idx <= candidatos.size(); cand_idx := cand_idx + 2)
-		var cand_serial := candidatos[cand_idx];
-		var cand_name := candidatos[cand_idx + 1];
-		if(CInt(cand_serial) != target_char.serial and CStr(cand_name) != CStr(target_char.name))
-			newlist.append(cand_serial);
-			newlist.append(cand_name);
-		endif
-	endfor
-	SetObjProperty(stone, "candidatos", newlist);
-
-	var votos := CInt(GetObjProperty(stone, "votos"));
 	if(votos < 0)
 		votos := 0;
 	endif
@@ -268,6 +259,12 @@ function SyncTownstoneState(stone)
 		citizen_state := {};
 	endif
 
+	// 2026-12-24: the question of a running poll is text
+	var pleibicito_state := GetObjProperty(stone, "pleibicito");
+	if(!pleibicito_state)
+		pleibicito_state := 0;
+	endif
+
 	elem.SetProp("gold", gold);
 	elem.SetProp("town_id", town_id);
 	elem.SetProp("stone_serial", stone.serial);
@@ -275,7 +272,7 @@ function SyncTownstoneState(stone)
 	elem.SetProp("mayorserial", CInt(GetObjProperty(stone, "mayorserial")));
 	elem.SetProp("populacao", CInt(GetObjProperty(stone, "populacao")));
 	elem.SetProp("eleicao", CInt(GetObjProperty(stone, "eleicao")));
-	elem.SetProp("pleibicito", CInt(GetObjProperty(stone, "pleibicito")));
+	elem.SetProp("pleibicito", pleibicito_state);
 	elem.SetProp("candidatos", candidatos_state);
 	elem.SetProp("votos", CInt(GetObjProperty(stone, "votos")));
 	elem.SetProp("votepercent", CInt(GetObjProperty(stone, "votepercent")));

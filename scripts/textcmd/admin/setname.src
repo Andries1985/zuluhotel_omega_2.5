@@ -24,6 +24,14 @@ elseif (!what.isa(POLCLASS_ITEM) && !what.isa(POLCLASS_MOBILE))
 	return 0;
 endif
 
+// 2026-12-24: not on staff of the same or a higher rank; yourself is fine
+if (what.isa(POLCLASS_MOBILE))
+	if (what.serial != who.serial && what.cmdlevel >= who.cmdlevel && who.cmdlevel < 5)
+		SendSysMessage(who, "You can't do that to staff of your own level or higher.");
+		return 0;
+	endif
+endif
+
 if (what.isa(POLCLASS_MOBILE) && what.acct)
 	var name_check := CheckName(text, what, 1);
 	if (name_check != 1)

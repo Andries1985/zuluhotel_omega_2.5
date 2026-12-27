@@ -1,0 +1,35 @@
+///////////////////
+// 2026-12-24: asks a player to type one line and returns it, for scripts that wait for the answer (shopkeepers).
+// SendTextEntryGump gives no answer at all when its window is closed with a right-click; this window always does.
+// It is a script of its own, for Run_Script, so the timer belongs to this one window and can't close a later one.
+//
+// params: { who, question, longest answer in characters, seconds the window stays open }
+// returns the text typed, or 0 when nothing was typed, on Cancel, and when the time is up
+///////////////////
+
+use uo;
+use os;
+
+include ":gumps:gumps";
+
+program ask_text( params )
+
+	var who := params[1];
+	var question := params[2];
+	var max_length := params[3];
+	var seconds := params[4];
+
+	if( !who )
+		return 0;
+	endif
+
+	GFCloseGumpTimed( who, GetPid(), seconds, 0 );
+
+	var answer := RequestGump( who, question, "", "", CANCEL_BTN_ON, max_length );
+	if( !answer )
+		return 0;
+	endif
+
+	return answer;
+
+endprogram

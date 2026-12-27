@@ -36,6 +36,7 @@ program Duration(params)
 	
 	// Set the pid so that it can be stopped if the item is unlit.
 	SetObjProperty(item, "DurationPID", getpid());
+	SetObjProperty(item, "#DurationPID", getpid());	// 2026-12-24: this boot only, see change.inc
 		
 	while (item)
 		Sleep(5);
@@ -54,6 +55,7 @@ program Duration(params)
 		ForceChange(who, item);
 		item.name := "a burned out " + TruncateArticle(item.desc);
 		EraseObjProperty(item, "DurationPID");
+		EraseObjProperty(item, "#DurationPID");
 		return 0;
 	endwhile
 endprogram

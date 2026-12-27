@@ -8,7 +8,9 @@ include "include/random";
 
 const ARTIFACT_BOX := "artifactbox";
 const ARTIFACT_FONT_COLOR := 43;
-const ARTIFACT_EXPIRE_PROP := "#ArtifactExpireAt";
+// 2026-12-24: saved with the item (no #), so the date survives a restart. Also read by the use
+// scripts in this package and by the tooltip (packethooks megacliloc itemdata.src).
+const ARTIFACT_EXPIRE_PROP := "ArtifactExpireAt";
 
 function getItemArtifactBox()
 	
@@ -53,6 +55,7 @@ function OpenWorldBank()
 endfunction
 
 function SweepExpiredArtifacts(scope)
+	set_script_option(SCRIPTOPT_NO_RUNAWAY, 1);	// 2026-12-24: it looks at every stored item
 	var now := ReadGameClock();
 	var scanned := 0;
 	var swept := 0;
@@ -71,7 +74,8 @@ function SweepExpiredArtifacts(scope)
 			continue;
 		endif
 
-		foreach storage_item in EnumerateItemsInContainer(area)
+		// 2026-12-24: a storage area is not an item, its root items are looped directly.
+		foreach storage_item in area
 			if (!storage_item)
 				continue;
 			endif
@@ -92,25 +96,32 @@ function SweepExpiredArtifactsInContainer(container, now, byref scanned, byref s
 		return;
 	endif
 
-	foreach item in EnumerateItemsInContainer(container)
+	// 2026-12-24: the list already holds the contents of every bag inside (locked ones too), so no
+	// second pass per bag; the pause keeps a sweep of all storage from slowing the shard.
+	foreach item in EnumerateItemsInContainer(container, ENUMERATE_IGNORE_LOCKED)
 		if (!item)
 			continue;
 		endif
 
 		scanned := scanned + 1;
-		var should_recurse := 1;
+		if (scanned % 500 == 0)
+			sleepms(50);
+			if (!item)
+				continue;
+			endif
+		endif
 
 		if (GetObjProperty(item, "Artifact"))
 			var expire_at := CInt(GetObjProperty(item, ARTIFACT_EXPIRE_PROP));
 			if (expire_at && expire_at <= now)
+				// The destroy script sends it back to the artifact box and clears the date.
 				DestroyItem(item);
-				swept := swept + 1;
-				should_recurse := 0;
+				if (item && GetObjProperty(item, ARTIFACT_EXPIRE_PROP))
+					errors := errors + 1;
+				else
+					swept := swept + 1;
+				endif
 			endif
-		endif
-
-		if (should_recurse && item.isa(POLCLASS_CONTAINER))
-			SweepExpiredArtifactsInContainer(item, now, scanned, swept, errors);
 		endif
 	endforeach
 endfunction

@@ -16,7 +16,8 @@ program chat(who, text)
 		return;
 	endif
 
-	if(GetGlobalProperty("ChatClosed"))
+	// 2026-12-24: "ChatClosed" holds the time it ends
+	if(CInt(GetGlobalProperty("ChatClosed")) > ReadGameClock())
 		SendSysMessage( who, "Chat is currently offline, welcome back later.");
 		return;
 	endif

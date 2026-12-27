@@ -20,7 +20,8 @@ endif
 
 if (who.npctemplate) return; endif
 
-var val := cint(SendTextEntryGump( character, "How many days will this account remain jailed? (Max 14)", 40 ));
+// 2026-12-24: the jail holds this character, not the other ones on the account
+var val := cint(SendTextEntryGump( character, "How many days will this character remain jailed? (Max 14)", 40 ));
 var time:=0;
   case(val)
      1: time := 86400;

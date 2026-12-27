@@ -42,6 +42,7 @@ function CreateNorthSouthField( caster , fieldtype , x , y , z := 0 , length := 
 		if( !len(ListMobilesNearLocation( i , y , z , 0 )) )
 			counter := counter  + 1;
 			fires[counter] := CreateItemAtLocation( i , y , z , fieldtype , 1, caster.realm );
+			fires[counter].saveonexit := 0;	// 2026-12-24: only the spell script removes the pieces
 			SetObjProperty( fires[counter] , "Creator" , caster.serial );
 			SetObjProperty( fires[counter] , "f" , 1 );
 			if( is_mage )
@@ -70,6 +71,7 @@ function CreateEastWestField( caster , fieldtype , x , y , z := 0, length := 5 )
 		if( !len(ListMobilesNearLocation( x , i , z , 0 )) )
 			counter := counter  + 1;
 			fires[counter] := CreateItemAtLocation( x , i , z , fieldtype , 1, caster.realm );
+			fires[counter].saveonexit := 0;	// 2026-12-24: only the spell script removes the pieces
 			SetObjProperty( fires[counter] , "Creator" , caster.serial );
 			SetObjProperty( fires[counter] , "f" , 1 );
 			if( is_mage )

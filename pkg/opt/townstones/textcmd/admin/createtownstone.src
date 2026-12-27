@@ -5,6 +5,8 @@ use cfgfile;
 use datafile;
 
 include ":gumps:gumps";
+include "include/NameChecker";
+include ":townstone:citizens";
 
 const TOWNSTONE_DATAFILE := ":townstone:townstone_data";
 const BTN_PREV := 7001;
@@ -16,7 +18,7 @@ const REGIONS_PER_PAGE := 10;
 program textcmd_createtownstone(who)
 	var options := GetAvailableCityRegions();
 	if(!options or !options.size())
-		SendSysMessage(who, "No City=1 regions are available for townstone creation.");
+		SendSysMessage(who, "No City regions are available for townstone creation.");
 		return;
 	endif
 
@@ -41,6 +43,8 @@ program textcmd_createtownstone(who)
 		townnames.append(name);
 		insertpoint := townnames.size();
 		SetGlobalProperty("townlist", townnames);
+		// 2026-12-24: the name check learns the new town
+		InvalidateKnownTownNamesCache();
 	endif
 
 	if(HasLiveTownstoneConflict(name, insertpoint, townnames))
@@ -324,13 +328,19 @@ function RestoreTownstoneStateFromDatafile(item, region_name, town_index)
 		citizen_state := {};
 	endif
 
+	// 2026-12-24: the question of a running poll is text
+	var pleibicito_state := elem.GetProp("pleibicito");
+	if(!pleibicito_state)
+		pleibicito_state := 0;
+	endif
+
 	SetObjProperty(item, "town", CInt(town_index));
 	SetObjProperty(item, "regionname", region_name);
 	SetObjProperty(item, "mayor", mayor_state);
 	SetObjProperty(item, "mayorserial", CInt(elem.GetProp("mayorserial")));
 	SetObjProperty(item, "populacao", CInt(elem.GetProp("populacao")));
 	SetObjProperty(item, "eleicao", CInt(elem.GetProp("eleicao")));
-	SetObjProperty(item, "pleibicito", CInt(elem.GetProp("pleibicito")));
+	SetObjProperty(item, "pleibicito", pleibicito_state);
 	SetObjProperty(item, "candidatos", candidatos_state);
 	SetObjProperty(item, "votos", CInt(elem.GetProp("votos")));
 	SetObjProperty(item, "votepercent", CInt(elem.GetProp("votepercent")));
@@ -369,18 +379,18 @@ function GetAvailableCityRegions()
 			continue;
 		endif
 
-		var city_raw := GetConfigString(elem, "City");
-		if(city_raw.errortext)
+		// 2026-12-24: regions.cfg marks a town with "Type City"; its name as the town stones write it, once
+		if(Lower(CStr(GetConfigString(elem, "Type"))) != "city")
 			continue;
 		endif
 
-		var city_flag := CInt(city_raw);
-		if(city_flag != 1)
+		var town_name := TownNameOfRegion(region_name);
+		if(!town_name or (town_name in available))
 			continue;
 		endif
 
-		if(!HasActiveTownstoneForRegion(region_name))
-			available.append(region_name);
+		if(!HasActiveTownstoneForRegion(town_name))
+			available.append(town_name);
 		endif
 	endforeach
 	return available;
@@ -417,7 +427,7 @@ function PickRegionFromGump(who, regions)
 		GFPage(gump, 1);
 
 		GFTextLine(gump, 28, 28, 1153, "Create Townstone - Pick City Region");
-		GFTextLine(gump, 28, 48, 1153, "Only City=1 regions without active townstones are listed.");
+		GFTextLine(gump, 28, 48, 1153, "Only City regions without active townstones are listed.");
 		GFTextLine(gump, 28, 68, 1153, "Page " + CStr(page) + " of " + CStr(total_pages));
 
 		var row := 0;

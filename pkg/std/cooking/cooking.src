@@ -17,6 +17,7 @@ include ":gumps:yesno";
 include "food";
 include "include/autoloop";
 include "include/difficulty";
+include "include/itemutil";	// 2026-12-24: CreateInPackOrAtFeet
 include "include/omegacache_utils";
 include "include/resourcemanager";
 
@@ -30,10 +31,12 @@ var original_ingredient_objtype := 0;
 var cooking_cache_df := 0;
 var cooking_cache_house_serial := 0;
 
+// 2026-12-24: main ingredient ResourceRequest, for the whole script: the count and the payment have to know its lease
+var mainRequest := 0;
+
 program cook ( character, ingredient )
 
 	// Build main ingredient ResourceRequest and resolve cache
-	var mainRequest := 0;
 
 	if(ingredient.objtype == OMEGACACHE_OBJTYPE)
 		// Player targeted cache — show all recipes
@@ -113,7 +116,7 @@ program cook ( character, ingredient )
 			if(food_dictionary[parts[1]] == original_ingredient_objtype)
 				main_amount := CInt(parts[2]);
 				if(GetGlobalProperty("PHC") || GetObjProperty(character, "#PPHC"))
-					main_amount := CInt(Ceil(main_amount / 2));
+					main_amount := CInt(Ceil(CDbl(main_amount) / 2));	// 2026-12-24: half is rounded up, never below 1
 				endif
 				break;
 			endif
@@ -140,7 +143,10 @@ program cook ( character, ingredient )
 		if ( checkskill(character, SKILLID_COOKING, current_recipe.skill, (current_recipe.skill*15)) )
 
 			//success, so destroy the ingredients and create the product
-			destroy_all_ingredients(character, current_recipe);
+			// 2026-12-24: without all the ingredients nothing is cooked
+			if (!destroy_all_ingredients(character, current_recipe))
+				break;
+			endif
 			create_product(character, current_recipe);
 
 			//check to see if the recipe returns an item other than the product, and if so, create it
@@ -153,7 +159,9 @@ program cook ( character, ingredient )
 
 		//otherwise we have failure, so destroy ingredients
 		else
-			destroy_all_ingredients(character, current_recipe);
+			if (!destroy_all_ingredients(character, current_recipe))
+				break;
+			endif
 
 			//return the special return stuff, even though this try was a failure.  if you don't like this, just
 			//comment out the next few lines
@@ -194,7 +202,7 @@ function create_product(character, current_recipe)
 	//multiple non-stackable products.
 	var i;
 	for (i := 1; i <= current_recipe.product_amount; i := i + 1)
-		var theproduct := CreateItemInBackpack(character, current_recipe.product_objtype, 1);
+		var theproduct := CreateInPackOrAtFeet(character, current_recipe.product_objtype, 1);	// 2026-12-24: already paid for
 
 		//see if the product's name has changed, and if so, rename it
 		if (current_recipe.product_name)
@@ -246,7 +254,7 @@ function create_extra_returns (character, current_recipe)
 		current_return := splitwords(return_array[return_counter]);
 
 		//finally create the item
-		var the_return := CreateItemInBackpack(character, food_dictionary[current_return[1]], cint(current_return[2]) );
+		var the_return := CreateInPackOrAtFeet(character, food_dictionary[current_return[1]], cint(current_return[2]) );
 	endfor
 endfunction
 
@@ -255,7 +263,31 @@ endfunction
 
 ///////////////////
 //  This function checks through the backpack and destroys ingredients
+//  2026-12-24: returns 1 when everything was paid, 0 when an ingredient could not be taken
 ///////////////////
+
+// 2026-12-24: a request for one ingredient, backpack first, then the cache; the main one keeps its own lease.
+// When the cache itself was targeted it comes first, which counts as asking for it with auto-draw switched off.
+function make_ingredient_request(ing_objtype)
+	var source_order := array{ BACKPACK, OMEGA_CACHE };
+	if(!original_ingredient_objtype)
+		source_order := array{ OMEGA_CACHE, BACKPACK };
+	endif
+	var lease_key := 0;
+	if(mainRequest and CInt(ing_objtype) == CInt(original_ingredient_objtype))
+		lease_key := mainRequest.leaseKey;
+	endif
+	return struct{
+		objtype              := CInt(ing_objtype),
+		key                  := 0,
+		color                := 0,
+		quality              := 0,
+		preferredSourceOrder := source_order,
+		dataFileHandle       := cooking_cache_df,
+		houseSerial          := cooking_cache_house_serial,
+		leaseKey             := lease_key
+	};
+endfunction
 
 function destroy_all_ingredients(character, current_recipe)
 
@@ -275,7 +307,7 @@ function destroy_all_ingredients(character, current_recipe)
 		//Setting variable to allow for Crafting Power Hour
 		var ingredient_quantity := Cint(current_ingredient[2]);
 		if(GetGlobalProperty("PHC") || GetObjProperty(character, "#PPHC"))
-			ingredient_quantity := CInt(Ceil(ingredient_quantity/2));
+			ingredient_quantity := CInt(Ceil(CDbl(ingredient_quantity)/2));	// 2026-12-24: half is rounded up, never below 1
 		endif
 		//check to see if its one of the specially defined ingredients that require extra processing
 		if (current_ingredient[1] == "ITEM_GENERAL_WATER")
@@ -292,35 +324,22 @@ function destroy_all_ingredients(character, current_recipe)
 			var ing_objtype := food_dictionary[current_ingredient[1]];
 			var found_ingredient := FindObjtypeInContainer(character.backpack, ing_objtype);
 			if(found_ingredient and found_ingredient.amount >= ingredient_quantity)
-				SubtractAmount(found_ingredient, ingredient_quantity);
-			else
-				// Check cache for this ingredient
-				if(cooking_cache_df)
-					// Consume from backpack first, then cache for remainder
-					var remaining := ingredient_quantity;
-					if(found_ingredient and found_ingredient.amount > 0)
-						var bp_take := Min(remaining, found_ingredient.amount);
-						SubtractAmount(found_ingredient, bp_take);
-						remaining := remaining - bp_take;
-					endif
-					if(remaining > 0)
-						var cacheRequest := struct{
-							objtype              := CInt(ing_objtype),
-							key                  := 0,
-							color                := 0,
-							quality              := 0,
-							preferredSourceOrder := array{ BACKPACK, OMEGA_CACHE },
-							dataFileHandle       := cooking_cache_df,
-							houseSerial          := cooking_cache_house_serial,
-							leaseKey             := 0
-						};
-						ConsumeResource(character, cacheRequest, remaining);
-					endif
+				if(!SubtractAmount(found_ingredient, ingredient_quantity))
+					return 0;
 				endif
+			elseif(cooking_cache_df)
+				// Consume from backpack first, then cache for remainder
+				var cacheRequest := make_ingredient_request(ing_objtype);
+				if(!ConsumeResource(character, cacheRequest, ingredient_quantity))
+					return 0;
+				endif
+			else
+				return 0;
 			endif
 		endif
 
 	endfor
+	return 1;
 endfunction
 
 
@@ -459,7 +478,7 @@ function check_for_all_ingredients (character, current_recipe)
 		//Setting variable to allow for Crafting Power Hour
 		var ingredient_quantity := CInt(current_ingredient[2]);
 		if(GetGlobalProperty("PHC") || GetObjProperty(character, "#PPHC"))
-			ingredient_quantity := CInt(Ceil(ingredient_quantity/2));
+			ingredient_quantity := CInt(Ceil(CDbl(ingredient_quantity)/2));	// 2026-12-24: half is rounded up, never below 1
 		endif
 
 		//check to see if the item that was defined in the recipe was a special item.  these require somewhat
@@ -507,12 +526,9 @@ function check_for_all_ingredients (character, current_recipe)
 			else
 				// Check cache for this ingredient
 				if(cooking_cache_df)
-					var cache_avail := GetStoredAmountByObjtype(cooking_cache_df, ing_objtype);
-					var bp_avail := 0;
-					if(found_ingredient)
-						bp_avail := found_ingredient.amount;
-					endif
-					if((bp_avail + cache_avail) < ingredient_quantity)
+					// 2026-12-24: counted the way it is paid: backpack and cache in reach, our own lease included
+					var ing_request := make_ingredient_request(ing_objtype);
+					if(GetAvailableResource(character, ing_request).total < ingredient_quantity)
 						foreach res in reserved_items
 							ReleaseItem(res);
 						endforeach

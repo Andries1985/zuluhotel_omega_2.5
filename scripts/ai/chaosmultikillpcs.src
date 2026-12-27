@@ -104,13 +104,19 @@ if (kdead == 0 and Random (30) == 1 and GetObjProperty(item,"Type") != "Animal" 
 			if (GetObjProperty(me,"amethod") != "magic")
 				ReadyStaff(me);
 			endif
-			while(distance(me,servant) > 2 and kdead == 0)
+			// 2026-12-24: a corpse it cannot reach in 30 steps is left alone
+			omfg := 0;
+			while(distance(me,servant) > 2 and kdead == 0 and omfg < 30)
 				RunToward(servant);
+				omfg := omfg + 1;
 				if (GetHP(me) < (GetMAXHP(me) / 5))
 					kdead := 1;
 					return;
 				endif
 			endwhile
+			if (distance(me,servant) > 2)
+				break;
+			endif
 			sleep(1);
 			PlaySoundEffect(me,0x019e);
 			PrintTextAbove(me, "Corpus Sine Nomine Expergefaceret");
@@ -150,8 +156,11 @@ endforeach
 //
 //SPLIT LORD
 if (GetHP(me) < (GetMaxHP(me) / 5) and GetObjProperty(me,"merged") and Random(3) == 1)
-   	while (distance(me, opponent) <= 8)
+	// 2026-12-24: cornered it splits where it stands, after 30 steps
+	omfg := 0;
+   	while (distance(me, opponent) <= 8 and omfg < 30)
 		RunAwayFrom(opponent);
+		omfg := omfg + 1;
 	endwhile
 	EraseObjProperty(me,"merged");
 	SplitLord(me);
@@ -175,7 +184,7 @@ if (GetHP(me) < (GetMaxHP(me)/5))
 		ReadyStaff(me);
 	endif
 	sleep (1);
-	me.mana := me.mana + 50;
+	SetMana(me, GetMana(me)+50); // 2026-12-24: mobiles have no mana member
 	CastSpell(me,me,"naturestouch");
 	SetHP(me, GetHP(me)+50);
 	sleep(1);
@@ -203,7 +212,7 @@ if (gank > 1)
 	if (omfg > 29)
 		ReadySword ();
 		turntoward( opponent );
-		me.mana := me.mana + 30;
+		SetMana(me, GetMana(me)+30); // 2026-12-24: mobiles have no mana member
 		CastSpell(me,opponent,"teleport");
 	endif
 endif
@@ -264,7 +273,8 @@ endif
 
 //EBLESS
 safe :=1;
-if (me.ar <= 30 and Random(3) == 1 and me.mana > 20)
+// 2026-12-24: mobiles have no mana member; and not again while a blessing still runs
+if (me.ar <= 30 and Random(3) == 1 and GetMana(me) > 20 and !GetObjProperty(me,"#mods"))
 	foreach critter in ListMobilesInLineOfSight( me, 4 )
 		if (critter.name != me.name)
 			safe := 0;
@@ -444,7 +454,7 @@ if (notgts3 > 2 and Random (5) == 1 and !crazymode)
 		endwhile
 		saywords := 1;
 		if (CheckLineOfSight( me, opponent) )
-			me.mana := me.mana + 30;
+			SetMana(me, GetMana(me)+30); // 2026-12-24: mobiles have no mana member
 			CastSpell(me, opponent, "mindblast");
 			sleep(1);
 		endif
@@ -466,7 +476,7 @@ var amethod := 0;
 var ow1;
 var ow2;
 	if (omage or opala)
-		if (opponent.mana > 20)
+		if (GetMana(opponent) > 20) // 2026-12-24: mobiles have no mana member
 			amethod := "arch";
 		else
 			amethod := "melee";

@@ -41,7 +41,8 @@ function sleepmode()
 	Eraseobjproperty(me, "#flees");
 
 	DisableMainEvents();
-	if (me.script != "merchant" || me.npctemplate != "healer")
+	// 2026-12-24: an NPC that staff froze (CProp "frozen") stays frozen while it is asleep and after
+	if ((me.script != "merchant" || me.npctemplate != "healer") && !GetObjProperty(me, "frozen"))
 		me.frozen := 0;
 	endif
 	if ( (GetEffectiveSkill(me, 21) > 0 ) and (me.script != "merchant") )

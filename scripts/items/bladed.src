@@ -66,7 +66,8 @@ program use_blade( user )
 	elseif( use_on.objtype == UOBJ_CORPSE )
 		Carve_Corpse(user, use_on.item);
 
-	elseif( IsFish(use_on.objtype ) )
+	// 2026-12-24: the type of the item itself decides, not the number the client sends.
+	elseif( IsFish( CInt(use_on.item.objtype) ) )
 		CarveFish(user,use_on.item);
 
 	// A real tree at the spot; the graphic the client sends is not trusted.
@@ -365,14 +366,15 @@ function CarveLogs( character, logs, logRequest := 0 )
 			if(item.objtype == needed_hide_type)
 				makespecial := 1;
 				specialBackpackItem := item;
-				specialBackpackItem.movable := 0;
+				ReserveItem(specialBackpackItem);	// 2026-12-24: was movable := 0, which stayed for good after a lost connection
 				specialRequest := MakeBackpackRequest(character, item);
 				break;
 			endif
 		endforeach
 		// If not in backpack, check cache
 		if(!makespecial)
-			var cacheHideReq := struct{ objtype := CInt(needed_hide_type), key := 0, color := 0, quality := 0, preferredSourceOrder := array{ OMEGA_CACHE }, dataFileHandle := logRequest.dataFileHandle, houseSerial := logRequest.houseSerial, leaseKey := 0 };
+			// 2026-12-24: both sources are named, because both are counted
+			var cacheHideReq := struct{ objtype := CInt(needed_hide_type), key := 0, color := 0, quality := 0, preferredSourceOrder := array{ OMEGA_CACHE, BACKPACK }, dataFileHandle := logRequest.dataFileHandle, houseSerial := logRequest.houseSerial, leaseKey := 0 };
 			if(logRequest.dataFileHandle and GetAvailableResource(character, cacheHideReq).total >= 10)
 				makespecial := 1;
 				specialRequest := cacheHideReq;
@@ -394,7 +396,7 @@ function CarveLogs( character, logs, logRequest := 0 )
 	endif
 	//Require half resources during Crafting PH
 	if(GetGlobalProperty("PHC") || GetObjProperty(character, "#PPHC"))
-		material := CInt(Ceil(material/2));
+		material := CInt(Ceil(CDbl(material)/2));	// 2026-12-24: half is rounded up, never below 1
 	endif
 
 	if( what == UOBJ_SHAFTS or what == UOBJ_KINDLING )
@@ -418,14 +420,17 @@ function CarveLogs( character, logs, logRequest := 0 )
 			if(!create_amount)
 				return;
 			endif
-			var shafts := CreateItemInBackpack( character , what , create_amount );
+			// 2026-12-24: the logs are paid after the answer and before anything is made
+			if( !ConsumeResource( character , logRequest , create_amount ) )
+				return;
+			endif
+			var shafts := CreateInPackOrAtFeet( character , what , create_amount );
 			if( shafts )
 				itemname := logs_name + " " + itemname;
 				shafts.color := logRequest.color;
 				shafts.hp := shafts.maxhp;
 				SetObjProperty( shafts , "BaseName" , itemname );
 				SetName( shafts , itemname );
-				ConsumeResource( character , logRequest , create_amount );
 				SendSysMessage( character , "You place the items in your pack." );
 			endif
 		else
@@ -443,7 +448,9 @@ function CarveLogs( character, logs, logRequest := 0 )
 				destroy	:= 1;
 			endif
 
-			ConsumeResource( character , logRequest , destroy );
+			if( !ConsumeResource( character , logRequest , destroy ) )
+				return;
+			endif
 			SendSysmessage( character , "You destroyed " + destroy + " " + logs_name + " logs." );
 		endif
 		return;
@@ -489,7 +496,13 @@ function CarveLogs( character, logs, logRequest := 0 )
 
 		if( CheckSkill( character , SKILLID_BOWCRAFT , skill , points ) )
 
-			var theitem := CreateItemInBackpack( character , what );
+			// 2026-12-24: logs and reagents are paid right after the skill check, before the bow is made and
+			// before the builder mark question; without payment nothing is made
+			if( !ConsumeTwoResources( character , logRequest , material , specialRequest , material ) )
+				break;
+			endif
+
+			var theitem := CreateInPackOrAtFeet( character , what );
 			if( theitem )
 
 				var excep_ch	:= 10;
@@ -562,10 +575,6 @@ function CarveLogs( character, logs, logRequest := 0 )
 				SetObjProperty( theitem , "BaseName" , itemname );
 				SetName( theitem , itemname );
 			endif
-			ConsumeResource( character , logRequest , material );
-			if (specialRequest)
-				ConsumeResource( character , specialRequest , material );
-			endif
 
 		else
 			var destroy	:= 75 - Cint( bowcraft / 2 );
@@ -582,10 +591,11 @@ function CarveLogs( character, logs, logRequest := 0 )
 				destroy	:= 1;
 			endif
 
-			ConsumeResource( character , logRequest , destroy );
+			if( !ConsumeTwoResources( character , logRequest , destroy , specialRequest , destroy ) )
+				break;
+			endif
 			SendSysmessage( character , "You destroyed " + destroy + " " + logs_name + " logs" );
 			if (specialRequest)
-				ConsumeResource( character , specialRequest , destroy );
 				SendSysmessage( character , "and " + destroy + " reagents." );
 			endif
 		endif
@@ -607,9 +617,6 @@ function CarveLogs( character, logs, logRequest := 0 )
 		ReleaseResourceLease(specialRequest);
 	endif
 	AutoLoop_finish();
-	if (makespecial and specialBackpackItem)
-		specialBackpackItem.movable := 1;
-	endif
 endfunction
 
 
@@ -627,7 +634,7 @@ function CanMake( bowcraft , key , logs , logs_diff , cfg, character, total_avai
 	var material := cfg[key].Material;
 	//Require half resources during Crafting PH
 	if(GetGlobalProperty("PHC") || GetObjProperty(character, "#PPHC"))
-		material := CInt(Ceil(material/2));
+		material := CInt(Ceil(CDbl(material)/2));	// 2026-12-24: half is rounded up
 	endif
 
 	var avail := total_available;
@@ -758,47 +765,45 @@ function MakeArrows ( character, use_on, arrowRequest := 0 )
 		return;
 	endif
 
+	// 2026-12-24: arrows and reagents are paid together after the answer, then the special arrows are made
 	if ( reg_objtype == 0xf8c )
 		sendDiff( character, 114 );
 		if( GetEffectiveSkill( character, SKILLID_BOWCRAFT ) > 114 )
-			var result := CreateItemInBackpack( character, 0x6051, num );
-			if(result)
-				ConsumeResource( character, arrowRequest, num );
-				ConsumeResource( character, regRequest, num );
+			if( !ConsumeTwoResources( character, arrowRequest, num, regRequest, num ) )
+				return;
+			endif
+			if( CreateInPackOrAtFeet( character, 0x6051, num ) )
 				SendSysMessage( character, "You create some fire arrows and put them in your pack." );
 			endif
 		else
 			SendSysMessage( character, "You fail, and destroy some materials." );
-			ConsumeResource( character, arrowRequest, 1 );
-			ConsumeResource( character, regRequest, 1 );
+			ConsumeTwoResources( character, arrowRequest, 1, regRequest, 1 );
 		endif
 	elseif ( reg_objtype == 0xf8d )
 		sendDiff( character, 119 );
 		if( GetEffectiveSkill( character, SKILLID_BOWCRAFT ) > 119 )
-			var result := CreateItemInBackpack( character, 0xb200, num );
-			if(result)
-				ConsumeResource( character, arrowRequest, num );
-				ConsumeResource( character, regRequest, num );
+			if( !ConsumeTwoResources( character, arrowRequest, num, regRequest, num ) )
+				return;
+			endif
+			if( CreateInPackOrAtFeet( character, 0xb200, num ) )
 				SendSysMessage( character, "You create some ice arrows and put them in your pack." );
 			endif
 		else
 			SendSysMessage( character, "You fail, and destroy some materials." );
-			ConsumeResource( character, arrowRequest, 1 );
-			ConsumeResource( character, regRequest, 1 );
+			ConsumeTwoResources( character, arrowRequest, 1, regRequest, 1 );
 		endif
 	elseif ( reg_objtype == 0xf7a )
 		sendDiff( character, 124 );
 		if( GetEffectiveSkill( character, SKILLID_BOWCRAFT ) > 124 )
-			var result := CreateItemInBackpack( character, 0x824e, num );
-			if(result)
-				ConsumeResource( character, arrowRequest, num );
-				ConsumeResource( character, regRequest, num );
+			if( !ConsumeTwoResources( character, arrowRequest, num, regRequest, num ) )
+				return;
+			endif
+			if( CreateInPackOrAtFeet( character, 0x824e, num ) )
 				SendSysMessage( character, "You create some thunderbolts and put them in your pack." );
 			endif
 		else
 			SendSysMessage( character, "You fail, and destroy some materials." );
-			ConsumeResource( character, arrowRequest, 1 );
-			ConsumeResource( character, regRequest, 1 );
+			ConsumeTwoResources( character, arrowRequest, 1, regRequest, 1 );
 		endif
 	endif
 

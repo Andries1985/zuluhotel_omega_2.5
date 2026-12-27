@@ -300,6 +300,8 @@ function DryDock(event)
 	var oldmovable;
 
 	if (YesNo(me,"This will destroy everything on the boat!"))
+	// 2026-12-24: read after the question, what was taken off the deck meanwhile is left alone
+	items := (boat.items);
 	foreach item in items;
 		if (item.isa(POLCLASS_CORPSE) && !GetObjProperty( item, "npctemplate" ) )
 			foreach thing in EnumerateItemsInContainer(item)
@@ -331,7 +333,11 @@ function DryDock(event)
 
     items := ListRootItemsInContainer(boat.hold);
     foreach item in items;
+      // 2026-12-25: an immovable thing counted as cargo and the boat could never be docked
+      oldmovable := item.movable;
+      item.movable := 1;
       MoveObjectToLocation(item, me.x, me.y, me.z, me.realm, MOVEOBJECT_FORCELOCATION);
+      item.movable := oldmovable;
     endforeach
 	var shiptype := getobjproperty(boat.hold,"shiptype");
 	var newboat := CreateItemInContainer(me.backpack,shiptype,1);

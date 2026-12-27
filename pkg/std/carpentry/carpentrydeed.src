@@ -104,12 +104,13 @@ program place_deed( who , deed )
 				SendSysMessage( who , "You have to be in your house to place this item." );
 				return;
 			endif
-			if (!IsCowner( who, who.multi ))
-				SendSysMessage( who , "You can only place this item if you own or co-own the house!" );
-				return;
-			endif
 		endif
-	endif	
+		// 2026-12-24: for every deed, and for the house the item is placed in
+		if (!IsCowner( who, start.multi ))
+			SendSysMessage( who , "You can only place this item if you own or co-own the house!" );
+			return;
+		endif
+	endif
 	var movable	 := element.ObjMovable;
 	var mult_ori	 := element.MultOrientation;
 	var created	 := {};
@@ -161,7 +162,8 @@ program place_deed( who , deed )
 		var the_item := CreateItemAtLocation( start.x + x_mod , start.y + y_mod , start.z , obj , 1 );
 		the_item.color	 := deed.color;
 
-		if(!the_item.multi)
+		// 2026-12-24: every part has to stand in that same house
+		if(!the_item.multi or the_item.multi.serial != start.multi.serial)
 			SetObjProperty(the_item, "outside", who.multi.serial);
 			notOK := 1;
 		endif
@@ -244,6 +246,11 @@ program place_deed( who , deed )
 		endif
 
 		var give_back := CreateItemInBackpack( who , deed_objtype );
+		if( !give_back )
+			// 2026-12-24: with a full backpack the deed goes on the ground at the player's feet, it is never lost
+			give_back := CreateItemAtLocation( who.x , who.y , who.z , deed_objtype , 1 , who.realm );
+			SendSysMessage( who , "Your backpack is full. The deed falls to the ground at your feet." );
+		endif
 		SetObjProperty( give_back , "ItemBaseName" , itemname );
 		SetObjProperty( give_back , "ItemQuality" , itemqual );
 		SetName( give_back , "deed for : " + itemname );

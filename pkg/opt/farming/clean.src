@@ -6,11 +6,24 @@ include "include/client";
 
 program clean(who, reg)
 
+// 2026-12-24: held, so taking it below can't fail once the reagents exist
+if (!ReserveItem(reg))
+        return;
+endif
+
 if (checkskill(who, SKILLID_ALCHEMY, -1, 0))
-        var cfg := readconfigfile("::itemdesc");
+        // 2026-12-24: product and produceamount are in this package's own itemdesc
+        var cfg := readconfigfile("itemdesc");
         var what := cfg[reg.objtype].product;
-        var howmuch := cfg[reg.objtype].produceamount;
-        createiteminbackpack(who, what, howmuch);
+        var howmuch := CInt(cfg[reg.objtype].produceamount);
+        // the raw reagent is only used up when it gave something
+        if (!what or !howmuch)
+                return;
+        endif
+        if (!createiteminbackpack(who, what, howmuch))
+                sendsysmessage(who, "Your backpack is full.");
+                return;
+        endif
         SubtractAmount(reg, 1);
         sendsysmessage(who, "You successfully cull the reagent");
 else

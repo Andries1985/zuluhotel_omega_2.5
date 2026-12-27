@@ -106,9 +106,12 @@ program cast_songofdismissal( parms )
 //		endif 
 		sleep(1);
 		var range := CInt( peace / 25 )+(spec/3);
-		var victims := ListMobilesInLineOfSight( player , range)+player;
+		var victims := ListMobilesInLineOfSight( player , range);
 
 		victims := SmartAoE( player, victims );
+		if (!npc_cast)
+			victims.append( player );	// 2026-12-24: SmartAoE leaves the caster out; a bard dismisses their own effects too
+		endif
 
 		foreach cast_near in victims
 			if(!IsInSafeArea(cast_near) || GetObjProperty(cast_near, "pvping"))

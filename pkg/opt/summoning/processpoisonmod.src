@@ -115,12 +115,19 @@ program processtempmods( parms )
 		if(!currPsnDmg || (currPsnDmg < newPsnDmg) )
 			SetObjProperty(who, "psnDmg", newPsnDmg);
 			SetPoisonCredit(who, credit);
+			// 2026-12-24: the poison history is written here, not in SetPoison(), so only for a poison that landed
+			if(caster)
+				RecordCharacterPoisoning(who, CStr(caster.name), plvl);
+			endif
 		endif
 		set_critical(0);
 		return;
 	else
 		SetObjProperty(who, "psnDmg", newPsnDmg);
 		SetPoisonCredit(who, credit);
+		if(caster)
+			RecordCharacterPoisoning(who, CStr(caster.name), plvl);	// 2026-12-24: see above
+		endif
 	endif
 
 	var duration := Cint(30);

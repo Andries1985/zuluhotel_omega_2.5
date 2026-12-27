@@ -7,10 +7,13 @@ program randomTome(who, scroll)
 		SendSysMessage(who, "That item need to be in your main backpack!");
 		return;
 	endif
-	var des := DestroyItem(scroll);
-	sleepMS(100);
-	if(!des)
+	// 2026-12-24: the Power Tome is created first; the old tome only goes when there was room for it
+	var tome := CreateItemInBackpack( who, 0x9A89 );
+	if(!tome)
+		SendSysMessage(who, "You need more room in your backpack.");
 		return;
 	endif
-	CreateItemInBackpack( who, 0x9A89 );
+	if(!DestroyItem(scroll))
+		DestroyItem(tome);
+	endif
 endprogram

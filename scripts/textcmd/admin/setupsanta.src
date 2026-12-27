@@ -38,6 +38,17 @@ function CreateDoorsForElem( byref cfg_elem, byref realm )
 		var y := CInt( entry[2] );
 		var z := CInt( entry[3] );
 		var type := CInt( entry[4] );
+
+		// 2026-12-24: a piece that already stands there is not placed again
+		var already := 0;
+		foreach placed in ( ListItemsAtLocation( x, y, z, realm ))
+			if( placed.objtype == type and GetObjProperty( placed, "ChristmasDeco" ))
+				already := 1;
+			endif
+		endforeach
+		if( already )
+			continue;
+		endif
 				
 		var door := CreateItemAtLocation( x, y, z, type, 1, realm );
 		if( !door)

@@ -94,7 +94,7 @@ o.+script := npc.script;
 o.+criminal := npc.criminal;
 o.+murderer := npc.murderer;
 
-o.+objtype :=  GetStrength(npc);
+o.+objtype := npc.objtype;	// 2026-12-24: was the strength
 o.+trueobjtype := npc.objtype;
 o.+color := npc.color;
 o.+truecolor := npc.color;

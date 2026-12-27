@@ -42,9 +42,21 @@ program spell_resurrect( parms )
 	endif
 
 
+	// 2026-12-24: undead bosses of every rank are exempt, asked before a reflection can turn the spell back
+	if( GetObjProperty( cast_on , "Type" ) == "Undead" )
+		if( GetObjProperty( cast_on , "LesserBoss" ) or GetObjProperty( cast_on , "Boss" ) or GetObjProperty( cast_on , "SuperBoss" ) )
+			PrintTextAbovePrivate( cast_on , "The nature of the target shields it from the spell!" , caster );
+			EraseObjProperty( caster , "#Casting" );
+			return;
+		endif
+	endif
+
 	if( !fromhit )
 		detach();
-		cast_on := Reflected( caster , cast_on , circle );
+		// 2026-12-24: only on the undead is this an attack that Magic Reflection turns back
+		if( GetObjProperty( cast_on , "Type" ) == "Undead" )
+			cast_on := Reflected( caster , cast_on , circle );
+		endif
 	else
 		PlayObjectCenteredEffect(cast_on,SPELL_EFFECT_ID, SPELL_EFFECT_SPEED, SPELL_EFFECT_LOOP);
 	endif
@@ -53,12 +65,18 @@ program spell_resurrect( parms )
 	PlaySoundEffect(cast_on, SFX_SPELL_REVIVE);
 
 	if( GetObjProperty( cast_on , "Type" ) == "Undead" )
-		var circle_mult := ModifyWithMagicEfficiency( caster , 8 );
-		if( !CheckSkill( cast_on , SKILLID_MAGICRESISTANCE , ( circle * circle_mult ) , 0 ) )
-			ApplyTheDamage( cast_on , caster , Cint( GetVital( cast_on, "life" ) + 3) , DMGID_MAGIC );
-		else
-			ApplyTheDamage( cast_on , caster , Cint( GetVital( cast_on, "life" ) / 2 ) , DMGID_MAGIC );
+		// 2026-12-24: a player in Liche form isn't harmed in or from a No-PK or safe area
+		if( IsSpellPvPBlockedByArea( caster , cast_on ) )
+			SendSysMessage( caster , "That would harm them, and they are in a protected area." );
+			EraseObjProperty( caster , "#Casting" );
+			return;
 		endif
+		// 2026-12-24: every undead takes a normal holy spell roll at Revive's own circle, with holy protection,
+		// Magic Resistance and the PvP rules. The old amounts were hundredths of a hit point.
+		var undead_circle := GetCircle( SPELLID_REVIVE );
+		var undead_dmg := CalcSpellDamage( caster , cast_on , undead_circle );
+		ApplyPlanarDamage( caster , cast_on , undead_circle , undead_dmg , HOLY );
+		EraseObjProperty( caster , "#Casting" );
 		return;
 	endif
 

@@ -14,12 +14,16 @@ program dblclick_artifactbox( player, box )
 
 	var item := getItemArtifactBox();
 	if (item)
-		MoveItemToContainer(item, player.backpack);
+		// 2026-12-24: the box is only used up once the artifact is in the backpack.
+		if (!MoveItemToContainer(item, player.backpack))
+			SendSysMessage(player, "Your backpack can't hold what is in the box. Make some room and try again.", FONT_NORMAL, ARTIFACT_FONT_COLOR);
+			return;
+		endif
 
 		if (item.objtype == UOBJ_CHAMPION_RELIC_T1 || item.objtype == UOBJ_CHAMPION_RELIC_T2 || item.objtype == UOBJ_WORLD_GEM || item.objtype == UOBJ_EON_PRISM)
 			var expire_at := ReadGameClock() + RELIC_DECAY_SECONDS;
 			item.decayat := expire_at;
-			SetObjProperty(item, "#ArtifactExpireAt", expire_at);
+			SetObjProperty(item, ARTIFACT_EXPIRE_PROP, expire_at);
 			SetObjProperty(item, "RelicUID", RandomInt(2000000000));
 		endif
 	endif

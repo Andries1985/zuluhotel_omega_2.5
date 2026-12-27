@@ -131,6 +131,9 @@ program sorcerersbane( parms )
 	var wavetop2 := CreateItemAtLocation( cint(x) , cint(y) , cint(z+110) , 0x34ed , 1 );
 	wavetop1.movable := 0;
 	wavetop2.movable := 0;
+	// 2026-12-24: effect items, never written to the world save
+	wavetop1.saveonexit := 0;
+	wavetop2.saveonexit := 0;
 
 	var i;
 	

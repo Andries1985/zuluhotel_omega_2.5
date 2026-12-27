@@ -629,8 +629,11 @@ program skillwindow( who )
 
 			// Perform skill
 			elseif( res >= PERFORM_SKILL )
-			
-				
+				// 2026-12-24: start the skill's own script, with the usual delay between skills
+				var started := Start_Skill_Script( who , GetAttributeIdBySkillId( res-PERFORM_SKILL ) );
+				if( started == error )
+					SendSysMessage( who , "That skill cannot be used directly." );
+				endif
 			endif
 		endif
 

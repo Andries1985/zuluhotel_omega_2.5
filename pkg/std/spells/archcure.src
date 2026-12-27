@@ -82,7 +82,7 @@ program cast_archcure( parms, spell_id )
 				CurePoison( cast_on , SFX_SPELL_CURE , caster.name+ " has CURED you!" );
 				PlaySoundEffect( cast_on, SFX_SPELL_CURE );
 			else
-				PrintTextAbove( cast_on , caster+ " has failed to cure!" );
+				PrintTextAbove( cast_on , caster.name+ " has failed to cure!" );	// 2026-12-24: the name
 			endif
 		endif
 	endforeach

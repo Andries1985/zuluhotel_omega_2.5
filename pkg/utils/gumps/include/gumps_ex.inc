@@ -225,8 +225,11 @@ endfunction
  * The width, in pixels, of the text's width on a gump.
  *
  */
-function GFTextWidth(gump_text)
-	var gft_length := struct;
+// 2026-12-24: the letter-width table is built once per script, by the first GFTextWidth(), and kept
+var gft_length := 0;
+
+function GFBuildTextWidths()
+	gft_length := struct;
 	gft_length.+charsf :=
 	"||||||||||||||"+	//  2
 	"`',.;:::::::::"+	//  3
@@ -250,6 +253,12 @@ function GFTextWidth(gump_text)
 		2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
 		12, 13, 14, 15, 16, 18, 21
 	};
+endfunction
+
+function GFTextWidth(gump_text)
+	if ( !gft_length )
+		GFBuildTextWidths();
+	endif
 
 	var points:=0;
 	var j := Len(gump_text);
@@ -318,7 +327,10 @@ function GFWordWrap(text, pixels)
 			cur_length += word_width+space_size;
 		endif
 
-		SleepMS(2);
+		// 2026-12-24: a pause every 50 words is enough
+		if ( !( _word_iter % 50 ) )
+			SleepMS(2);
+		endif
 	endforeach
 
 	//Make sure nothing got left behind.

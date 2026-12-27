@@ -363,28 +363,18 @@ function CleanupElectionMembershipForAccount(stone, account_name, removed_serial
 	var eleicoes := CInt(GetObjProperty(stone, "eleicao"));
 	var pleibicito := GetObjProperty(stone, "pleibicito");
 
+	var votos := CInt(GetObjProperty(stone, "votos"));
+
+	// 2026-12-24: the votes for the other candidates stay with them (WithdrawCandidate, citizens.inc)
 	if(eleicoes)
 		var candidatos := GetObjProperty(stone, "candidatos");
-		if(!candidatos)
-			candidatos := {};
+		if(candidatos)
+			foreach removed_serial in removed_serials
+				votos := votos - WithdrawCandidate(stone, candidatos, removed_serial);
+			endforeach
 		endif
-
-		var newlist := {};
-		var idx;
-		for(idx := 1; idx <= candidatos.size(); idx := idx + 2)
-			var cand_serial := candidatos[idx];
-			var cand_name := candidatos[idx + 1];
-			var remove_candidate := IsSerialInList(CInt(cand_serial), removed_serials) or IsNameInList(CStr(cand_name), removed_names);
-			if(!remove_candidate)
-				newlist.append(cand_serial);
-				newlist.append(cand_name);
-			endif
-		endfor
-
-		SetObjProperty(stone, "candidatos", newlist);
 	endif
 
-	var votos := CInt(GetObjProperty(stone, "votos"));
 	if(votos < 0)
 		votos := 0;
 	endif
@@ -617,6 +607,12 @@ function SyncTownstoneState(stone, region_name, town_id)
 		citizen_state := {};
 	endif
 
+	// 2026-12-24: the question of a running poll is text
+	var pleibicito_state := GetObjProperty(stone, "pleibicito");
+	if(!pleibicito_state)
+		pleibicito_state := 0;
+	endif
+
 	elem.SetProp("gold", gold);
 	elem.SetProp("town_id", town_id);
 	elem.SetProp("stone_serial", stone.serial);
@@ -624,7 +620,7 @@ function SyncTownstoneState(stone, region_name, town_id)
 	elem.SetProp("mayorserial", CInt(GetObjProperty(stone, "mayorserial")));
 	elem.SetProp("populacao", CInt(GetObjProperty(stone, "populacao")));
 	elem.SetProp("eleicao", CInt(GetObjProperty(stone, "eleicao")));
-	elem.SetProp("pleibicito", CInt(GetObjProperty(stone, "pleibicito")));
+	elem.SetProp("pleibicito", pleibicito_state);
 	elem.SetProp("candidatos", candidatos_state);
 	elem.SetProp("votos", CInt(GetObjProperty(stone, "votos")));
 	elem.SetProp("votepercent", CInt(GetObjProperty(stone, "votepercent")));
@@ -702,16 +698,15 @@ function GetCityRegionsFromConfig()
 			continue;
 		endif
 
-		var city_raw := GetConfigString(elem, "City");
-		if(city_raw.errortext)
+		// 2026-12-24: regions.cfg marks a town with "Type City"; its name as the town stones write it
+		if(Lower(CStr(GetConfigString(elem, "Type"))) != "city")
 			continue;
 		endif
 
-		if(CInt(city_raw) != 1)
-			continue;
+		var town_name := TownNameOfRegion(region_name);
+		if(town_name)
+			city_regions.append(town_name);
 		endif
-
-		city_regions.append(CStr(region_name));
 	endfor
 
 	return city_regions;

@@ -18,7 +18,8 @@ if(!ReserveItem(globe))
 	return;
 endif
 
-var next_use := CInt(GetObjProperty(who, "#GlobeOfSosariaCooldown"));
+// 2026-12-24: no # in the name, so the recharge time is saved and outlives a restart
+var next_use := CInt(GetObjProperty(who, "GlobeOfSosariaCooldown"));
 var now := ReadGameClock();
 
 if(next_use and next_use > now and !who.cmdlevel)
@@ -40,7 +41,7 @@ if(!townstone)
 endif
 
 if(TeleportBesideStone(who, townstone))
-	SetObjProperty(who, "#GlobeOfSosariaCooldown", now + GLOBE_COOLDOWN_SECONDS);
+	SetObjProperty(who, "GlobeOfSosariaCooldown", now + GLOBE_COOLDOWN_SECONDS);
 	PlaySoundEffect(who, SFX_SPELL_TELEPORT);
 	if(used_own_townstone)
 		SendSysMessage(who, "The globe hums and returns you to your town stone.");

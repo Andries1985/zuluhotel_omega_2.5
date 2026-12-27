@@ -2,6 +2,7 @@ use uo;
 use os;
 use vitals;
 use polsys;
+use storage;	// 2026-12-24: for DropPetLoad (:housing:utility)
 
 include "include/attributes";
 include "include/areas";
@@ -76,11 +77,7 @@ function CreateMount( who, item )
 
 
 	if (!GetObjProperty(item, "MountStored"))
-		var mountserial := GetObjProperty( who, "DMountSerial" );
-		if (mountserial == error)
-			mountserial := 0;
-		endif
-		var mount := SystemFindObjectBySerial( mountserial );
+		var mount := FindStoneMount( who, item );	// 2026-12-24
 		if(!mount)
 			var charges := GetObjProperty( item, "charges");
 			if (!charges)
@@ -109,11 +106,38 @@ function CreateMount( who, item )
 	endif
 	SetObjProperty( mount, "npctemplate", mount_template);
 	SetObjProperty( mount, "DMountStoneSerial", item.serial);
-	EquipItem(who,mount);
+	// 2026-12-24: only a mount that is really worn counts as called; otherwise it stays in the stone
+	if (!EquipItem(who,mount))
+		DestroyItem(mount);
+		SetObjProperty(item, "MountStored", 1);
+		SendSysMessage( who, "You can't ride your mount right now. It is still in the stone.", FONT_NORMAL, MSG_COLOR );
+		return 0;
+	endif
 	PlayObjectCenteredEffectEX(who, FX_SMOKE, FX_SPEED, FX_LOOP, mount.color, 4);	
 	SetObjProperty( who, "DonatorMounted", 1);
 	EraseObjProperty(item, "MountStored");
 	return 1;
+
+endfunction
+
+// 2026-12-24: the walking mount that belongs to a mount stone, or 0. An ordinary pet carries no stone
+// serial and is never taken for one.
+function FindStoneMount( who, item )
+
+	var stonemount := SystemFindObjectBySerial( CInt(GetObjProperty( who, "DMountSerial" )) );
+	if (stonemount)
+		if (GetObjProperty( stonemount, "DMountStoneSerial" ))
+			return stonemount;
+		endif
+	endif
+
+	foreach mob in ListMobilesNearLocation( who.x, who.y, who.z, 20, who.realm )
+		if (GetObjProperty( mob, "DMountStoneSerial" ) == item.serial and GetObjProperty( mob, "master" ) == who.serial)
+			return mob;
+		endif
+	endforeach
+
+	return 0;
 
 endfunction
 
@@ -124,26 +148,28 @@ function StoreMount( who, item )
 		dismount(who);
 	endif
 
-	var mountserial := GetObjProperty( who, "DMountSerial" );
-	if (mountserial == error)
-		mountserial := 0;
-	endif
-	var mount := SystemFindObjectBySerial( mountserial );
+	var mount := FindStoneMount( who, item );
 	if (!mount)
+		// 2026-12-24: the mount is gone, so the stone may call it again. Not while the mount of an old
+		// donator stone is out, which uses the same mark on its owner.
+		var other := SystemFindObjectBySerial( CInt(GetObjProperty( who, "DMountSerial" )) );
+		if (!CStr(other.npctemplate)["donator"])
+			EraseObjProperty( other, "DonatorMount" );
+			EraseObjProperty( who, "DonatorMounted" );
+		endif
 		return 0;
 	endif
-	PlayStationaryEffectEX(mount.x, mount.y, mount.z, mount.realm, FX_SMOKE, FX_SPEED, FX_LOOP, mount.color, 4);
-	MoveObjectToLocation(mount, 5288, 1176, 0, "britannia", MOVEOBJECT_FORCELOCATION);
+	// 2026-12-24: its stone is looked up before the mount is touched
 	var original_stone := GetObjProperty( mount, "DMountStoneSerial" );
-	if (original_stone == error)
-		original_stone := 0;
-	endif
 	if (item.serial != original_stone)
 		item := SystemFindObjectBySerial( original_stone );
 		if (!item)
 			return 0;
 		endif
 	endif
+	PlayStationaryEffectEX(mount.x, mount.y, mount.z, mount.realm, FX_SMOKE, FX_SPEED, FX_LOOP, mount.color, 4);
+	DropPetLoad(mount);	// 2026-12-24: the stone keeps the mount only, not what it carried
+	MoveObjectToLocation(mount, 5288, 1176, 0, "britannia", MOVEOBJECT_FORCELOCATION);
 	SetObjProperty(item, "MountHP", mount.hp);
 	SetObjProperty(item, "MountMana", mount.mana);
 	SetObjProperty(item, "MountStamina", mount.stamina);

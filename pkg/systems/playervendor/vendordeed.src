@@ -7,6 +7,8 @@
 use os;
 use uo;
 
+include "include/housetravel";	// FindHouseAtSpot, IsCowner, IsFriend
+
 const SEARCH_RANGE := 1;
 
 
@@ -35,6 +37,11 @@ program makevendor(who, deed)
 		return;
 	endif
 
+	if(!MayPlaceInHouse(who, where))
+		SendSysMessage(who, "You can only place a vendor in a house you own, co-own or are a friend of.");
+		return;
+	endif
+
 	place := CreateNpcFromTemplate("playervendor", where.x, where.y, where.z);
 	if(!place)
 		SendSysMessage(who, "Your vendor has not been created");
@@ -49,6 +56,41 @@ program makevendor(who, deed)
 	DestroyItem(deed);
 	SendSysMessage(who, "You have successfully created a vendor. Dont forget to drop money on him so he wont run off!");
 endprogram
+
+// 2026-12-24: inside an owned house only the owner, a co-owner or a friend may place a vendor. A static house that
+// nobody bought, a boat and the open street are free, as before.
+function MayPlaceInHouse(who, where)
+	if(who.cmdlevel > 1)
+		return 1;
+	endif
+
+	var house := FindHouseAtSpot(where.x, where.y, where.z, where.realm);
+	if(!house)
+		return 1;
+	endif
+	if(house.isa(POLCLASS_BOAT))
+		return 1;
+	endif
+	if(!GetObjProperty(house, "ownerserial"))
+		return 1;
+	endif
+
+	if(IsCowner(who, house))
+		return 1;
+	endif
+	if(IsFriend(who, house))
+		return 1;
+	endif
+
+	// a static house belongs to every character of the account that bought it (see CanTravelIntoHouse)
+	if(!house.isa(POLCLASS_MULTI))
+		if(who.acctname and GetObjProperty(house, "owneracct") == who.acctname)
+			return 1;
+		endif
+	endif
+
+	return 0;
+endfunction
 
 function checkfornpcs(place)
 	var mobiles := ListMobilesNearLocation(place.x, place.y, place.z, SEARCH_RANGE);

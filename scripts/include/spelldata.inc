@@ -100,6 +100,24 @@ const ERROR_MSG_WRONG_EQUIPMENT		:= "Your hands must be free to cast spells.";
 //////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+// 2026-12-24: the player against player area rule of ApplyElementalDamage and ApplyPlanarDamage as one call, for
+// spells that deal damage without them (healing spells on a player in Liche form). 1 = no damage here.
+function IsSpellPvPBlockedByArea( caster, cast_on )
+
+	if( cast_on.isa(POLCLASS_NPC) || cast_on == caster || caster.cmdlevel )
+		return 0;
+	endif
+	if( caster.isa(POLCLASS_NPC) && (!caster.master || caster.master.isa(POLCLASS_NPC)) )
+		return 0;
+	endif
+	if( PvpOffAt(caster) || PvpOffAt(cast_on) )
+		return 1;
+	endif
+	return 0;
+
+endfunction
+
+
 // unresistable skips Resisted(): no Magic Resistance roll and no class or Eval Int adjustment, so
 // only the elemental protection below reduces the damage (champfire, npccastspells.inc).
 // prot_percent: the share of the target's elemental protection that counts (champfire uses 50),
@@ -109,8 +127,9 @@ function ApplyElementalDamage( caster, cast_on, circle, dmg, element, unresistab
 	if(caster.dead) return; endif
 	if(cast_on.dead) return; endif
 	if(cast_on.hidden) return; endif
-	var noPKatk := GetObjProperty(caster, "NOPKAREA");
-	var noPKdef := GetObjProperty(cast_on, "NOPKAREA");
+	// 2026-12-24: PvpOffAt covers safe areas as well as No-PK areas
+	var noPKatk := PvpOffAt(caster);
+	var noPKdef := PvpOffAt(cast_on);
 	if((!caster.cmdlevel && cast_on.isa(POLCLASS_MOBILE) && !cast_on.isa(POLCLASS_NPC) && cast_on != caster) && (!caster.isa(POLCLASS_NPC) || (caster.master && !caster.master.isa(POLCLASS_NPC))) && (noPKatk || noPKdef))
 		return;
 	endif
@@ -169,8 +188,9 @@ function ApplyElementalDamageNoResist( on_who, by_who, dmg, element )
 	if(by_who.dead) return; endif
 	if(on_who.dead) return; endif
 	if(on_who.hidden) return; endif
-	var noPKatk := GetObjProperty(by_who, "NOPKAREA");
-	var noPKdef := GetObjProperty(on_who, "NOPKAREA");
+	// 2026-12-24: safe areas count as well as No-PK areas
+	var noPKatk := PvpOffAt(by_who);
+	var noPKdef := PvpOffAt(on_who);
 	if((!by_who.cmdlevel && on_who.isa(POLCLASS_MOBILE) && !on_who.isa(POLCLASS_NPC) && on_who != by_who) && (!by_who.isa(POLCLASS_NPC) || (by_who.master && !by_who.master.isa(POLCLASS_NPC))) && (noPKatk || noPKdef))
 		return;
 	endif
@@ -198,8 +218,9 @@ function ApplyPlanarDamage( caster, cast_on, circle, dmg, plane )
 	if(caster.dead) return; endif
 	if(cast_on.dead) return; endif
 	if(cast_on.hidden) return; endif
-	var noPKatk := GetObjProperty(caster, "NOPKAREA");
-	var noPKdef := GetObjProperty(cast_on, "NOPKAREA");
+	// 2026-12-24: safe areas count as well as No-PK areas
+	var noPKatk := PvpOffAt(caster);
+	var noPKdef := PvpOffAt(cast_on);
 	if((!caster.cmdlevel && cast_on.isa(POLCLASS_MOBILE) && !cast_on.isa(POLCLASS_NPC) && cast_on != caster) && (!caster.isa(POLCLASS_NPC) || (caster.master && !caster.master.isa(POLCLASS_NPC))) && (noPKatk || noPKdef))
 		return;
 	endif
@@ -233,7 +254,8 @@ function BurnSelf ( caster , circle )
         	dmg := Cint( dmg * ClasseBonus( caster , CLASSEID_WARRIOR ) );
         endif
 
-	ApplyRawDamage( caster , Resisted( caster , circle , cast_on , Cint(dmg / 2) ) );
+	// 2026-12-24: Resisted() takes the target before the circle; the burn always came to 0
+	ApplyRawDamage( caster , Resisted( caster , cast_on , circle , Cint(dmg / 2) ) );
 
 endfunction
 
@@ -243,8 +265,9 @@ function CalcSpellDamage( caster, cast_on, circle, area_spell := SINGLE_TARGET_S
 	if(caster.dead) return 0; endif
 	if(cast_on.dead) return 0; endif
 	if(cast_on.hidden) return 0; endif
-	var noPKatk := GetObjProperty(caster, "NOPKAREA");
-	var noPKdef := GetObjProperty(cast_on, "NOPKAREA");
+	// 2026-12-24: safe areas count as well as No-PK areas
+	var noPKatk := PvpOffAt(caster);
+	var noPKdef := PvpOffAt(cast_on);
 	if((!caster.cmdlevel && cast_on.isa(POLCLASS_MOBILE) && !cast_on.isa(POLCLASS_NPC) && cast_on != caster) && (!caster.isa(POLCLASS_NPC) || (caster.master && !caster.master.isa(POLCLASS_NPC))) && (noPKatk || noPKdef))
 		return 0;
 	endif
@@ -972,6 +995,22 @@ function Reflected( caster, cast_on, circle )
 endfunction
 
 
+// 2026-12-24: what is left of a stat curse after the target's protection against its element (in percent);
+// 0 at full protection. Used by Shifting Earth and its creature versions, before Resisted().
+function CurseAfterProtection( cast_on , element , amount )
+
+	var curse_prot := CInt( GetResultingElementalProt( cast_on , element ) );
+	if( curse_prot >= 100 )
+		return 0;
+	elseif( curse_prot > 0 )
+		amount := CInt( amount * ( 100 - curse_prot ) / 100 );
+	endif
+
+	return amount;
+
+endfunction
+
+
 function Resisted( caster , cast_on , circle , dmg )
 
 	//Print("Calculating resistance for " + cast_on.name + " against spell of circle " + circle + " with base damage " + dmg);
@@ -1052,6 +1091,39 @@ function Resisted( caster , cast_on , circle , dmg )
 endfunction
 
 
+// 2026-12-24: 1 when who resists. CheckSkill always succeeds for an NPC, so an NPC rolls its Magic Resistance
+// against the difficulty here, with the same chance as a player's skill check (shilhook.src).
+function MagicResistRoll( who , difficulty , points := 0 )
+
+	if( !who.isa(POLCLASS_NPC) )
+		return CheckSkill( who , SKILLID_MAGICRESISTANCE , difficulty , points );
+	endif
+
+	var mr_skill := GetEffectiveSkill( who , SKILLID_MAGICRESISTANCE );
+	if( mr_skill <= 0 )
+		return 0;
+	endif
+
+	var mr_chance := CInt( mr_skill - difficulty + 20 );
+	if( mr_chance < 0 )
+		return 0;
+	elseif( mr_chance < 2 )
+		mr_chance := 2;
+	else
+		mr_chance := CInt( mr_chance * 2.5 );
+		if( mr_chance > 98 )
+			mr_chance := 98;
+		endif
+	endif
+
+	if( RandomInt( 100 ) < mr_chance )
+		return 1;
+	endif
+	return 0;
+
+endfunction
+
+
 function ResistedDefinedSkillGain( caster , cast_on , dmg , diff , points := 0 )
 
 	if( cast_on.dead ) return 0; endif
@@ -1068,7 +1140,8 @@ function ResistedDefinedSkillGain( caster , cast_on , dmg , diff , points := 0 )
 
 	var resist	:= GetEffectiveSkill( cast_on , SKILLID_MAGICRESISTANCE );
 
-	if( CheckSkill( cast_on, SKILLID_MAGICRESISTANCE, diff, points ) )
+	// 2026-12-24: a real roll for NPCs too (CheckSkill always succeeds for them)
+	if( MagicResistRoll( cast_on, diff, points ) )
 		dmg := Cint( dmg / 2 );
 		if( dmg < 1 )
 			dmg := 1;
@@ -1144,6 +1217,28 @@ function TruncPkgName( name )
 	else
 		return name;
 	endif
+
+endfunction
+
+
+// 2026-12-24: for the scroll scripts, right after they set the casting options, erased #OptsTaken and started the
+// spell. Waits until the spell takes the options in TryToCast or ends without that (a place or class that refuses
+// it). 1 = the cast began and the scroll is used up, 0 = refused before it, the scroll stays.
+function ScrollSpellReachedCast( who, spell_process )
+
+	var spell_pid := spell_process.pid;
+	while( GetObjProperty( who, CASTINGOPT_PROP_NAME ) )
+		if( !GetProcess( spell_pid ) )
+			break;
+		endif
+		SleepMS( 50 );
+	endwhile
+
+	if( GetObjProperty( who, "#OptsTaken" ) )
+		EraseObjProperty( who, "#OptsTaken" );
+		return 1;
+	endif
+	return 0;
 
 endfunction
 
@@ -1236,6 +1331,7 @@ function TryToCast( caster, spell, anim := ANIM_CAST_DIR )
 		endif
 	else
 		EraseObjProperty( caster, CASTINGOPT_PROP_NAME );
+		SetObjProperty( caster, "#OptsTaken", 1 );	// 2026-12-24: for ScrollSpellReachedCast
 	endif
 
 	sendDiff( caster, difficulty );
@@ -1337,13 +1433,8 @@ function TryToCast( caster, spell, anim := ANIM_CAST_DIR )
 
 		sleepms( spelldelay );
 
-		shp := GetHP(caster);
-		if( GetHp(caster) < shp )
-			SendSysmessage( caster , ERROR_MSG_INTERRUPTED );
-			PlayObjectCenteredEffect(caster, FX_SPELL_FIZZLE, SPEED_SPELL_FIZZLE, LOOP_SPELL_FIZZLE );
-			PlaySoundEffect(caster, SFX_SPELL_FIZZLE);
-			return INTERRUPTED;
-		endif
+		// 2026-12-24: only Recall and Gate are interrupted by damage (in the loop above); the test that sat here
+		// compared the health with itself and is gone
 /*
 		if( caster.x != sx or caster.y != sy or caster.z != sz )
 			SendSysmessage( caster, ERROR_MSG_LOST_CONCENTRATION );
@@ -1547,7 +1638,7 @@ function SmartAoE( caster, victims)
 	endif
 
 	var caster_RPer := GetObjProperty(caster, "IsRPer");
-	var caster_noPK := GetObjProperty(caster, "NOPKAREA");
+	var caster_noPK := PvpOffAt(caster);	// 2026-12-24: safe areas too
 	var caster_CW := GetObjProperty(caster, "cwarring");
 	var caster_CWcolor := GetObjProperty(caster,"cwcolor");
 	var to_remove := {};
@@ -1559,7 +1650,7 @@ function SmartAoE( caster, victims)
 	endif
 	for(i:=1; i<=victims.Size(); i:=i+1)
 		var victim_RPer := GetObjProperty(victims[i], "IsRPer" );
-		var victim_noPK := GetObjProperty(victims[i], "NOPKAREA");
+		var victim_noPK := PvpOffAt(victims[i]);
 		var victim_CWcolor := GetObjProperty(victims[i],"cwcolor");
 		var same_faction := caster_RPer == victim_RPer;
 		var same_CWcolor := 0;
@@ -1574,7 +1665,10 @@ function SmartAoE( caster, victims)
 			SendSysMessage( caster, "same_faction "+same_faction, color :=53);
 			SendSysMessage( caster, "same_CWcolor "+same_CWcolor, color :=53);
 		endif
-		if ((victims[i].isa(POLCLASS_NPC)) && (victims[i].master == caster))
+		// 2026-12-24: the caster never hits themselves, in a party or not
+		if (victims[i] == caster)
+			to_remove.append(i);
+		elseif ((victims[i].isa(POLCLASS_NPC)) && (victims[i].master == caster))
 			to_remove.append(i);
 		elseif ((victims[i].isa(POLCLASS_NPC)) && victims[i].master && caster.party && (victims[i].master.party == caster.party))
 			to_remove.append(i);
@@ -1708,7 +1802,8 @@ function NpcPetCanHitPlayer( master, victim )
 		same_CWcolor := GetObjProperty( victim, "cwcolor" ) == GetObjProperty( master, "cwcolor" );
 	endif
 
-	if( GetObjProperty( master, "NOPKAREA" ) || GetObjProperty( victim, "NOPKAREA" ) || !same_faction || same_CWcolor )
+	// 2026-12-24: safe areas count as well as No-PK areas
+	if( PvpOffAt( master ) || PvpOffAt( victim ) || !same_faction || same_CWcolor )
 		return 0;
 	endif
 
@@ -1778,7 +1873,7 @@ endfunction
 function SmartAoEPartyAgnostic( caster, victims)
 
 	var caster_RPer := GetObjProperty(caster, "IsRPer");
-	var caster_noPK := GetObjProperty(caster, "NOPKAREA");
+	var caster_noPK := PvpOffAt(caster);	// 2026-12-24: safe areas too
 	var caster_CW := GetObjProperty(caster, "cwarring");
 	var caster_CWcolor := GetObjProperty(caster,"cwcolor");
 	var to_remove := {};
@@ -1790,7 +1885,7 @@ function SmartAoEPartyAgnostic( caster, victims)
 	endif
 	for(i:=1; i<=victims.Size(); i:=i+1)
 		var victim_RPer := GetObjProperty(victims[i], "IsRPer" );
-		var victim_noPK := GetObjProperty(victims[i], "NOPKAREA");
+		var victim_noPK := PvpOffAt(victims[i]);
 		var victim_CWcolor := GetObjProperty(victims[i],"cwcolor");
 		var same_faction := caster_RPer == victim_RPer;
 		var same_CWcolor := 0;

@@ -45,7 +45,7 @@ program textcmd_undressme(me)
 
 
 	var wonecurse := Cint( GetObjProperty( weaponone , "Cursed" ) );
-	var wtwocurse := Cint( GetObjProperty( weaponone , "Cursed" ) );
+	var wtwocurse := Cint( GetObjProperty( weapontwo , "Cursed" ) ); // 2026-12-24: each hand uses its own curse
 	var shoescurse := Cint( GetObjProperty( shoes , "Cursed" ) );
 	var pantscurse := Cint( GetObjProperty( pants , "Cursed" ) );
 	var shirtcurse := Cint( GetObjProperty( shirt , "Cursed" ) );

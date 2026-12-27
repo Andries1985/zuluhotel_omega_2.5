@@ -155,7 +155,9 @@ Const KEYRING := 0x1011;
 	);
 
 program use_sign (who, sign)
-	
+
+	RecountStaticHouse(sign);
+
 	var ownername := GetObjProperty( sign, "ownername" );
 	var ownerserial := GetObjProperty( sign, "ownerserial" );
 	var maxlockdowns := GetObjProperty( sign, "MaxLockdowns" );
@@ -191,8 +193,16 @@ program use_sign (who, sign)
 		case (result[0])
 			1:
 			if( YesNo( who, "Confirm purchase." ) )
+				// 2026-12-24: price and owner are read again here, in one go with the sale. Somebody else can have bought
+				// the house while the question was open.
+				Set_Critical(1);
+				if( (GetObjProperty( sign, "Price") != price) or (CInt(GetObjProperty( sign, "ownerserial" )) != CInt(ownerserial)) )
+					Set_Critical(0);
+					SendSysMessage( who, "This house is no longer for sale at that price.", FONT_NORMAL, 2595);
+					return;
+				endif
 				if( IsAccountAtHouseLimit(who) )
-					Print("[houselimit][debug] ssign purchase blocked - account at house limit");
+					Set_Critical(0);
 					SendSysMessage( who, "You already own the maximum of " + CStr(MAX_HOUSES_PER_ACCOUNT) + " houses on this account.", FONT_NORMAL, 2595);
 					return;
 				endif
@@ -207,7 +217,9 @@ program use_sign (who, sign)
 					AddHouseToCharacter(who, sign.serial);
 					SendSysMessage( who, "Congratulations! Enjoy your new property!", FONT_NORMAL, 64);
 					SetName( sign, "SOLD!");
+					Set_Critical(0);
 				else
+					Set_Critical(0);
 					SendSysMessage( who, "You cannot afford this house!",FONT_NORMAL, 2595);
 					return;
 				endif
@@ -218,12 +230,22 @@ program use_sign (who, sign)
 		data[8] := currentlockdowns + "/" + maxlockdowns;
 		data[10] := currentsecures + "/" + maxsecures;
 		result := SendDialogGump( who, layout, data );
+		// 2026-12-24: the owner is read again after the window, the house can be gone or have changed hands meanwhile
+		if( !sign )
+			return;
+		endif
+		ownerserial := GetObjProperty( sign, "ownerserial" );
 		if(( ownerserial == who.serial ) || who.cmdlevel >= 4 || IsCowner(who, sign))
+			if( result[0] )
+				WithdrawHouseOffer(who, sign);
+			endif
 			case (result[0])
 				1:
 				var newname := RequestInput( who, sign, "Enter a name for this house. (esc to exit)");
 				if (!newname)
 					SendSysmessage( who, "Canceled!",FONT_NORMAL, 2595);
+				elseif( !StillManagesHouse(who, sign) )	// 2026-12-24: asked again after the text box
+					return;
 				elseif( (len(newname) > 20) )
 					SendSysmessage( who , "House sign names may not be longer than 20 characters.",FONT_NORMAL, 2595 );
 				elseif( len(SplitWords( newname )) > 5)
@@ -244,9 +266,10 @@ program use_sign (who, sign)
 				DeleteBan( sign, who );
 				13:
 				if( ownerserial == who.serial || who.cmdlevel >= 4 ) // must be owner
-					var Targetow := Target( who, TGTOPT_NOCHECK_LOS+TGTOPT_HELPFUL );
 					Sendsysmessage( who , "Transfer the house to who?" );
-					if (ChangeHouseOwner(Targetow, sign)==1)
+					var Targetow := Target( who, TGTOPT_NOCHECK_LOS+TGTOPT_HELPFUL );
+					// 2026-12-24: the new owner is asked first, see TransferHouse in the housing utility.inc
+					if (TransferHouse(who, Targetow, sign))
 						Sendsysmessage( who , "House transfer was successful.", FONT_NORMAL, 30);
 					else
 						Sendsysmessage( who , "House transfer was NOT successful.",FONT_NORMAL, 2595);
@@ -271,7 +294,50 @@ program use_sign (who, sign)
 endprogram
 
 
+// 2026-12-24: counts the used lockdowns and secures on the floor plates again, so a locked item that is gone gives its place
+// back. Without any plates in reach the numbers stay as they are.
+function RecountStaticHouse( sign )
+
+	var plates := 0;
+	var used_lockdowns := 0;
+	var used_secures := 0;
+	var counted := dictionary;
+
+	foreach plate in ListItemsNearLocationOfType( sign.x, sign.y, LIST_IGNORE_Z, 75, 0x755d, sign.realm )
+		if( GetObjProperty( plate, "HousePlate" ) and ( CInt(GetObjProperty( plate, "houseserial" )) == sign.serial ) )
+			plates := plates + 1;
+			foreach item in ListItemsNearLocation( plate.x, plate.y, plate.z, 0, plate.realm )
+				if( !counted.exists(item.serial) )
+					counted[item.serial] := 1;
+					if( GetObjProperty( item, "lockeddown" ) )
+						used_lockdowns := used_lockdowns + 1;
+					endif
+					if( (item.usescript == USESCRIPTID_SECURE_CONTAINER) and (CInt(GetObjProperty( item, "houseserial" )) == sign.serial) )
+						used_secures := used_secures + 1;
+					endif
+				endif
+			endforeach
+		endif
+	endforeach
+
+	if( plates )
+		SetObjProperty( sign, "CurrentLockdowns", used_lockdowns );
+		SetObjProperty( sign, "CurrentSecures", used_secures );
+	endif
+
+endfunction
+
 function WipeIt( who, sign )
+
+	// 2026-12-24: items are released first, while the floor plates that tell what is inside are still there
+	foreach item in ListItemsNearLocation( sign.x, sign.y, LIST_IGNORE_Z , 50);
+		if(GetObjProperty( item , "lockeddown" ))
+			if(IsPlaceInHouse(who, sign, item))
+				item.movable := 1;
+				EraseObjProperty( item, "lockeddown" );
+			endif
+		endif
+	endforeach
 
 	foreach item in ListItemsNearLocation( sign.x, sign.y, LIST_IGNORE_Z , 50);
 		if(GetObjProperty( item, "houseserial" ) == GetObjProperty(sign, "houseserial"))
@@ -286,12 +352,13 @@ function WipeIt( who, sign )
 				DestroyItem( item );
 			endif
 		endif
-		if(GetObjProperty( item , "lockeddown" ))
-			if(IsPlaceInHouse(who, sign, item))
-				item.movable := 1;
-			endif
-		endif
 	endforeach
+
+	// 2026-12-24: the house no longer counts for its owner
+	var ownerserial := CInt(GetObjProperty( sign, "ownerserial" ));
+	if( ownerserial )
+		RemoveHouseFromCharacter(SystemFindObjectBySerial(ownerserial, SYSFIND_SEARCH_OFFLINE_MOBILES), sign.serial);
+	endif
 	DestroyItem(sign);
 	SendSysMessage( who, "House is removed and all locked down items have been released.", FONT_NORMAL, 30);
 
@@ -302,6 +369,12 @@ function ChangeLocks( who , sign )
 	SendSysmessage( who , "Target the new master key." , FONT_NORMAL, 30);
 
 	var addonitem, newkey := Target( who );
+
+	// 2026-12-24: the owner is asked again after the target. Changing the locks is for the owner, not for staff.
+	if( !sign or CInt(GetObjProperty( sign, "ownerserial" )) != who.serial )
+		SendSysmessage( who , "You can't manage this house any more." , FONT_NORMAL, 2595);
+		return;
+	endif
 
 	if( (newkey.objtype >= KEYSTART) and (newkey.objtype <= KEYEND) and (newkey.objtype != KEYRING) )
 		var lockid := AllocLockId();
@@ -324,39 +397,6 @@ function ChangeLocks( who , sign )
 endfunction
 
 
-function ChangeHouseOwner( who , sign )
-
-	var oldownerserial := GetObjProperty( sign , "ownerserial");
-
-	if( oldownerserial == who.serial )
-		return 0;
- 	elseif(who.acctname)
-		if( IsAccountAtHouseLimit(who) )
-			Print("[houselimit][debug] ssign.ChangeHouseOwner blocked - account at house limit");
-			Sendsysmessage( who , "You already own the maximum of " + CStr(MAX_HOUSES_PER_ACCOUNT) + " houses on this account.", FONT_NORMAL, 2595 );
-			return 0;
-		endif
-		SetObjProperty( sign , "ownerserial" , who.serial );
-		SetObjProperty( sign , "owneracct" , who.acctname );
-		SetObjProperty( sign , "ownername", who.name );
-		SendSysmessage( who , "House transfer was successful.", FONT_NORMAL, 30 );
-		SendSysmessage( who , "It would be wise to change the locks soon.", FONT_NORMAL, 30 );
-		
-		// TODO: Add remove all friends
-
-		// Add house to new owner
-		AddHouseToCharacter(who, sign.serial);	
-
-		// Remove house from old owner
-		RemoveHouseFromCharacter(SystemFindObjectBySerial(oldownerserial, SYSFIND_SEARCH_OFFLINE_MOBILES), sign.serial);	
-		return 1;
- 	endif
-	Sendsysmessage( who , "House transfer was NOT successful.",FONT_NORMAL, 2595 );
-	return 0;
-
-endfunction
-
-
 function DeleteBan( sign, who )
 
 	var numb := CInt(SendTextEntryGump( who, "What Ban Number? (1-"+MAX_BANNED+")", 40 ));
@@ -364,6 +404,9 @@ function DeleteBan( sign, who )
 		SendSysmessage( who, "Error Number!",FONT_NORMAL, 2595 );
 		return;
 	endif
+
+	// 2026-12-24: the rights are asked again after the number
+	if (!StillManagesHouse(who, sign)) return; endif
 
 	EraseObjProperty(sign , "Banned" + numb);
 	SendSysmessage( who, "Ban " + numb + " deleted." );
@@ -375,7 +418,8 @@ function ListBan( sign, who )
 
 	var i, nothing:=0, Banwho;
 	for(i := 1; i <= MAX_BANNED; i := i + 1)
-		Banwho := SystemFindObjectBySerial( cint(GetObjProperty( sign , "Banned" + i )) );
+		// 2026-12-24: players who are offline are listed too
+		Banwho := SystemFindObjectBySerial( cint(GetObjProperty( sign , "Banned" + i )), SYSFIND_SEARCH_OFFLINE_MOBILES );
 		if (Banwho)
 			SendSysmessage( who, "Banned " + i + " - " + Banwho.name );
 			nothing :=1;
@@ -399,6 +443,11 @@ function AddBan( who, sign )
 
 	if(!targetchr)
 		SendSysmessage( who, "Canceled." );
+		return;
+	endif
+
+	// 2026-12-24: the rights are asked again after the number and the target
+	if(!StillManagesHouse(who, sign))
 		return;
 	endif
 
@@ -434,7 +483,12 @@ function Eject( who,sign )
 		return;
 	endif
 
-	if (!IsPlaceInHouse(who, sign, targetchr)) 
+	// 2026-12-24: the rights are asked again after the target
+	if(!StillManagesHouse(who, sign))
+		return;
+	endif
+
+	if (!IsPlaceInHouse(who, sign, targetchr))
 		SendSysmessage( who, "Canceled." );
 		return; 
 	endif
@@ -554,7 +608,12 @@ function NewFriendsControl(who, sign, pagenum := 0)
 		ch := (i*100);
 		// Name select, returns index number of array
 		GFRadioButton( 47, y, 210, 211, 0, i);
-		GFTextCrop( 70, y, 180, 20, namecolour, SystemFindObjectBySerial(person[1], SYSFIND_SEARCH_OFFLINE_MOBILES).name);
+		var friend_char := SystemFindObjectBySerial(person[1], SYSFIND_SEARCH_OFFLINE_MOBILES);
+		if (friend_char)
+			GFTextCrop( 70, y, 180, 20, namecolour, friend_char.name);
+		else
+			GFTextCrop( 70, y, 180, 20, namecolour, "(deleted character)");	// 2026-12-25
+		endif
 
 		// co-owner
 		GFCheckBox( 667, y, 210, 211, person[8], ch+8);
@@ -590,6 +649,14 @@ function NewFriendsControl(who, sign, pagenum := 0)
 
 	var data := GFSendGump( who );
 
+	// 2026-12-24: the rights are asked again after the window
+	if (!data[0])
+		return 0;
+	endif
+	if (!StillManagesHouse(who, sign))
+		return 0;
+	endif
+
 	case (data[0])
 
 	/* Remove	*/ 100000: SaveData(sign, data.keys, friends); 	RemoveFriendNew(who, sign, friends, data);sleep(1);		return NewFriendsControl(who, sign, pagenum);
@@ -613,6 +680,11 @@ function HouseFunctionLock(who, sign, num )
 	var itemt := Target( who, TGTOPT_NOCHECK_LOS );
 	if(!itemt)
 		SendSysmessage( who, "Canceled." );
+		return;
+	endif
+
+	// 2026-12-24: the rights are asked again after the target
+	if(!StillManagesHouse(who, sign))
 		return;
 	endif
 
@@ -746,16 +818,24 @@ function HouseManagement(sign, who)
 	var ok := 1;
 	while (ok)
 		result := SendDialogGump(who, layout1, data1);
-		if (result[0] < 1 && result[0] > 5) 
+		// 2026-12-24: a closed window or a lost connection ends it, and so does losing the rights to the house
+		if (!result)
 			return;
 		endif
+		if (!result[0])
+			return;
+		endif
+		if (!StillManagesHouse(who, sign))
+			return;
+		endif
+		WithdrawHouseOffer(who, sign);
 		case (result[0])
 				1:HouseFunctionLock (who, sign, 1);
 				2:HouseFunctionLock (who, sign, 2);
 				3:HouseFunctionSecure (who, sign, 1); 
 				4:HouseFunctionSecure (who, sign, 2); 
 				5:HouseFunctionSecure (who, sign, 3);
-				6:WipeIt(who,sign); ok := 0;
+				6:if (who.cmdlevel >= 4) WipeIt(who,sign); endif ok := 0;	// 2026-12-24: a staff button
 				//6:RevealLostItems (who, sign); 
 				//7:AddTeleporter (who, sign, 1); 
 				//8:AddTeleporter (who, sign, 2); 
@@ -763,6 +843,7 @@ function HouseManagement(sign, who)
 				//10:GrantTeleporter (who, sign, 1);
 				//11:GrantTeleporter (who, sign, 2);
 				12:ok := 0;
+				default:ok := 0;
 		endcase
 		sleepms(400);
 	endwhile
@@ -784,19 +865,33 @@ function HouseFunctionSecure( who, sign, num )
 			SendSysmessage( who, "Canceled." );
 			return;
 		endif
-		if(GetObjProperty( itemt , "houseserial" ) == sign.serial)
-			DestroyItem(itemt);
-			SetObjProperty( sign, "CurrentSecures" , CInt(GetObjProperty( sign, "CurrentSecures") - 1) );
-			SendSysmessage( who , "Secure Off." );
+		// 2026-12-24: only a secure container of this house, and only when it is empty. The rights are asked again here.
+		if(!StillManagesHouse(who, sign))
+			return;
+		endif
+		if(CInt(GetObjProperty( itemt , "houseserial" )) == sign.serial and itemt.usescript == USESCRIPTID_SECURE_CONTAINER)
+			if(len(EnumerateItemsInContainer(itemt, ENUMERATE_IGNORE_LOCKED)))
+				SendSysmessage( who , "Empty the secure container first.", FONT_NORMAL, 2595 );
+			elseif(DestroyItem(itemt))
+				SetObjProperty( sign, "CurrentSecures" , CInt(GetObjProperty( sign, "CurrentSecures") - 1) );
+				SendSysmessage( who , "Secure Off." );
+			else
+				SendSysmessage( who , "That secure container can't be removed right now.", FONT_NORMAL, 2595 );
+			endif
 			return;
 		else
-			SendSysmessage( who , "This is a secure container." );
+			SendSysmessage( who , "This is not a secure container of this house.", FONT_NORMAL, 2595 );
 			return;
 		endif
 	else // num = 1, 2 (add secure east, south)
 		itemt := TargetCoordinates( who );
 		if( !itemt )
 			SendSysmessage( who, "Canceled.",FONT_NORMAL, 2595);
+			return;
+		endif
+
+		// 2026-12-24: the rights are asked again after the target
+		if(!StillManagesHouse(who, sign))
 			return;
 		endif
 

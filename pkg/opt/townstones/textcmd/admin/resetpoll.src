@@ -25,6 +25,12 @@ program textcmd_resetpoll(who)
         return;
     endif
 
+    // 2026-12-24: candidates and votes belong to the election while one is running
+    if(CInt(GetObjProperty(stone, "eleicao")))
+        SendSysMessage(who, "An election is running at this town stone, nothing was reset.");
+        return;
+    endif
+
     var had_poll := GetObjProperty(stone, "pleibicito");
     var had_result := GetObjProperty(stone, "Pleibicito_Result");
 
@@ -34,10 +40,14 @@ program textcmd_resetpoll(who)
     SetObjProperty(stone, "votos", 0);
     SetObjProperty(stone, "votepercent", 0);
 
-    // Polls and elections are mutually exclusive. Keep timer if election is running.
-    if(!CInt(GetObjProperty(stone, "eleicao")))
-        EraseObjProperty(stone, "timer");
-    endif
+    EraseObjProperty(stone, "timer");
+
+    // 2026-12-24: the votes cast in the poll go with it
+    foreach runa in EnumerateItemsInContainer(stone)
+        if(runa.objtype == 0xa321)
+            DestroyItem(runa);
+        endif
+    endforeach
 
     if(had_poll or had_result)
         SendSysMessage(who, "Poll data has been reset for this town stone.");
@@ -121,6 +131,12 @@ function SyncTownstoneState(stone)
         citizen_state := {};
     endif
 
+    // 2026-12-24: the question of a running poll is text
+    var pleibicito_state := GetObjProperty(stone, "pleibicito");
+    if(!pleibicito_state)
+        pleibicito_state := 0;
+    endif
+
     elem.SetProp("gold", gold);
     elem.SetProp("town_id", town_id);
     elem.SetProp("stone_serial", stone.serial);
@@ -128,7 +144,7 @@ function SyncTownstoneState(stone)
     elem.SetProp("mayorserial", CInt(GetObjProperty(stone, "mayorserial")));
     elem.SetProp("populacao", CInt(GetObjProperty(stone, "populacao")));
     elem.SetProp("eleicao", CInt(GetObjProperty(stone, "eleicao")));
-    elem.SetProp("pleibicito", CInt(GetObjProperty(stone, "pleibicito")));
+    elem.SetProp("pleibicito", pleibicito_state);
     elem.SetProp("candidatos", candidatos_state);
     elem.SetProp("votos", CInt(GetObjProperty(stone, "votos")));
     elem.SetProp("votepercent", CInt(GetObjProperty(stone, "votepercent")));

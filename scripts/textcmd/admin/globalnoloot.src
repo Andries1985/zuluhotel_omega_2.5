@@ -6,8 +6,10 @@ include ":staff:include/staff";
 
 program GlobalNoLoot( who , time )
 
-	if( !time || GetGlobalProperty( "GlobalNoLoot" ))
-		if(!GetGlobalProperty( "GlobalNoLoot" ))
+	// 2026-12-24: the property holds the time the period ends; one that has passed counts as off
+	var noloot_on := ( CInt( GetGlobalProperty( "GlobalNoLoot" ) ) > ReadGameClock() );
+	if( !time || noloot_on )
+		if( !noloot_on )
 			SendSysMessage( who , "The command works this way .globalnoloot 60 , this will set no loot for the entire world with the duration of 60 minutes" );
 			return;
 		else
@@ -17,9 +19,10 @@ program GlobalNoLoot( who , time )
 		endif
 	endif
 	
-	time:=CInt(time*60);
+	time:=CInt(time); // 2026-12-24: minutes; made into seconds once, below
 
-	SetGlobalProperty( "GlobalNoLoot", 1 );
+	var ends := ReadGameClock() + time*60 + 1;
+	SetGlobalProperty( "GlobalNoLoot", ends );
     Broadcast( "No loot area have been set for the entire world, duration: "+time+" minutes.", FONT_BOLD, 33 );
     Broadcast( "This can be removed earlier if staff decides so, no pre-warning will be given.", FONT_BOLD, 33 );
     Broadcast( "No ress killing or other bullshit to get around this, punishment will be very hard for this and no excuses will save you.", FONT_BOLD, 33 );
@@ -28,6 +31,10 @@ program GlobalNoLoot( who , time )
 	Sleep(1);
 	Sleep(time*60);
 
+	// 2026-12-24: only the run that set this period ends it
+	if( CInt( GetGlobalProperty( "GlobalNoLoot" ) ) != ends )
+		return;
+	endif
 	EraseGlobalProperty( "GlobalNoLoot" );
     Broadcast( "No loot area have been removed from the world.", FONT_BOLD, 33 );
 

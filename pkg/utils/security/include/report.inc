@@ -26,14 +26,21 @@ function ReportText( report_text:="?", flags:=REPORT_DISABLE, text_color:=0 )
 
 	if( !flags )
 		return 0;
-	elseif( flags & REPORT_CONSOLE )
+	endif
+
+	// 2026-12-24: the flags can be added together, so each one is looked at on its own
+	if( flags & REPORT_CONSOLE )
 		Print( ""+report_text );
-	elseif( flags & REPORT_SYSLOG )
+	endif
+
+	if( flags & REPORT_SYSLOG )
 		var script_name := CStr( GetProcess( GetPid() ).name ),
                     pkg_name := GetPkgName( script_name );
                     
 		LogToFile( "::log/"+pkg_name+".log", "["+script_name+"]: "+report_text, LOG_DATETIME );
-	elseif( flags & REPORT_BROADCAST )
+	endif
+
+	if( flags & REPORT_BROADCAST )
 		Broadcast( ""+report_text, 3, text_color );
 	endif
 	

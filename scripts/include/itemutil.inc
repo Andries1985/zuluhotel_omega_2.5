@@ -1,4 +1,5 @@
 use uo;
+use cfgfile;
 
 include "include/objtype";
 include "include/attributes";
@@ -92,6 +93,7 @@ function DupeItem( item, newitem )
 	foreach prop in GetObjPropertyNames(item)
 		SetObjProperty( newitem, prop, GetObjProperty( item , prop ) );
 	endforeach
+	EraseObjProperty( newitem, "EquippedAlready" );	// 2026-12-24: the copy of a worn item is not worn itself
 
 endfunction
 
@@ -575,9 +577,24 @@ function IsConsommable( item )
 	elseif( objtype >= 0xdc0b and objtype <= 0xdc16 )
 		return 1;
 	else
-		return 0;
+		// 2026-12-24: everything listed as food in config/food.cfg counts too
+		return IsListedFood( objtype );
 	endif
-	
+
+endfunction
+
+function IsListedFood( objtype )
+
+	var food_cfg := ReadConfigFile( "::food" );
+	foreach food_group in { "veggie" , "meat" , "all" , "cooked" }
+		var group_objtypes := GetConfigIntArray( FindConfigElem( food_cfg , food_group ) , "food" );
+		if( objtype in group_objtypes )
+			return 1;
+		endif
+	endforeach
+
+	return 0;
+
 endfunction
 
 function IsEquipped( who, what )
@@ -597,7 +614,7 @@ endfunction
 
 function IsFish( theobj )
 
-	if( (theobj >= UOBJ_FISH_START) and (theobj <= UOBJ_FISH_END) )
+	if( (theobj >= UOBJ_FISH_START) and (theobj < UOBJ_FISH_END) )
 		return 1;
 	elseif( (theobj >= UOBJ_SFISH_START) and (theobj <= UOBJ_SFISH_END) )
 		return 1;
@@ -632,6 +649,41 @@ function IsInContainer( container , item )
    	endforeach
 
    	return 0;
+
+endfunction
+
+// 2026-12-24: 1 while item lies in who's own backpack, nested bags included. Worn gear has its wearer as container, so
+// it never counts; neither does an item that was dropped, traded or destroyed.
+function IsInOwnPack( who, item )
+
+	var own_pack := who.backpack;
+	if( !own_pack or !item )
+		return 0;
+	endif
+	var holder := item.container;
+	while( holder )
+		if( holder.serial == own_pack.serial )
+			return 1;
+		endif
+		holder := holder.container;
+	endwhile
+
+	return 0;
+
+endfunction
+
+// 2026-12-24: for scripts that take the materials before they make the item: into the backpack, or on the ground at the
+// character's feet when that is full, so nothing that was paid for is lost. objtype may be an item descriptor.
+function CreateInPackOrAtFeet( who, objtype, amount := 1 )
+
+	var made := CreateItemInBackpack( who, objtype, amount );
+	if( !made )
+		made := CreateItemAtLocation( who.x, who.y, who.z, objtype, amount, who.realm );
+		if( made )
+			SendSysMessage( who, "Your backpack is full. It falls to the ground at your feet." );
+		endif
+	endif
+	return made;
 
 endfunction
 
@@ -807,7 +859,8 @@ function IsMetalEquipment(item)
 	0x1404, 0x1406, 0x1408, 0x140a, 0x140c, 0x140e, 0x1410, 0x1411, 0x1412,
 	0x1413, 0x1414, 0x1415, 0x1438, 0x143a, 0x143c, 0x143e, 0x1440, 0x1442,
 	0x144E, 0x144F, 0x1450, 0x1451, 0x1452, 0x151A, 0x156A, 0x1b72,	0x1b73,
-	0x1b74, 0x1b76, 0x1b7b, 0x1c04, 0x1f0b, 0x27AB, 0x982a};
+	0x1b74, 0x1b76, 0x1b7b, 0x1c04, 0x1f0b, 0x27AB, 0x982a,
+	0x2641, 0x2643, 0x2645, 0x2647, 0x2657};	// 2026-12-24: dragon armour, as in blacksmithy.cfg
 
 	if (item.graphic in metalstuff)
 		return 1;
@@ -834,7 +887,9 @@ endfunction
 function IsLeatherEquipment(item)
 
 	var leatherstuff := {0x13C5, 0x13C6, 0x13C7, 0x13CB, 0x13CC, 0x13D4, 0x13D5,
-	0x13D6, 0x13DA, 0x13DB, 0x1C00, 0x1C02, 0x1C06, 0x1C08, 0x1C0A, 0x1C0C, 0x1DB9};
+	0x13D6, 0x13DA, 0x13DB, 0x1C00, 0x1C02, 0x1C06, 0x1C08, 0x1C0A, 0x1C0C, 0x1DB9,
+	0x170B, 0x170D, 0x170F, 0x1711, 0x141B, 0x141C, 0x1545, 0x1546, 0x1547, 0x1548,
+	0x1549, 0x154A, 0x154B, 0x154C};	// 2026-12-24: footwear and masks made from hides, as in tailoring.cfg
 
 	if (item.graphic in leatherstuff)
 		return 1;

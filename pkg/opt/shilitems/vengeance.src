@@ -35,6 +35,12 @@ program item_vengeance( who , item )
 	if( !victim )
 		return;
 	endif
+
+	// 2026-12-24: No-PK and safe areas hold for this item too.
+	if( IsItemPvPBlockedByArea( who , victim ) )
+		SendSysMessage( who , "You can't use that on players or their pets in a NO-PK or safe zone!" );
+		return;
+	endif
 		
 	var dmg := Cint(GetMaxHP(who) - GetHp(who));
 	// Through ApplyTheDamage for the kill credit and the PvP reduction. No resist, as the raw

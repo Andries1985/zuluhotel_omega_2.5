@@ -68,13 +68,16 @@ program energy_control( item )
 			var victims := ListMobilesNearLocation( coord[1] , coord[2] , coord[3] , 0, realm );
 			victims := SmartAoE(creator, victims);
 			foreach mobile in victims
-				if( !creator )
-					creator := mobile;
+				// 2026-12-24: per victim (see firecontrol.src), so a field without a caster never makes its
+				// first victim the source of what it does to the next one
+				var source := creator;
+				if( !source )
+					source := mobile;
 				endif
 				if(!mobile.multi)
 					PerformAction( mobile , ANIM_HIT );
 					PlayObjectCenteredEffectEx( mobile, 0x3789, 0 , 10, 496, 5);
-					ApplyElementalDamageNoResist( mobile,creator,Cint(ResistedDefinedSkillGain( creator , mobile , dmg , diff , points )),element );
+					ApplyElementalDamageNoResist( mobile,source,Cint(ResistedDefinedSkillGain( source , mobile , dmg , diff , points )),element );
 				endif
 			endforeach
 		endforeach

@@ -1,4 +1,4 @@
-// Synopsis: Destroy all items and NPCs within a specified radius
+// Synopsis: Destroy all items within a specified radius; spawnpoints and their trigger tiles stay
 //Edited September 20, 2024
 
 use uo;
@@ -11,12 +11,13 @@ program destroyradius( who, text )
 	var ranget := cint( text );
 	
 	foreach thingie in ListItemsNearLocation( who.x, who.y, LIST_IGNORE_Z, ranget, who.realm );
-		if( thingie.objtype != 0xa301 )
+		// 2026-12-24: spawnpoints (0xa300) and their trigger tiles (0xa302) stay
+		if( thingie.objtype != 0xa300 && thingie.objtype != 0xa302 )
 			destroyed.append(thingie.desc+"/"+thingie.serial);
 			DestroyItem( thingie );
 		endif
 	endforeach
 	LogCommand(who, GetProcess(GetPid()).name, "Radius of "+text, destroyed);
-	SendSysMessage(who, "Destroyed everything in a radius of " + ranget);
+	SendSysMessage(who, "Destroyed everything in a radius of " + ranget + ", except spawnpoints.");
 		
 endprogram

@@ -106,10 +106,11 @@ program control(altar)
       var now := POLCORE().systime;
       var timeUntilActivation := nextActiveTime - now;
       var twoHours := 2 * HOUR;
-      if (timeUntilActivation <= twoHours && timeUntilActivation >= (twoHours - (INAC_WAIT/2)))
+      // 2026-12-24: each window is as wide as the sleep between two looks, so exactly one look falls in it
+      if (timeUntilActivation <= twoHours && timeUntilActivation > (twoHours - INAC_WAIT))
         Broadcast("A Champion Spawn will activate in less than 2 hours!", FONT_BOLD, 1176 );
         sleep(INAC_WAIT);
-      elseif (timeUntilActivation <= HOUR && timeUntilActivation >= (HOUR - INAC_WAIT/2))
+      elseif (timeUntilActivation <= HOUR && timeUntilActivation > (HOUR - INAC_WAIT))
         Broadcast("A Champion Spawn will activate in less than 1 hour!", FONT_BOLD, 1176 );
         sleep(INAC_WAIT);
       elseif (now >= nextActiveTime)
@@ -125,9 +126,13 @@ endprogram
 
 function fixSpawning(altar)
 	var creatures := {};
-		foreach creature in ListMobilesNearLocation( altar.x, altar.y, altar.z, 300, altar.realm );
+		// 2026-12-24: on every floor level, hidden ones too, and only the ones this altar spawned
+		var flags := LISTEX_FLAG_NORMAL + LISTEX_FLAG_HIDDEN + LISTEX_FLAG_CONCEALED;
+		foreach creature in ListMobilesNearLocationEx( altar.x, altar.y, LIST_IGNORE_Z, 300, flags, altar.realm );
 			if(GetObjProperty(creature, "iChampSpawn"))
-				creatures.append(creature.serial);
+				if(CInt(GetObjProperty(creature, "sAltarSerial")) == altar.serial)
+					creatures.append(creature.serial);
+				endif
 			endif
 		endforeach
 	return creatures;

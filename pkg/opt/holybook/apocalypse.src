@@ -20,6 +20,10 @@ program cast_rising_fire( parms )
 	var mobile;
 	if (parms[1] == "#MOB")
 		caster := parms[2];
+		// 2026-12-24: not from inside a safe area, as the attack spells of the earth book
+		if(IsInSafeArea(caster))
+			return;
+		endif
 		cast_on := parms[3];
 		if (parms[4])
 			circle := parms[4];
@@ -29,6 +33,12 @@ program cast_rising_fire( parms )
 		endif
 	else
 		caster := parms;
+		// 2026-12-24
+		if(IsInSafeArea(caster))
+			SendSysMessage(caster, "This spell can not be cast here.");
+			EraseObjProperty( caster , "#Casting" );
+			return;
+		endif
 		if( TryToCast( caster, SPELLID_APOCALYPSE ) != SUCCESS )
 			EraseObjProperty( caster , "#Casting" );
 			return;

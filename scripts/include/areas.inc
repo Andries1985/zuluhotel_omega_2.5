@@ -232,34 +232,19 @@ function IsForbiddenAreaToRecallTo( byref who, byref x, byref y )
 endfunction
 
 
+// 2026-12-24: a city is a region of "Type City" in regions/regions.cfg, so every town is one
 function IsInACity( byref what )
-			// 		min_x	max_x	min_y	max_y	name
-	var cities := {		{	1361,	1589,	1536,	1765,	AREAID_BRITAIN		},	// Britain
-				{	1295,	1360,	1558,	1765,	AREAID_BRITISH_CASTLE	},	// British Castle
-				{	1500,	1545,	1400,	1490,	AREAID_BLACKTHORN_CASTLE},	// Blackthorn Castle
-				{	2592,	2783,	2080,	2271,	AREAID_BUCCANEERS_DEN	},	// Buccanner's Den
-				{	2207,	2292,	1114,	1241,	AREAID_COVE		},	// Cove
-				{	5151,	5312,	3930,	4059,	AREAID_DELUCIA		},	// Delucia
-				{	1020,	1531,	3340,	4055,	AREAID_JHELOM		},	// Jhelom
-				{	3644,	3839,	2040,	2283,	AREAID_MAGINCIA		},	// Magincia
-				{	2385,	2635,	376,	626,	AREAID_MINOC		},	// Minoc
-				{	4368,	4495,	1020,	1235,	AREAID_MOONGLOW		},	// Moonglow
-				{	3484,	3819,	1064,	1399,	AREAID_NUJELM		},	// Nujel'm
-				{	3592,	3763,	2440,	2699,	AREAID_OCLLO		},	// Ocllo
-				{	5652,	5840,	3116,	3309,	AREAID_PAPUA		},	// Papua
-				{	2865,	3069,	3334,	3582,	AREAID_SERPENTS_HOLD	},	// Serpent's Hold
-				{	532,	695,	2108,	2271,	AREAID_SKARA_BRAE	},	// Skara Brae
-				{	1822,	2145,	2654,	2899,	AREAID_TRINSIC		},	// Rennance
-				{	494,	600,	927,	1033,	AREAID_YEW		}};	// Yew
-		
-	foreach city in cities
-		if( IsInBox( what, city[1], city[2], city[3], city[4] ) )
-			return city[5];
-		endif
-	endforeach
-	
-	return 0;
-	
+
+	var region_name := GetRegionNameAtLocation( what.x, what.y, what.realm );
+	if( !region_name )
+		return 0;
+	endif
+	var region_elem := FindConfigElem( ReadConfigFile( "::regions/regions" ), region_name );
+	if( !region_elem )
+		return 0;
+	endif
+	return ( Lower( CStr( region_elem.Type ) ) == "city" );
+
 endfunction
 
 
@@ -337,30 +322,20 @@ function IsInAntiMagicArea( byref who )
 endfunction
 
 
+// 2026-12-24: every city, but for the four that never were protected (names as in regions/regions.cfg)
 function IsInAProtectedCity( byref what )
-			// 		min_x	max_x	min_y	max_y	name
-	var p_cities := {	{	1361,	1589,	1536,	1765,	AREAID_BRITAIN		},	// Britain
-				{	1295,	1360,	1558,	1765,	AREAID_BRITISH_CASTLE	},	// British Castle
-				{	1500,	1545,	1400,	1490,	AREAID_BLACKTHORN_CASTLE},	// Blackthorn Castle
-				{	2207,	2292,	1114,	1241,	AREAID_COVE		},	// Cove
-				{	1292,	1508,	3667,	3883,	AREAID_JHELOM		},	// Jhelom
-				{	3647,	3837,	2041,	2280,	AREAID_MAGINCIA		},	// Magincia
-				{	2385,	2635,	376,	626,	AREAID_MINOC		},	// Minoc
-				{	4371,	4493,	1023,	1232,	AREAID_MOONGLOW		},	// Moonglow
-				{	3487,	3817,	1067,	1397,	AREAID_NUJELM		},	// Nujel'm
-				{	3591,	3761,	2441,	2696,	AREAID_OCLLO		},	// Ocllo
-				{	534,	692,	2111,	2269,	AREAID_SKARA_BRAE	},	// Skara Brae
-				{	288,	480,	1408,	1504,	AREAID_TRINSIC		},	// Rennance
-				{	494,	600,	927,	1033,	AREAID_YEW		}};	// Yew
-		
-	foreach protected_city in p_cities
-		if( IsInBox( what, protected_city[1], protected_city[2], protected_city[3], protected_city[4] ) )
-			return protected_city[5];
-		endif
-	endforeach
-	
-	return 0;
-	
+
+	if( !IsInACity( what ) )
+		return 0;
+	endif
+
+	var unprotected := { "Buccaneer's Den", "Delucia", "Papau", "Serpents Hold" };
+	if( GetRegionNameAtLocation( what.x, what.y, what.realm ) in unprotected )
+		return 0;
+	endif
+
+	return 1;
+
 endfunction
 
 

@@ -22,7 +22,8 @@ exported function DoubleClickPacket(who, byref packet)
 	var item := SystemFindObjectBySerial(packet.GetInt32(1));
 	var wfh := item.container;
 
-	if(!who.cmdlevel && wfh.isa(POLCLASS_CORPSE) && GetGlobalProperty("GlobalNoLoot"))
+	// 2026-12-24: "GlobalNoLoot" holds the time it ends
+	if(!who.cmdlevel && wfh.isa(POLCLASS_CORPSE) && CInt(GetGlobalProperty("GlobalNoLoot")) > ReadGameClock())
 		return 1;
 	endif
 	

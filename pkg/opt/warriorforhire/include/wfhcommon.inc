@@ -71,10 +71,22 @@ function EscrowWarriorForHireGear( corpse )
 	if( !payout )
 		return;
 	endif
+	// 2026-12-24: what does not fit in one pack goes in the next; it used to stay on the corpse and go with it
+	var payouts := { payout };
 	foreach item in rootitems
-		MoveItemToContainer( item, payout );
+		if( !MoveItemToContainer( item, payout ) )
+			var nextpack := CreateItemAtLocation( corpse.x, corpse.y, corpse.z, WFH_PAYOUT_PACK, 1, corpse.realm );
+			if( nextpack )
+				if( MoveItemToContainer( item, nextpack ) )
+					payout := nextpack;
+					payouts.append( nextpack );
+				else
+					DestroyItem( nextpack );
+				endif
+			endif
+		endif
 	endforeach
 
-	Start_Script( ":warriorforhire:wfhescrowsave", { payout, ownerserial, corpse.serial } );
+	Start_Script( ":warriorforhire:wfhescrowsave", { payouts, ownerserial, corpse.serial } );
 
 endfunction

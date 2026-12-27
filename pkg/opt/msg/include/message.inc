@@ -4,6 +4,11 @@ use datafile;
 
 function SendMessage(sender, receiver, msg := 0)
 
+// 2026-12-24: the ".msg" box of .silence
+if (GetObjProperty(sender, "SilenceOpts")[4] == 1)
+	SendSysMessage(sender, "You are not allowed to send messages.");
+	return 0;
+endif
 
 var recmsg := GetObjProperty(receiver, "#Messaging");
 var sendmsg := GetObjProperty(sender, "#Messaging");

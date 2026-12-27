@@ -60,6 +60,17 @@ program harvest_honey (character, beehive)
 			//do a skill check
 			if ( checkskill(character, SKILLID_ANIMALLORE, -1, 0) )
 
+				// 2026-12-24: the hive's content is read again on every pass, others may be harvesting it too
+				if (!beehive)
+					return;
+				endif
+				hive_wax_amount := GetObjProperty(beehive, "Wax");
+				hive_honey_amount := GetObjProperty(beehive, "Honey");
+				if (hive_wax_amount < 1 and hive_honey_amount < 1)
+					SendSysMessage (character, "The hive is empty.  Harvest again to destroy.");
+					return;
+				endif
+
 				//if it was successful, give the character some wax, decrease the wax counter set the hive
 				if (hive_wax_amount < harvest_wax_per_try)
 					CreateItemInBackpack (character, ITEM_WAX, hive_wax_amount);

@@ -3,9 +3,12 @@ use os;
 use cfgfile;
 
 include ":gumps:yesno";
+include "include/itemutil";
 include "include/omegacache_utils";
 include "include/resourcemanager";
 
+// 2026-12-24: the stack that was counted and reserved, the same one is paid with
+var ground_stack := 0;
 
 
 
@@ -114,8 +117,12 @@ program mill (character, mill_part )
 		endif
 		// Adjust batches consumed based on player's chosen amount
 		var batches_to_use := CInt(Ceil(CDbl(grind_count) / CDbl(grinding_recipe.product_amount)));
-		destroy_ingredient (character, grinding_recipe, batches_to_use);
-		CreateItemInBackpack (character, grinding_recipe.product_objtype, grind_count);
+		// 2026-12-24: without payment nothing is ground
+		if (!destroy_ingredient (character, grinding_recipe, batches_to_use))
+			SendSysmessage (character, "You've run out of ingredients!");
+			return;
+		endif
+		CreateInPackOrAtFeet (character, grinding_recipe.product_objtype, grind_count);
 		SendSysmessage (character, "You place the item in your backpack.");
 	
 		//See if autoloop is turned on.  If not, quit the program.  If so,
@@ -220,6 +227,7 @@ function check_backpack_for_ingredient (character, grinding_recipe)
 	//If we found enough, return success
 	elseif (found_ground_item.amount >= grinding_recipe.ground_amount)
 		if(!ReserveItem(found_ground_item)) return 0; endif
+		ground_stack := found_ground_item;
 		return found_ground_item.amount;
 
 	//otherwise, return failure
@@ -287,10 +295,15 @@ endfunction
 
 function destroy_ingredient (character, grinding_recipe, makable_batches)
 
-	//use FindObjtypeInContainer to find what we're looking for
-	var found_ground_item := FindObjtypeInContainer (character.backpack, grinding_recipe.ground_item);
+	// 2026-12-24: from the counted stack, still in the backpack and big enough; returns 1 when it was taken
+	var needed := grinding_recipe.ground_amount * makable_batches;
+	if (!IsInOwnPack (character, ground_stack))
+		return 0;
+	elseif (ground_stack.amount < needed)
+		return 0;
+	endif
 
-	SubtractAmount (found_ground_item, grinding_recipe.ground_amount * makable_batches);
+	return SubtractAmount (ground_stack, needed);
 
 endfunction
 

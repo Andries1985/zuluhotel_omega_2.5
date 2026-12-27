@@ -37,34 +37,29 @@ program pvp (who)
 	var ret;
 	var bcfee;
 
-	if (GetObjProperty(who,"usingcwstone"))
+	if (GetObjProperty(who,"#usingcwstone"))
 		return 0;
 	endif
 	Detach();
-	SetObjProperty(who,"usingcwstone",1);
+	SetObjProperty(who,"#usingcwstone",1);	// 2026-12-24: with a #, so a restart clears it
 	if (GetObjProperty(who,"CWBanned"))
 		SendSysMessage( who, "Cancelled. You are Banned from Color Wars." );
-		EraseObjProperty(who,"usingcwstone");
+		EraseObjProperty(who,"#usingcwstone");
 		return 0;
 	endif
 	if (GetGlobalProperty("cwars"))
 		SendSysMessage( who, "Cancelled. A match is in progress" );	
-		EraseObjProperty(who,"usingcwstone");
+		EraseObjProperty(who,"#usingcwstone");
 		return 0;
 	endif
 	if (GetObjProperty(who,"cwarring"))
 		SendSysMessage( who, "You have already joined." );	
-		EraseObjProperty(who,"usingcwstone");
-		return 0;
-	endif
-	if (GetGlobalProperty("kothnum") > 40 and GetGlobalProperty("cwtype") == "k")
-		SendSysMessage( who, "Sorry, King of the Hill is Full." );	
-		EraseObjProperty(who,"usingcwstone");
+		EraseObjProperty(who,"#usingcwstone");
 		return 0;
 	endif
 	if(GetGlobalProperty("cwsetup"))
 		SendSysMessage( who, "Sorry, someone is already seting up a CW match." );	
-		EraseObjProperty(who,"usingcwstone");
+		EraseObjProperty(who,"#usingcwstone");
 		return 0;
 	endif
 	if (!GetGlobalProperty( "cwarsinit") and !GetGlobalProperty("cwars"))
@@ -77,7 +72,7 @@ program pvp (who)
 
 		if (ret[0] != 100)
 			SendSysmessage( who, "Canceled"); 
-			EraseObjProperty(who,"usingcwstone");
+			EraseObjProperty(who,"#usingcwstone");
 			EraseGlobalProperty("cwsetup");
 			return 0;
 		endif
@@ -86,7 +81,7 @@ program pvp (who)
 		var answer:=YesNo(who,"Start CWars?");
 		if (!answer)
 			SendSysMessage(who,"Cancelled.");
-			EraseObjProperty(who,"usingcwstone");
+			EraseObjProperty(who,"#usingcwstone");
 			EraseGlobalProperty("cwsetup");
 			return 0;
 		endif
@@ -104,7 +99,12 @@ program pvp (who)
 			SetGlobalProperty("cwmonsters", GFExtractData(ret, 6));
 			SetGlobalProperty("numcwmonsters", Cint(GFExtractData(ret, 7)));
 		endif
-		SetGlobalProperty("cwfee", Cint(GFExtractData(ret, 8)));
+		// 2026-12-24: an empty or negative fee means free, and that is also what is announced
+		bcfee := Cint(GFExtractData(ret, 8));
+		if (bcfee < 0)
+			bcfee := 0;
+		endif
+		SetGlobalProperty("cwfee", bcfee);
 		if (who.cmdlevel)
 			SetGlobalProperty("cwprize_type", GFExtractData(ret, 9));
 			SetGlobalProperty("cwprize_quantity", Cint(GFExtractData(ret, 10)));
@@ -122,7 +122,7 @@ program pvp (who)
 			endif
 		endforeach
 		if (!bcfee)
-			bcfee := 5000;
+			bcfee := 0;
 		endif
 		//Initial Broadcast
 		var cwmatch_type;
@@ -155,7 +155,7 @@ program pvp (who)
 		SetGlobalProperty("cwgreen",0);
 		EraseGlobalProperty("kothmax");
 		EraseGlobalProperty("maxplayer");
-		EraseObjProperty(who,"usingcwstone");
+		EraseObjProperty(who,"#usingcwstone");
 		EraseGlobalProperty("cwsetup");
 		SetGlobalProperty("kothnum",1);
 		RunCWars();
@@ -165,11 +165,22 @@ program pvp (who)
 	if ((who.cmdlevel || (GetGlobalProperty("cwowner") == who.serial)) && (GetGlobalProperty( "cwarsinit") or GetGlobalProperty("cwars")))
 		 var answer:=YesNo(who,"Abort Color Wars?");
 		if (answer)
-			SendSysMessage(who,"Color Wars Aborted!.");
-			AbortCWars();
-			EraseObjProperty(who,"usingcwstone");
+			// 2026-12-24: only a match that has not started yet can be called off, also with a late answer
+			if (GetGlobalProperty("cwarsinit"))
+				SendSysMessage(who,"Color Wars Aborted!.");
+				AbortCWars();
+			else
+				SendSysMessage(who,"It is too late to abort Color Wars.");
+			endif
+			EraseObjProperty(who,"#usingcwstone");
 			return 0;
 		endif
+	endif
+	// 2026-12-25: counts who has joined; "kothnum" only counts the start places given out after sign-up has closed
+	if (GetGlobalProperty("cwtype") == "k" and KothPlayers() >= 40)
+		SendSysMessage( who, "Sorry, King of the Hill is Full." );	
+		EraseObjProperty(who,"#usingcwstone");
+		return 0;
 	endif
 	var cwMage := GetObjProperty(who,"IsMage");
 	var cwWarrior := GetObjProperty(who,"IsWarrior");
@@ -180,7 +191,7 @@ program pvp (who)
 	//crafters can't join (yet? have them man the cannons?)
 	if ( cwCrafter )
 		SendSysmessage(who,"Sorry, your class is not supported.");
-		EraseObjProperty(who,"usingcwstone");
+		EraseObjProperty(who,"#usingcwstone");
 		return 0;
 	endif
 	//noobs can't join so they dont drag the team
@@ -190,26 +201,39 @@ program pvp (who)
 
 	if ((strength < 80) && (inteligence < 80) && (dexterity < 80))
 		SendSysMessage(who,"Sorry, your stats are not high enough.");
-		EraseObjProperty(who,"usingcwstone");
+		EraseObjProperty(who,"#usingcwstone");
 		return 0;
 	endif
 
 	//can't go in mounted
 	if (GetEquipmentByLayer( who.serial, 25 ))
 	SendSysmessage(who,"You must dismount to play Color Wars.");
-		EraseObjProperty(who,"usingcwstone");
+		EraseObjProperty(who,"#usingcwstone");
 		return 0;
 	endif
 	//demand fee
-	var will_play := YesNo(who, "Pay the fee and Bank your items?", 60);
-	var cwfee := GetGlobalProperty("cwfee");
+	var will_play := YesNo(who, "Pay the fee and Bank your items?", "Yes", "No", 60);
+	// 2026-12-24: joining is only possible while the sign-up is open, checked again after the answer
+	if (will_play and !GetGlobalProperty("cwarsinit"))
+		SendSysmessage(who,"Sorry, you can't join this match anymore.");
+		EraseObjProperty(who,"#usingcwstone");
+		return 0;
+	endif
+	// 2026-12-25: the last place can be taken while the question was open
+	if (will_play and GetGlobalProperty("cwtype") == "k" and KothPlayers() >= 40)
+		SendSysMessage( who, "Sorry, King of the Hill is Full." );
+		EraseObjProperty(who,"#usingcwstone");
+		return 0;
+	endif
+	var cwfee := CInt(GetGlobalProperty("cwfee"));
 	var storebag;
 	if (will_play)
 		if (!who.spendgold(cwfee))
 			SendSysmessage(who,"You need "+cwfee+" gold to play.");
-			EraseObjProperty(who,"usingcwstone");
+			EraseObjProperty(who,"#usingcwstone");
 			return 0;
 		endif
+		SetObjProperty(who,"cwpaid",cwfee);	// 2026-12-24: a cancelled match gives back what was really paid
 		jackpot := GetGlobalProperty("cwarsjackpot");
 		jackpot += cwfee;
 		SetGlobalProperty("cwarsjackpot",jackpot);
@@ -221,7 +245,7 @@ program pvp (who)
 			SendOpenSpecialContainer( who , player_bankbox );
 		endif
 		storebag := CreateItemInContainer(player_bankbox, "bag");
-		storebag.desc := "Color Wars Storage Bag";
+		storebag.name := "Color Wars Storage Bag";	// 2026-12-25: a description did not show
 		var mount := GetEquipmentByLayer( who, 25 );
 		var hair := GetEquipmentByLayer(who, LAYER_HAIR);
 		var beard := GetEquipmentByLayer(who, LAYER_BEARD);
@@ -239,7 +263,7 @@ program pvp (who)
 		endforeach
 	else
 		SendSysmessage(who,"See you next time!");
-		EraseObjProperty(who,"usingcwstone");
+		EraseObjProperty(who,"#usingcwstone");
 		return 0;
 	endif
 	SendSysmessage(who,"Welcome to the Arena!", FONT_NORMAL, 53);
@@ -312,11 +336,13 @@ program pvp (who)
 	WipeMods( who );	
 	who.graphic := who.trueobjtype;
 	EraseObjProperty(who,"kothtime");
+	EraseObjProperty(who,"kothwinner");	// 2026-12-24: only this match counts
 	EraseObjProperty(who,"#freedeath");
 	EraseObjProperty(who,"cwdisqualify");
 	SetObjProperty(who,"cwhiding",0);
-	lfame := GetObjProperty(who,"Fame");
-	lkarma := GetObjProperty(who,"Karma");
+	// 2026-12-25: as numbers, so that 0 (or none yet) is given back too
+	lfame := CInt(GetObjProperty(who,"Fame"));
+	lkarma := CInt(GetObjProperty(who,"Karma"));
 	SetObjProperty(who,"cwfame",lfame);	
 	SetObjProperty(who,"cwkarma",lkarma);	
 	SetObjProperty(who,"cwcrim",who.criminal);
@@ -359,8 +385,14 @@ program pvp (who)
 	else
 		MoveObjectToLocation( who, 6132+RandomInt(2), 1312+RandomInt(2), 15, "britannia", MOVEOBJECT_FORCELOCATION);	//////////GREEN START COORDS
 	endif
-	
-	EraseObjProperty(who,"usingcwstone");
+
+	// 2026-12-24: the match was called off while this player was on the way in
+	if (GetObjProperty(who,"cwarring") and !GetGlobalProperty("cwarsinit") and !GetGlobalProperty("cwars"))
+		SendSysmessage(who,"Color Wars is cancelled!");
+		LeaveCancelledMatch(who);
+	endif
+
+	EraseObjProperty(who,"#usingcwstone");
 endprogram
 
 function DressMage( player, ccode )
@@ -534,9 +566,9 @@ function RunCWars()
 	var jackpot;
 	var disq;
 	var cwhiding;
-	var bcfee := GetGlobalProperty("cwfee");	
+	var bcfee := GetGlobalProperty("cwfee");
 	if (!bcfee)
-		bcfee := 5000;
+		bcfee := 0;
 	endif
 	
 	CleanArena();
@@ -650,13 +682,13 @@ function RunCWars()
 		keg.color := 0x493;
 		SetObjProperty(keg,"CW",1);
 	endforeach
-	var blueball := CreateItemAtLocation(6014, 1358, 50, "cannonball", 3);
+	var blueball := CreateItemAtLocation(6104, 1358, 50, "cannonball", 3);	// 2026-12-24: next to the blue cannon
 	blueball.color := 0x493;
 	blueball.movable := 0;
 	SetObjProperty(blueball,"CW",1);
 
 	//SPAWN MONSTERS
-	var mob_list;
+	var mob_list := array;	// 2026-12-24: a list, so they can be shown at the start and removed at the end
 	if (GetGlobalProperty("cwmonsters"))
 		var cwmloop := 0;
 		var cwbaddie;
@@ -665,8 +697,12 @@ function RunCWars()
 		if (!numcwmonsters)
 			numcwmonsters := 1;
 		endif
+		// 2026-12-24: at most 50 monsters, and at most 1000 tries
+		if (numcwmonsters > 50)
+			numcwmonsters := 50;
+		endif
 		var safeloop := 0;
-		while (cwmloop < numcwmonsters || safeloop > 1000)
+		while (cwmloop < numcwmonsters && safeloop < 1000)
 			sleepms(5);
 			var cwmx := (RandomInt(29)+1) + 6061;
 			var cwmy := (RandomInt(42)+1) + 1333;
@@ -694,6 +730,7 @@ function RunCWars()
 			if(cwbaddie)
 				cwmloop += 1;
 				cwbaddie.hidden := 1;
+				cwbaddie.frozen := 1;	// 2026-12-25: walking showed it, and it attacked before the start
 				mob_list.append(cwbaddie);
 			endif
 			safeloop := safeloop+1;
@@ -737,6 +774,7 @@ function RunCWars()
 	//unhide mobs
 	foreach mob in mob_list
 		sleepms(5);
+		mob.frozen := 0;
 		mob.hidden := 0;
 	endforeach
 
@@ -795,6 +833,7 @@ function RunCWars()
 						if (GetObjProperty(player,"cwcolor") == "Blue") //count total players
 							cwblue := cwblue + 1;
 						endif
+						kothtemp := 0;	// 2026-12-24: every player's own time, only one can win
 						foreach item in ListItemsNearLocation( 6082 , 1366 , 50 , 10 );
 							sleepms(5);
 							if (GetObjProperty(item,"iamkoth"))
@@ -808,9 +847,10 @@ function RunCWars()
 									SetObjProperty(player,"kothtime",kothtemp);
 									SendSysMessage(player,"KotH Score : "+kothtemp);
 									// heals and breaks hiding
-									player.hp := Min(player.hp + 5, player.maxhp);
-									player.mana := Min(player.mana + 5,player.maxmana);
-									player.stamina := Min(player.stamina + 5, player.maxstamina);
+									// 2026-12-24: mobiles have no hp/mana/stamina members, these stop at the maximum
+									SetHp(player, GetHp(player) + 5);
+									SetMana(player, GetMana(player) + 5);
+									SetStamina(player, GetStamina(player) + 5);
 									if (player.hidden)
 										player.hidden := 0;
 									endif
@@ -851,7 +891,7 @@ function RunCWars()
 								endif
 							endforeach
 						endif
-						if (kothtemp > 60) // end for time
+						if (kothtemp > 60 && running) // end for time
 							SetObjProperty(player,"kothwinner",1);
 							running := 0;
 						endif		
@@ -880,7 +920,7 @@ function RunCWars()
 			endif
 		endif
 		if (GetGlobalProperty("cwtype") == "k") // end for last man standing
-			if (cwblue <= 1)
+			if (cwblue <= 1 && running)
 				running := 0;
 				foreach player in ListMobilesInBox(6040, 1286, 0, 6135, 1405, 100, "britannia")
 					sleepms(5);
@@ -972,10 +1012,13 @@ function RunCWars()
 	var cwprize_type := GetGlobalProperty("cwprize_type");
 	var cwprize_quantity :=GetGlobalProperty("cwprize_quantity");
 	if (GetGlobalProperty("cwtype")=="k")
+		var kothpaid := 0;	// 2026-12-24: one jackpot, one winner, and the mark ends with the match
 		foreach player in ListMobilesInBox(6040, 1286, 0, 6135, 1405, 100, "britannia")
 		sleepms(5);
 			if(GetObjProperty(player,"kothwinner"))
-				if (!player.dead)
+				EraseObjProperty(player,"kothwinner");
+				if (!player.dead && !kothpaid && GetObjProperty(player,"cwarring"))
+					kothpaid := 1;
 					SetObjProperty(player,"cwprize",GetGlobalProperty("cwarsjackpot"));
 					SetObjProperty(player,"cwprize_type",cwprize_type);
 					SetObjProperty(player,"cwprize_quantity",cwprize_quantity);
@@ -1016,7 +1059,7 @@ function RunCWars()
 	//wait for arena to clear
 	var stragglers := 1;
 	var post_match_wait := 90;
-	while (stragglers || !post_match_wait)
+	while (stragglers && post_match_wait > 0)	// 2026-12-24: waits 90 seconds at most
 		stragglers := 0;
 		var remain_mobiles := ListMobilesInBox(6040, 1286, 0, 6135, 1405, 100, "britannia");
 		foreach player in remain_mobiles
@@ -1031,13 +1074,13 @@ function RunCWars()
 	foreach player in ListMobilesInBox(6040, 1286, 0, 6135, 1405, 100, "britannia")
 		if (GetObjProperty(player,"cwarring"))
 			SendSysMessage( player, "You took too long to leave." );
-			EraseObjProperty(player,"cwarring");
-			EraseObjProperty(player,"cwcolor");
-			EraseObjProperty(player,"cwprize");
-			EraseObjProperty(player,"cwprize_type");
-			EraseObjProperty(player,"cwprize_quantity");
-			StripPlayer(player);
-			MoveObjectToLocation( player, 3679+RandomInt(5), 2516+RandomInt(5), 0, "britannia", MOVEOBJECT_FORCELOCATION);
+			// 2026-12-24: "cwpaid" is still there only for who came back after the others were stripped.
+			// The prize script pays what was won and moves them out, like using the stone.
+			var feemark := GetObjProperty(player,"cwpaid");
+			if (feemark != error)
+				StripPlayer(player);
+			endif
+			Run_Script(":colorwars:cwprize", player);
 		endif
 	endforeach
 	CleanArena();
@@ -1048,25 +1091,59 @@ endfunction
 
 function AbortCWars ();
 	EraseGlobalProperty("cwarsinit");
-	var cwfee := GetGlobalProperty("cwfee");
-	if (!cwfee)
-		cwfee := 5000;
-	endif
 	Broadcast( "Color Wars is cancelled!", FONT_BOLD,53 );
 	foreach player in ListMobilesInBox(6040, 1286, 0, 6135, 1405, 100, "britannia")
 		if (GetObjProperty(player,"cwarring"))
-			CreateItemInBackpack( player, 0xeed, cwfee);
-			EraseObjProperty(player,"cwarring");
-			EraseObjProperty(player,"cwcolor");
-			EraseObjProperty(player,"cwprize");
-			EraseObjProperty(player,"cwprize_type");
-			EraseObjProperty(player,"cwprize_quantity");
-			StripPlayer(player);
-			MoveObjectToLocation( player, 3679+RandomInt(5), 2516+RandomInt(5), 0, "britannia", MOVEOBJECT_FORCELOCATION);
+			LeaveCancelledMatch(player);
 		endif
 	endforeach
 	CleanArena();
 	EraseGlobalProperty("cwars");
+endfunction
+
+// 2026-12-24: gives back the fee this player paid, takes the match equipment and moves them out
+function LeaveCancelledMatch(player)
+	EraseObjProperty(player,"cwarring");
+	EraseObjProperty(player,"cwcolor");
+	EraseObjProperty(player,"cwprize");
+	EraseObjProperty(player,"cwprize_type");
+	EraseObjProperty(player,"cwprize_quantity");
+	var refund := CInt(GetObjProperty(player,"cwpaid"));
+	StripPlayer(player);
+	var unpaid := PayByCheque(player, refund);
+	if (unpaid)
+		SendSysMessage(player,"Your backpack and bank box are full, page a GM for "+unpaid+" gold.");
+		SysLog("Color Wars: could not give back "+unpaid+" gold to serial "+player.serial);
+	endif
+	MoveObjectToLocation( player, 3679+RandomInt(5), 2516+RandomInt(5), 0, "britannia", MOVEOBJECT_FORCELOCATION);
+endfunction
+
+// 2026-12-24: gold is paid by cheque, into the bank box when the backpack is full. Returns what could not be paid.
+function PayByCheque(who, total)
+	var remaining := CInt(total);
+	while (remaining > 0)
+		var chunk := remaining;
+		if (chunk > 5000000)
+			chunk := 5000000;
+		endif
+		var cheque := CreateItemInBackpack(who, CInt(0x14000), 1);
+		if (!cheque)
+			cheque := CreateItemInContainer(FindBankBox(who), CInt(0x14000), 1);
+			if (cheque)
+				SendSysMessage(who, "Your cheque was put in your bank box.");
+			endif
+		endif
+		if (!cheque)
+			return remaining;
+		endif
+		SetObjProperty(cheque, "Amount", chunk);
+		SetObjProperty(cheque, "checkamount", chunk);
+		SetObjProperty(cheque, "CreatedBy", "Color Wars");
+		cheque.color := 51;
+		cheque.name := "A Cheque for "+chunk+" Gold by Color Wars.";
+		remaining := remaining - chunk;
+	endwhile
+	return 0;
 endfunction
 
 function cwsleep (delay)
@@ -1079,6 +1156,16 @@ function cwsleep (delay)
 	endwhile
 	CheckAbusers();
 	return 0;
+endfunction
+
+function KothPlayers()
+	var joined := 0;
+	foreach player in ListMobilesInBox(6040, 1286, 0, 6135, 1405, 100, "britannia")
+		if (GetObjProperty(player,"cwarring"))
+			joined += 1;
+		endif
+	endforeach
+	return joined;
 endfunction
 
 function PlaceKoth(player)
@@ -1094,6 +1181,7 @@ function PlaceKoth(player)
 			found := 1;
 			kothnum += 1;
 			SetGlobalProperty("kothnum",kothnum);
+			break;	// 2026-12-24: one tile per player
 		endif
 		sleepms(5);
 	endforeach
@@ -1186,10 +1274,15 @@ function ArenaSetup()
 		{6069,1353},
 		{6084,1341},
 		{6069,1356},
-		{6099,1343}
+		{6099,1343},
+		// 2026-12-25: 28 more, so that all 40 players have a place; free 3 by 3 spots on the arena floor
+		{6101,1352},{6090,1344},{6065,1348},{6095,1347},{6068,1345},{6087,1344},{6101,1349},
+		{6098,1346},{6084,1344},{6101,1355},{6092,1347},{6096,1350},{6066,1352},{6079,1345},
+		{6064,1355},{6065,1345},{6098,1353},{6101,1358},{6101,1346},{6089,1347},{6081,1337},
+		{6084,1337},{6093,1339},{6089,1336},{6099,1340},{6094,1336},{6098,1337},{6101,1336}
 	};
 	var i;
-	for (i:= 1; i < koth_tiles.size(); i += 1)
+	for (i:= 1; i <= koth_tiles.size(); i += 1)	// 2026-12-24: the last tile too
 		var tilecoords := koth_tiles[i];
 		var tile := CreateItemAtlocation(tilecoords[1], tilecoords[2], 30, 0xa395);
 		SetObjProperty(tile, "kothtile", i);
@@ -1217,10 +1310,10 @@ endfunction
 function StripPlayer(player)
 	var lfame := GetObjProperty(player,"cwfame");
 	var lkarma:= GetObjProperty(player,"cwkarma");
-	if (lfame)
+	if (lfame != error)
 		SetObjProperty(player,"Fame",lfame);
 	endif
-	if (lkarma)
+	if (lkarma != error)
 		SetObjProperty(player,"Karma",lkarma);
 	endif
 	var cwcrim := GetObjProperty(player,"cwcrim");
@@ -1237,8 +1330,10 @@ function StripPlayer(player)
 	EraseObjProperty(player, "cwkarma");
 	EraseObjProperty(player, "cwcrim");
 	EraseObjProperty(player, "cwmurd");
+	EraseObjProperty(player, "cwpaid");	// 2026-12-24: the match is over for this player
 	if (GetObjProperty(player,"cwrp"))
 		SetObjProperty(player,"IsRPer",1);
+		EraseObjProperty(player,"cwrp");	// 2026-12-24
 		EraseObjProperty(player,"WasRPer");
 	endif	
 	foreach worn in ListEquippedItems(player )

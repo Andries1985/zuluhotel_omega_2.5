@@ -5,7 +5,7 @@ include "include/constants";
 
 program spawntriggerwalkon(who, triggertile)
 
-	if(who.isa(POLCLASS_NPC) && !who.dead)
+	if(who.isa(POLCLASS_NPC) || who.dead)	// 2026-12-24: only living players trigger a spawn
 		return 0;
 	endif
 

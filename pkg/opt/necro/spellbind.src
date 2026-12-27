@@ -100,7 +100,6 @@ program cast_spellbind( parms )
 		};
 		difficulty := Max(victim_stats);
 	endif
-	SendSysmessage(caster, "difficulty: "+difficulty);
 
 	//check if target has Ice Arrows, Arrows or Bolts, please report here if you find out why
 	var ammo_check := 0;
@@ -136,13 +135,12 @@ program cast_spellbind( parms )
 	
 	var protection := GetResultingPlaneProtection( cast_on , plane );
 	if( protection )
-		if( protection >= 4 )
+		// 2026-12-24: necro protection is a percentage; a refusal is told to the caster
+		duration := Cint( duration * ( 100 - protection ) / 100 );
+		if( duration <= 0 )
+			SendSysmessage( caster , "That creature's mind is protected from your spell!" );
+			EraseObjProperty( caster , "#Casting" );
 			return;
-		else
-			duration := duration - Cint( duration * protection * 0.25 );
-			if( duration <= 0 )
-				return;
-			endif
 		endif
 	endif
 
