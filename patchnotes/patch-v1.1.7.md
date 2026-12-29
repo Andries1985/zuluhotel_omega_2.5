@@ -1,12 +1,12 @@
 # Patch Notes - v1.1.7
 **Zuluhotel Omega 2.5 | Live Shard**  
-**Date: December 25, 2026**
+**Date: December 29, 2026**
 
 ---
 
 Welcome to **Patch 1.1.7**. This is a repair patch. We went through every script on the shard, one package at a time, and fixed about 450 faults, many of them years old. There is almost no new content. What you will notice most is that things which quietly never worked now do.
 
-**The biggest changes:** monsters react to being hit, archers and potion throwers use their weapons, Dispel works, undead bosses no longer lose half their health to a single song, a full backpack no longer eats your items, houses can only be handed over when the new owner agrees, and King of the Hill has room for 40 players.
+**The biggest changes:** monsters react to being hit, archers and potion throwers use their weapons, Dispel works, undead bosses no longer lose half their health to a single song, a full backpack no longer eats your items, houses can only be handed over when the new owner agrees, King of the Hill has room for 40 players, and world saves freeze the game for a much shorter time.
 
 ---
 
@@ -318,6 +318,15 @@ Welcome to **Patch 1.1.7**. This is a repair patch. We went through every script
 
 ---
 
+## The Server
+
+### Player Impact
+
+- **The server runs on a new version of its engine.** The short freeze during a world save is about a third of what it was, and restarts are faster.
+- System messages are a slightly different shade of grey.
+
+---
+
 ## Summary
 
 - About 450 repairs in every part of the shard. Almost no new content.
@@ -336,5 +345,6 @@ Welcome to **Patch 1.1.7**. This is a repair patch. We went through every script
 - King of the Hill has 40 places. Color Wars and duels pay everybody what they are owed.
 - Artifacts pulled from now on expire on their date.
 - Logins open 3 minutes after a restart.
+- A new server engine: shorter freezes during world saves and faster restarts.
 
 Thanks for playing Zuluhotel Omega 2.5.

@@ -1,7 +1,7 @@
 Create_Debug_Context();
 
 // get a process scripting object by PID
-// If no PID is supplied will use parent script pid.
+// If no PID is supplied will use the calling script's own pid.
 GetProcess( pid := -1 );
 
 // getpid: get this script's pid
@@ -98,7 +98,7 @@ Set_Event_Queue_Size( size );
 Is_Critical();
 
 OpenURL( character, url );
-OpenConnection( host, port, scriptdef, params := 0, assume_string := 0, keep_connection := 0, ignore_line_breaks := 0 );
+OpenConnection( host, port, scriptdef, params := 0, assume_string := 0, keep_connection := 0, ignore_line_breaks := 0, connect_timeout_ms := 10000 );
 Debugger(); // put script in debug state
 
 PerformanceMeasure( delta_seconds := 10, max_scripts := 100 );
@@ -109,3 +109,5 @@ const HTTPREQUEST_EXTENDED_RESPONSE := 0x0001; // return Dictionary with various
 LoadExportedScript( name, args := {} );
 
 GetEnvironmentVariable( name := "" );
+
+SendEmail( from, recipient, subject, body, bcc := 0, content_type := "text/plain" );

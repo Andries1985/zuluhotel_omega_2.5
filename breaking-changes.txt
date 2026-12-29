@@ -1,6 +1,79 @@
 # This is a short summary of breaking changes.
 # Please consult core-changes.txt for more information.
--- POL100.2.0 [work-in-progress] --
+
+-- POL100.3.0 [work-in-progress] --
+09-05-2026 Nando:
+    eScript operators now report an operand pair they have no rule for, instead of silently
+    evaluating to the left operand.
+
+    Previously `"abc" & 1` was "abc", `1.5 | 1` was 1.5, and `2 + error{...}` was 2: the
+    operator returned its left operand and the script carried on. Any such pair now evaluates
+    to an error{} naming the operator and both types, which shows up wherever that value is
+    then used. Compound assignment (`x |= y`) is affected the same way. Bitwise operators on a
+    Real are the likeliest to bite - a variable that picked up a Real, say from a division, and
+    is then masked will now produce an error where it used to pass through unchanged.
+
+    To find them: the core writes the first occurrence in each script to pol.log with the
+    script name and PC, and ecompile warns at build time for any such pair written out as
+    literals. The fix is normally an explicit CInt()/CDbl()/CStr() on the operand whose type is
+    not what the expression assumes.
+
+    Also changed, each of which can alter the result of a working script:
+
+      - `2 + true` is 3 and `true + true` is 2, where both were the left operand. `-true` is -1
+        and `~true` is -2, where they were an uninitialized value and `true` itself.
+      - `true + "abc"` is "trueabc". It was `true`, with the string dropped.
+      - `2 == 2.000000001` is now true. The documented tolerance of 0.00000001 had applied only
+        when the Real was on the left, so the comparison answered differently depending on which
+        side each operand was written on.
+      - `false` orders below `true` for `<`, `<=`, `>` and `>=`. These compared the addresses of
+        the two objects before, so sorting an array containing Booleans could come out in any
+        order, and may come out differently now.
+      - A constant expression is folded with the VM's own arithmetic, so any expression whose
+        literal form disagreed with its variable form now gives the variable form's answer.
+08-22-2026 AsYlum:
+    PolCore().internal(2), (5) and (6) have been removed. Use PolCore().log_memory_usage(),
+    PolCore().log_script_memory() and PolCore().log_script_variables( script ) instead.
+
+    internal(2) and internal(5) are not an error: internal() still answers 1 for them, it
+    just does nothing. A shard that calls one of them on a timer therefore stops producing
+    reports without saying so. internal(6,script) does fail, because internal() no longer
+    takes a second parameter at all - it answers the error "polcore.internal(value)
+    requires 1 parameter.".
+08-14-2026 Nando:
+    pol.cfg LoginServerDisconnectUnknownPkts now defaults to 1 instead of 0, so during
+    login a connection sending an unknown or non-allowed message type is dropped rather
+    than logged and resumed.
+
+    This only affects shards that never set the option. If a client, proxy or tool of
+    yours sends message types the core does not know before a character is attached, it
+    will now be disconnected during login; set LoginServerDisconnectUnknownPkts=0 to keep
+    the old behaviour.
+05-25-2026 Turley:
+    When sending classes/functionobjects to another script its no longer valid to access global variables when the sending script is destroyed before the call.
+    The calling script will stop with an error.
+    Original feature description check 08-08-2024
+-- POL100.2.0 --
+11-17-2025 Kevin:
+    EquipScript/UnequipScript will now be given an OfflineCharacterRef for the equip_on/equip_by and unequip_on/unequip_by parameters,
+    allowing scripts to access the mobile if the mobile is offline.
+
+    This is considered a breaking change because your scripts _may_ be affected:
+
+      - Using `TypeOf()` and `TypeOfInt()` on the character parameters will no longer return "MobileRef" and OT_MOBILEREF,
+        and instead return "OfflineMobileRef" and OT_OFFLINEMOBILEREF.
+      - Expressions that check for truthiness of the character parameter, eg. `if ( equipped_on )`, will now evaluate to true, regardless
+        if the character is logged in.
+
+    If your EquipScript/UnequipScript should only perform actions if the character is indeed logged in, check the `logged_in` member of
+    the character, eg. `equipped_on.logged_in`.
+11-02-2025 Nando:
+    Config files won't accept property names containing '{' or '}' anymore
+09-28-2025:
+    The `TypeOf()` and `TypeOfInt()` for a class instance has been changed from "Class" and 102 to "ClassInstanceRef" and 42.
+    The basic.em constant for class instance references was missing, and has been added as:
+
+      const OT_CLASSINSTANCEREF := 42;
 02-20-2025:
     Start of the core now fails if the datastore.txt contains a datafile which no longer exists.
     This can happen if datafiles where manually removed without updating the datastore.txt
@@ -28,17 +101,17 @@
 
 2020-08-13:
     item.hitscript and item.onhitscript now *always* return the full path of their scripts (":pkgname:script")
-    
+
 2020-01-03:
     AddAmount() now returns item reference on success instead of 1. Remove any explicit comparisons (AddAmount() == 1).
-    
+
 2019-09-21:
     The core is now Unicode aware!
     - Note: Item/Mobile names still need to be in ASCII format.
     - If invalid unicode is detected while compiling or reading a file, ISO8859 will be assumed.
-    - Unicode functions now accept a string directly. Arrays are still kept for backwards 
+    - Unicode functions now accept a string directly. Arrays are still kept for backwards
       compatibility, but that may change in the future.
-    - Non-unicode functions that receive a unicode string will use the unicode version 
+    - Non-unicode functions that receive a unicode string will use the unicode version
       automatically with langcode "ENU".
     - party.cfg:
         OnPublicChat second parameter is now a string object
@@ -55,13 +128,13 @@
 2019-04-26:
     - POL now requires at least Windows Vista / Server 2008. Let us know if Windows XP was important to you.
     - Removed: pol.cfg option "ListenPort". You should use a Listener in uoclient.cfg.
-    - Removed: pol.cfg option "Multithread". POL is now always multithreaded. 
+    - Removed: pol.cfg option "Multithread". POL is now always multithreaded.
     - Removed: method os::System_RPM(). It was only useful for singlethreaded POL.
 
 # >> Older breaking changes in POL100 might be missing here. Let us know if you find any. <<
-    
+
 2018-02-11:
-    - UO::Accessible(chr, item, range := ACCESSIBLE_DEFAULT) now checks for the item distance to chr. 
+    - UO::Accessible(chr, item, range := ACCESSIBLE_DEFAULT) now checks for the item distance to chr.
       The default was always documented as 2 tiles. But due to a bug, it could be up to 18 tiles.
 
 -- POL099 --

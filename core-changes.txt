@@ -1,4 +1,1062 @@
+-- POL100.3.0 --
+12-27-2026 AsYlum:
+    Fixed: possible server crash when a character was logged in again while its old connection was
+           still open.
+12-27-2026 AsYlum:
+    Added: servspecopt.cfg EnableTradeCurrency (default 0). It enables the gold and platinum boxes
+           of the secure trade window for clients 7.0.45.65 and newer. The gold a player may offer
+           is the coins in the backpack, and the core moves it when both sides have accepted.
+           After an offer is lowered, the other side can not accept for one second.
+           Platinum stays at zero unless both system hooks below are installed.
+    Added: TradeCurrencyBalance( character ) system hook. It returns a struct{ gold, platinum } with
+           what the character may offer. The core decides the gold if the struct has no gold member.
+    Added: OnTradeComplete( character1, character2, offer1, offer2 ) system hook, called when both
+           sides have accepted any secure trade. Each offer is a struct{ gold, platinum }. Return 1
+           to let the core move the gold, 2 if the script moved it, or 0 to cancel the trade. The
+           platinum always has to be moved by the hook.
+    Added: uo::GetTradeCurrencyOffer( character ) and
+           uo::SetTradeCurrencyOffer( character, gold, platinum ) read and set what a character
+           offers in the open trade window.
+12-23-2026 Turley:
+    Fixed: after a logon script disconnected a character that had a logoff delay, nobody
+           could log in until the delay was over.
+12-22-2026 AsYlum:
+    Fixed: items from a cancelled or completed secure trade could still be shown to the other player
+           in the next trade between the two.
+12-19-2026 Turley:
+    Fixed: custom house tiles on the front step row could not be deleted with ClassicUO or TazUO.
+           They came back after a sync or commit.
+    Fixed: placing a custom house roof tile over a wall removed the wall, and placing a wall under
+           a roof removed the roof.
+    Fixed: placing the lowest custom house roof of one floor removed the roof of the floor below.
+    Fixed: deleting a crystal, shadow or gargish staircase in a custom house could remove walls next
+           to it, or only a single step. Gothic and board and batten ones lost only a single step.
+    Fixed: closing the house editor between the commit and house.acceptcommit() duplicated the doors
+           and teleporters, or removed them if the commit was refused.
+    Fixed: a door or teleporter placed in a custom house between the commit and
+           house.acceptcommit() stayed a plain tile.
+    Fixed: house.cancelediting() with drop_changes turned the doors and teleporters of the house
+           into plain tiles.
+    Fixed: house.erasehousepart() did not raise the revision of the house, so a client could keep
+           showing the erased part.
+    Fixed: jungle and shadowguard staircases could not be placed in a custom house.
+    Fixed: a script moving a player out of the custom house it was editing left the player unable to
+           walk, or turned the doors and teleporters of the house into plain tiles. The editor now
+           closes as if the player had closed it, and the CloseCustomHouse syshook is called.
+  Changed: house.addhousepart(), house.erasehousepart() and house.set_multiid() return an error
+           while a commit waits for house.acceptcommit().
+  Changed: house.cancelediting() with drop_changes also drops a commit that waits for
+           house.acceptcommit(), which then returns an error.
+12-18-2026 Turley:
+    Fixed: server crash after a player with an open script gump logged in again while the old
+           connection was still attached, as during the logout delay. The gump now closes on that
+           login, and its script gets the response 0.
+12-17-2026 Ins:
+    Fixed: logging in to a character whose old connection was still attached, as after a client
+           lost its connection unnoticed, kept the character in its secure trade. The new client
+           never had the window, and neither player could trade until the partner cancelled it.
+           The trade now ends on that login: the partner is told and the items go back.
+12-13-2026 AsYlum:
+    Fixed: a client older than 7.0 could crash the server. If it saw a boat change colour or
+           boat.set_alternate_multiid(), and then disconnected, the next boat creation, move or
+           turn crashed. With uoclient.cfg EnableFlowControlPackets on, the client also stayed
+           frozen until then.
+12-13-2026 AsYlum:
+    Fixed: memory leak in justice regions with an EnterScript or LeaveScript, on every crossing
+           into or out of the region.
+12-13-2026 AsYlum:
+    Fixed: a weapon whose ProjectileType was an objtype above 0xFFFF looked for the wrong
+           ammunition, so it never fired. The objtype was cut to its low 16 bits.
+  Changed: ProjectileType 0 on a projectile weapon is a config error, and the server does not
+           start. Such a weapon never fired.
+12-13-2026 AsYlum:
+    Fixed: a client version before 5.0.7 with a revision of 7 or more, such as 4.0.11c, was
+           read without its patch letter. client.clientver_detail gave patch 0, and a
+           packethooks.cfg Client version was compared the same way.
+12-13-2026 AsYlum:
+    Fixed: a PROXY protocol v2 LOCAL header that carried a payload left the connection unable
+           to log in.
+12-13-2026 AsYlum:
+    Fixed: client.clientinfo read all zeros in game. A client sends its 0xD9 hardware report to
+           the login server, and the report was lost when the client reconnected to the game
+           server.
+    Fixed: client.clientinfo gave video_description and langcode with the two bytes of each
+           character swapped.
+12-13-2026 AsYlum:
+    Fixed: account.setname() accepted a name that another account already had, in any case.
+           After a restart, the renamed account's characters could end up on the other account.
+           It now returns the error "Account already exists."
+  Changed: account.split() takes the new account's password as a third parameter. It is
+           required when RetainCleartextPasswords is off. Without it, the new account kept a
+           password hash made for the old name, and no password logged in to it.
+12-12-2026 AsYlum:
+    Fixed: polsys::ReloadConfiguration() reloads config/combat.cfg. An edit to it no longer
+           needs a restart.
+     Note: a reload that stops on a malformed 0/1 value in combat.cfg leaves every combat setting
+           unchanged.
+12-06-2026 AsYlum:
+    Fixed: adding an array to itself with += read freed memory, which could give wrong
+           elements or crash the server.
+  Changed: a dictionary keeps only integer, real, string, boolean and object reference keys.
+           An entry with another key type, such as an error, uninit or array, is left out of a
+           dictionary literal and of the result of unpack(). Lookup, insert(), erase() and
+           exists() already refused such a key.
+    Added: a boolean can be a dictionary key. true and 1 are different keys, as are false and
+           0.
+     Note: a saved CProp or datafile value can hold a dictionary with such keys. Reading it
+           drops those entries. Convert such keys to strings or integers before upgrading.
+    Added: world load logs a warning for each CProp holding a dictionary key that reading the
+           CProp drops, and a total at the end. Opening a datafile warns the same way for its
+           elements.
+12-06-2026 AsYlum:
+    Fixed: a config file value of exactly 2147483647 or -2147483648 was read as a string, not
+           an integer, for example through ReadConfigFile().
+    Fixed: a package version part with a leading zero was misread. 1.09 counted as 1.0,
+           older than 1.01. Each part is now a decimal number, so 1.09 is the same version as
+           1.9. This applies to pkg.cfg Requires and to two copies of a package.
+12-05-2026 AsYlum:
+    Fixed: on Linux, crash reports were missing or cut short for stack overflows, bus errors and
+           crashes inside the memory allocator, and dumping all thread stacks could hang the shard.
+  Changed: Linux crash reports print the current time as epoch seconds and errno as a number.
+12-04-2026 AsYlum:
+    Fixed: the script debugger showed the wrong source file, line, function name and variable
+           names while execution was inside a function belonging to another script.
+    Fixed: PolCore().log_script_variables() showed the wrong source file, line and variable
+           names for frames inside a function belonging to another script.
+     Note: a stack frame in a script whose debug information is not available is now listed
+           without a source location instead of one taken from the wrong script.
+    Fixed: script stack traces, in error log messages and from script.stacktrace(), showed the
+           wrong source file and line for frames that had called a function belonging to
+           another script.
+    Fixed: the debugger's stacktrace command could crash the shard while the script was halted
+           inside a function, and its localvars command while it was halted outside one.
+    Fixed: stepping over a line in the script debugger could crash the shard while execution was
+           inside a function of another script whose debug information was not loaded.
+ Improved: a script whose .dbg file is missing or from an older compiler no longer has it opened
+           again for every error logged. "Recompile required" is logged once per script.
+    Fixed: PolCore().log_script_memory() and PolCore().log_script_variables() could crash the
+           shard while reporting on a script currently running outside any function.
+    Fixed: a script that exceeded the maximum call depth while running inside another script's
+           function afterwards reported that other script's global variables.
+    Fixed: a script calling one of its own function references from inside a function of
+           another running copy of the same script used that copy's global variables.
+    Fixed: a damaged or mismatched compiled script could crash the shard on an out-of-range
+           variable access. It stops the script with an error in the log instead.
+11-19-2026 Nando:
+  Removed: automatic crash reports. The pol.cfg settings ReportCrashsAutomatically,
+           ReportAdminEmail, ReportServer and ReportURL are now ignored, and polserver.com no
+           longer accepts reports. A crash still prints its report to the console, to post on
+           the forum.
+11-15-2026 Ins:
+    Added: account.connected - true while a client is logged in to the account, including one
+           still on the server or character list.
+  Changed: account.delete() fails with "Account is in use." while a client is logged in to the
+           account. Close that client first.
+    Fixed: account.delete() on an account whose client was still on the character list could
+           crash the server on that client's next action.
+11-13-2026 Turley:
+    Fixed: array.sort() and array.sort(sub_index) could crash the server on an array with
+           uninitialised entries. These entries now sort before every value, also in
+           array.sorted_insert().
+10-28-2026 dedo_rudo:
+    Added: combat.cfg RegenDelayAfterDamage (milliseconds, default 2000). How long vital
+           regeneration is paused after taking damage. 0 disables the pause.
+10-18-2026 Turley:
+    Fixed: items of an objtype without an itemdesc.cfg entry that the core creates itself, such
+           as hair and beards at character creation, ignored servspecopt.cfg DefaultDecayTime and
+           DefaultDoubleclickRange.
+    Fixed: reloading the configuration did not apply changed servspecopt.cfg DefaultDecayTime
+           and DefaultDoubleclickRange to objtypes without an itemdesc.cfg entry.
+09-29-2026 Nando:
+    Fixed: sending a client a packet of more than about 57 KB, such as a large gump or custom
+           house design, could corrupt server memory and crash the server.
+    Fixed: a proxy-protocol header from an address in a uoclient.cfg AllowProxy entry could
+           corrupt server memory when it announced more than 2544 bytes of payload. Such
+           connections are now disconnected, with a line in the log.
+    Fixed: a custom house design too large for one packet was sent to clients cut short. It is
+           no longer sent, and the log names the house.
+09-26-2026 Ins:
+    Fixed: with servspecopt.cfg UseContainerSlots=1, everything put into a secure trade window
+           went into slot 0, whatever was already there.
+    Fixed: with servspecopt.cfg UseContainerSlots=1, the copies a corpse takes of hair and of
+           items that cannot be moved all went into slot 0.
+09-22-2026 Ins:
+    Fixed: after a restart, the components of a boat - tillerman, planks, hold, ropes, hull
+           pieces - could take each other's places on every step or turn, and the last of them
+           stay behind. This happened when the world save listed a component twice or out of
+           order, or was missing one that had been destroyed. Such a boat is put right as the
+           world loads.
+     Note: a boat that lost one of several components of a kind - one rope of eight, one hull
+           piece of twenty-seven - still has the later ones of that kind one place further on
+           after the restart.
+    Fixed: an item of a component's objtype left lying on a boat's deck took that component's
+           place after a restart, which left the boat's own behind on every step and turn.
+09-21-2026 Nando:
+    Fixed: on Windows, breakpoints set from a debugger such as VS Code were rejected with "File
+           not in scope" when the editor spelled the script's path in a different case than the
+           compiler did, for example a lowercase drive letter.
+09-20-2026 Ins:
+    Fixed: a sell answer naming an item that was no longer at the top of the seller's backpack -
+           put in a bag or used up after the window opened - gave the vendor every item listed
+           before it without paying for them, and sold nothing listed after it. With
+           servspecopt.cfg ScriptedMerchantHandlers=1 the whole answer was dropped instead, and
+           the vendor's script never got SYSEVENT_MERCHANT_BOUGHT. The rest of the sale goes
+           through, without that item.
+  Changed: a sell answer only sells what its own sell window listed, each item once, and only
+           while that window is open: nothing that came into the pack after the list went out, no
+           objtype VENDOR_BUYABLE_CONTAINER_FILTER kept off the list, and nothing named in answer
+           to a buy window. To buy from a player, open a sell window with SendSellWindow(). An
+           item an outgoing packet hook adds to the list is not sold either; give it a buyprice
+           so that the core lists it.
+  Changed: SendSellWindow() returns an error when the list does not fit into one packet, rather
+           than 1 for a window that never opened.
+    Fixed: a container sold through a sell window took along whatever the player had put in it
+           after the window opened, for the price of the container alone.
+    Fixed: a sell entry for an amount of 0 sold the whole stack for nothing.
+    Fixed: a sell answer claiming more entries than it carried was read past its end, which could
+           sell items it did not name.
+  Changed: the shopping list a script gets with ScriptedMerchantHandlers=1 leaves out what the core
+           would not sell: items the window did not list, repeats, amounts of 0, containers that
+           are no longer empty, and items no longer at the top of the pack.
+    Fixed: answering a sell window after a buy window for another vendor had opened closed that
+           buy window, which then sold nothing.
+    Fixed: an item that VENDOR_BUYABLE_CONTAINER_FILTER leaves off the sell list could still keep
+           the list from being sent, when its name was too long for the packet.
+    Fixed: gold from a sale that did not fit into the seller's backpack was lost, while the
+           vendor's SYSEVENT_MERCHANT_BOUGHT still reported it paid. It is put at their feet.
+    Fixed: a sale worth more than 2147483647 gold wrapped round, paying a fraction of its worth or
+           reporting a negative amount. An item that would take a sale past that is not sold.
+    Fixed: with servspecopt.cfg UseContainerSlots=1, a sold item took its backpack slot into the
+           vendor's container, and was not sold when that container had fewer slots; what was
+           left of a stack sold in part lost its slot.
+    Fixed: with servspecopt.cfg UseContainerSlots=1, a bought item, the gold paid for a sale, and
+           everything CreateItemInContainer(), CreateItemInBackpack() and CreateItemInInventory()
+           made went into slot 0, whatever was already there.
+    Fixed: with servspecopt.cfg UseContainerSlots=1, what was left of a stack sold or lifted in
+           part went to the player's feet when its slot was past the container's limit, although
+           other slots were free. It takes one of those.
+    Added: with pol.cfg ShowWarningItem (on by default), the core logs a sell answer no client
+           would send: one that names an item with no sell window open, names an item its window
+           did not list or names one twice, or claims more entries than it carries. An answer
+           that asks for nothing, which is how a window is closed, is not logged.
+09-20-2026 Ins:
+    Fixed: a gump reply claiming a switch count in the billions could crash the server. It is
+           refused like any other reply that claims more than it carries.
+09-20-2026 AsYlum:
+    Fixed: Crash or wrong results when a script called one of its own function references
+           while it was running inside a function of another script.
+    Fixed: Class instances of the same class created by different scripts shared the first
+           one's global variables once a method had been called on any of them.
+    Fixed: Calling .new() on a constructor function reference received from another script
+           built the instance from the calling script instead, which could shut the shard
+           down with an assertion failure.
+09-20-2026 AsYlum:
+    Fixed: uo::SendQuestArrow() sent a different arrow id than the one it returned, so a packet log
+           or an outgoing packet hook saw a number that did not match. Arrows themselves were
+           unaffected.
+09-20-2026 AsYlum:
+ Improved: world data load speed - startup is around 20-30% faster, though the gain varies with
+           the shard. The more objects the data files hold, the more there is to win.
+     Note: nothing about the data files changes and nothing about what is loaded from them - the
+           same objects come back with the same properties, in the same order.
+ Improved: the memory an object's custom properties need, which on a shard carrying millions of
+           them is a noticeable part of what all its objects use.
+    Added: pol.cfg LogWorldLoadDetails (default 0) logs where reading each world data file spent
+           its time - parsing the file, creating the objects, reading their properties, placing
+           them in the world - as a total and per element. Off it reads no clock at all.
+09-19-2026 AsYlum:
+    Added: ecompile -p replaces the line-per-script output with a single line that is redrawn in
+           place, and prints the compilation summary at the end. Its count covers every script
+           considered, up-to-date ones included, and it draws nothing when output is redirected.
+    Added: the compilation summary now ends with the number of errors and warnings for the whole
+           run. The warning total appears only when warnings are displayed, with -w or -y.
+     Note: an error inside an include counts once for every script that includes it, so one
+           broken .inc can push the run total into the thousands.
+    Added: ecompile.cfg DisplayFileOutcome (default 1) prints the "script.src: N errors" line
+           after each script. -q and -p set it to 0.
+    Fixed: ecompile -q still printed one "script.src: N errors" line per script.
+    Fixed: the ecompile summary reported only the last group of scripts when one command line
+           named several with -r, or combined -A with script names, and threaded compilation was
+           on.
+09-18-2026 AsYlum:
+    Added: damage_increase and damage_increase_mod on characters and items, completing the set of
+           AOS properties that already held spell_damage_increase. itemdesc.cfg and NPC templates
+           accept DamageIncrease and DamageIncreaseMod, an equipped item's value adds to the
+           wearer's total, and that total is sent in the status bar field that until now always
+           reported zero. The core stores and shows the value; what it does to damage is left to
+           scripts, as with the other properties in this family.
+     Note: weapon.dmg_mod is unchanged. It stays a flat addition to a weapon's rolled damage and
+           is not counted into damage_increase, so give a weapon its own DamageIncrease if it
+           should grant both.
+    Fixed: the script debugger listed only the first 59 members of a mobile, cutting off
+           everything from the resist caps onward. It lists them all now.
+09-17-2026 AsYlum:
+    Added: equip.cfg color slots accept an inclusive range written low-high, and a comma separated
+           list whose entries are single colors or ranges, so one template can dress two characters
+           differently. `Equip Robe 1701-1754` gives a hue anywhere in that band, and
+           `Equip Sandals 1940, 1965, 1109, 1150-1154` picks one of the four entries with equal
+           odds, then a value inside it when that entry is a range. EquipFromTemplate() makes the
+           pick per item on every call, and skips and logs a color it cannot read.
+09-13-2026 Turley:
+    Fixed: The tip window showed the name of the file the tip came from instead of what was
+           written in it, and before that showed nothing at all.
+09-13-2026 AsYlum, Turley:
+    Fixed: the shard could wedge when uo::SaveWorldState() was called again while the previous
+           save was still finishing - two scripts saving in the same pass is enough.
+    Added: pol.cfg WorldSaveThreads (default 0) sets how many threads a world save uses; 0 picks
+           a number from the cpus the server is allowed to use, which inside a container is not
+           what the machine has.
+    Added: pol.cfg LogWorldSaveDetails (default 0) logs where a save spent its time and what each
+           data file received.
+  Removed: objects.txt, written empty and read back empty since the world was split into the files
+           that replaced it.
+ Improved: world save speed - a large shard that used to freeze for seconds while it saved now
+           freezes for a fraction of one, and no single big data file decides how long that is.
+     Note: the data files hold the same data, but the elements inside storage.txt, items.txt,
+           multis.txt, datastore.txt, pcs.txt, npcs.txt and the equip files are no longer written
+           in a fixed order - two saves of an unchanged world can differ in block order.
+09-08-2026 Nando:
+  Changed: Runtime script errors now report the eScript call stack, each frame naming its source
+           file and line where the script was compiled with debug information, instead of a
+           program counter alone. Covers the no-rule operator report and the VM's fatal errors
+           in pol.log, and the wrong-parameter and "script can't be blocked" messages in
+           debug.log.
+    Fixed: "Return without GOSUB!" went to stderr only, so a shard run as a service never saw
+           it. It goes to pol.log now.
+09-05-2026 Nando:
+    Added: The compiler warns when both operands of an operator are literals and no rule exists
+           for the pair, so the ones that can be seen at build time are reported before the shard
+           runs at all.
+  Changed: `+` with a String on either side concatenates and spells the Boolean "true" or
+           "false", so `"abc" + true` stays "abctrue" and `true + "abc"` is now "trueabc"
+           instead of evaluating to `true` and dropping the string.
+    Fixed: An arithmetic or bitwise operator applied to an operand pair that neither type had a
+           rule for returned the left operand unchanged, silently. `2 + true` was 2 and
+           `true + 2` was true, so the answer depended on which side a value was written on, and
+           `2 + error{...}` was 2 - addition destroyed the error. Every such pair now produces an
+           error naming the operator and both types, and the first one in a script is written to
+           pol.log with the script and PC.
+    Fixed: A Boolean now counts as 1 or 0 in arithmetic, as it does in C, Python and JavaScript,
+           so `2 + true`, `true + 2` and `true + true` are 3, 3 and 2. `-true` is -1 and `~true`
+           is -2, where they were an uninitialized value and `true` itself.
+    Fixed: An eScript expression built from constants could compute a different answer than
+           the same expression written through variables: the compiler folded it with
+           arithmetic of its own instead of the arithmetic the VM runs. Folding now applies
+           the VM's own operators, so the two cannot disagree. This affected every comparison
+           mixing an Integer with a Real, and every operator on Booleans.
+    Fixed: `(-2147483647-1) / -1` and the matching modulus crashed ecompile outright, and
+           evaluating them at runtime killed the running script with no message on Windows.
+           Integer arithmetic is now defined in every case: overflow wraps, INT_MIN / -1 is
+           INT_MIN, INT_MIN % -1 is 0, and shift counts are taken modulo 32. These are the
+           answers the VM has always given on x86, so no working script changes.
+    Fixed: Comparing an Integer to a Real applied the documented tolerance of 0.00000001 only
+           when the Real was on the left, so `2 == 2.000000001` and `2.000000001 == 2`
+           disagreed. The tolerance now applies whichever side the Real is on, and `<`
+           excludes the band that `==` accepts, so `==`, `<`, `<=`, `>` and `>=` can no longer
+           contradict one another. Previously `2.0 == 2.000000001` was true while
+           `2.0 >= 2.000000001` was false.
+    Fixed: `<`, `<=`, `>` and `>=` on Booleans compared the addresses of the two objects
+           rather than their values, so `true < true` was as likely to be 1 as 0. false now
+           orders below true, and below any other value that is true.
+09-05-2026 Turley:
+    Fixed: inconsistency of ghost speech
+    Fixed: client.clientinfo it was partially garbage
+    Fixed: a one byte packet (0xFA) disconnected the client on some platforms
+09-05-2026 Ins:
+    Fixed: a client was left with a clear sky, or the wrong light level, after several
+           ordinary events: logging in, reconnecting, its own resync request, dying, being
+           resurrected, having its graphic, colour or facing set from a script, a gargoyle
+           toggling flight, and a boat carrying it between realms. Each of those resends
+           the character's position or a season packet, and the client stops drawing
+           weather when it gets either. Nothing sent it again, so the sky stayed wrong
+           until the character crossed into another weather region, teleported, or the
+           weather changed on its own.
+    Fixed: a character that logged in while dead came back in the wrong season once it
+           was resurrected. A season sent while the character is dead does not stick,
+           so the one login sent was gone, and resurrection sent no other.
+    Fixed: after a season packet the light level was only restored for weather regions
+           that carry a LightOverride. Everywhere else, and for a character holding a
+           light override of its own, the client kept whatever the packet had reset it to.
+    Fixed: a light override expiring inside a weather region that carries a LightOverride
+           never restored the region's level - the client stayed on the expired level
+           until it left the region. Both the timed expiry and uo::SetRegionLightLevel()
+           were affected.
+    Fixed: a character logging into a light region whose level is 0 was never sent a light
+           level at all, on the assumption that a fresh client already shows 0.
+  Changed: chr.setseason() and uo::SendOverallSeason() still leave resending the light
+           and weather to the script, as documented, but no longer leave the core
+           recording a light level and weather region that the client no longer has - so
+           the next weather or region change repairs a client whose script did not.
+  Changed: chr.facing :=, chr.setfacing() and npc::Face() no longer resend the
+           character's position to itself, or its movement to onlookers, when the facing
+           did not actually change. A script using a same-direction turn as a resync
+           nudge no longer gets one: uo::UpdateMobile() redraws a mobile for its
+           onlookers without a position packet, and MoveObjectToLocation() to the
+           character's own position resynchronises the character itself.
+     Note: a client older than 7.0.9.0 aboard a boat is sent its position on every step,
+           not only when the boat crosses realms, and only the crossing repaints. Those
+           clients still lose the weather while sailing within one realm. The repaint
+           belongs in do_tellmoves, where it would cost a weather packet per step, and
+           wants testing against a real client first.
+09-05-2026 Ins:
+    Fixed: an AOS tooltip with more than 65535 characters of text could shut the shard
+           down, since the length was narrowed to 16 bits before the range check. A
+           script can set a name that long, so it was script-reachable.
+09-03-2026 AsYlum:
+    Fixed: uo::Distance() returned 65535 for the contents of a container opened with
+           uo::SendOpenSpecialContainer(), a bank box for instance. It is 0 again.
+    Fixed: uo::DistanceEuclidean() ignored realms, so two objects in different realms
+           measured as if they stood in the same one, and one standing nowhere measured
+           from (0,0). It now answers as uo::Distance() does, 65535 when there is nothing
+           to measure between the two.
+    Fixed: both reported an item held on a cursor as impossibly far from the character
+           holding it.
+    Fixed: uo::GetRegionName() crashed the server when handed an object standing in no
+           realm - one in a storage area, on a cursor, or a worn container. It returns an
+           error now.
+08-23-2026 AsYlum:
+    Fixed: uo::Accessible() returned 0 for the contents of a container opened with
+           uo::SendOpenSpecialContainer(), a bank box for instance.
+08-22-2026 AsYlum:
+    Added: PolCore().log_memory_usage( sections := uninit ), PolCore().log_script_memory()
+           and PolCore().log_script_variables( script ), the memory reports that used to be
+           PolCore().internal(2), (5) and (6). sections is an optional array of section names
+           ("objects", "scripts", "realms", ...) limiting what is measured, so a report can
+           skip the parts you are not chasing - walking every object in the world and every
+           zone of every realm is the expensive part, and the server is stopped throughout.
+           The Performance Guide lists what each section covers and costs. The old selectors
+           PolCore().internal(2), (5) and (6) have been removed.
+  Changed: the two per-script memory reports now write one timestamped file per call under
+           log/memory/ (scripts-YYYYMMDD-HHMMSS.log and vars-<script>-YYYYMMDD-HHMMSS.log)
+           instead of appending to log/memoryusagescripts.log and log/scriptmemory.log. A
+           single snapshot of either runs to megabytes on a busy shard, so the old files
+           grew unusable within a day. log/memoryusage.log still accumulates one line per
+           snapshot, since it is a time series meant to be graphed; columns outside the
+           requested sections are written empty rather than dropped, because its header is
+           written once and has to keep describing the file - so an empty field means "not
+           measured", which is not the same as a measured zero.
+  Changed: PolCore().log_script_memory() ends its report with a totals line - "<n> scripts,
+           <n> bytes; <n> cached programs, <n> bytes". The per-script lines above it add up
+           to neither figure: the script total also covers the scheduler queues and the pid
+           list, and the cached-program store is not itemized at all, so summing the report
+           understated both.
+  Changed: the memory reports do less redundant work, which matters because they block the
+           server while they run. The object walk no longer counts the object hash in a
+           separate pass over it, and the per-script report measures each script once rather
+           than twice. The reported numbers are unchanged.
+    Fixed: PolCore().log_script_variables() reported each local variable's name next to a
+           different local's type and size, so the breakdown was misleading rather than just
+           coarse. The debugger's stacktrace command had the same fault.
+    Fixed: PolCore().log_script_variables() stopped at the first instance whose debug info
+           could not be loaded instead of skipping just that one, and never looked at scripts
+           held by the debugger.
+    Fixed: SizeOf() on a class instance that refers to itself - directly, or around a longer
+           loop - recursed until the stack overflowed and took the server down.
+    Fixed: memory estimates were too low for packets, for compiled scripts (the bytecode and
+           symbol pool were not counted at all) and for regular expressions.
+    Fixed: memory estimates counted every string of a compiled script's debug data twice - the
+           global and local variable names and the source filenames - and did the same for the
+           element names of an array and for the keys of the script storage index, while missing
+           the names of a script's exported and debug functions altogether.
+08-18-2026 Nando:
+    Added: The core now names a thread it depends on that has stopped, or that is still
+           running but no longer getting anywhere. Each thread that reports in publishes
+           when it expects to be back - the sleep it is about to take, plus 30 seconds - so
+           it is judged against its own schedule. When all of them are late at once the core
+           says so once and names the thread holding the world lock, instead of blaming each
+           in turn.
+  Changed: The thread status report gives the number of threads being watched and names any
+           that have stopped or are late.
+  Removed: The "No clock movement in 30 seconds" check. Its deadline was shared between four
+           threads, so any one of them still running kept it fresh for the rest, and a
+           stopped thread among live ones stayed invisible. The checks above replace it.
+08-16-2026 Nando:
+  Changed: when a C++ exception ends a script, the log now carries the eScript call
+           stack and the C++ call stack of the throw, instead of only the message and
+           the program counter. Both are innermost-first, and either is omitted if it
+           could not be collected.
+  Changed: an exception that kills a thread is reported the same way, with the thread's
+           name, the exception type and the stack of the throw. These reports go to
+           pol.log as well as the console; before, they only ever reached the console.
+  Changed: the thread status report - printed when the server's clock has not moved for
+           30 seconds, and by the [threadstatus] console command - now goes to pol.log
+           as well as the console, together with the "No clock movement in 30 seconds"
+           line that precedes it. Before, both only ever reached the console, so a
+           server started as a service, or with its output redirected, had no way to
+           recover the report afterwards.
+  Changed: that report lists the connected clients only if it can take the world lock
+           within half a second, and prints "Clients: (world lock held for 500ms, list
+           not read)" instead when it cannot. It previously read that list with no lock
+           at all, which risked crashing a server that was already in trouble.
+  Changed: a task failing in one of the core's worker pools no longer forces a crash
+           dump - a minidump file on Windows, a stack dump of every thread in the
+           process elsewhere. The failure is logged with the stack of the throw instead.
+           The whole-process dump is still available for a server that has stopped
+           responding, through pol.cfg ThreadStacktracesWhenStuck.
+  Changed: on Linux, a crash report and the per-thread stack dumps now name the script
+           the thread was last running, and the tid holding the world lock. Whether the
+           faulting thread held that lock decides how the rest of the report reads.
+           Windows crash reports have carried the script for some time.
+  Changed: a crash report writes out the thread, script and lock lines before it walks
+           the stack. Collecting a stack allocates, so a crash caused by a corrupted
+           heap used to die inside that walk having printed nothing at all.
+  Changed: an assertion failure now logs the script that was running, on every platform.
+08-16-2026 AsYlum:
+  Changed: the default system message text color is now 946 (was 1000).
+08-15-2026 Turley:
+    Fixed: polcore.memory_usage was always 0 on macOS
+08-15-2026 Nando:
+    Fixed: the server could hang on shutdown with a character still in combat. Clearing
+           its list of attackers relied on each attacker removing its own entry, which is
+           skipped once a character has left the world, so the loop never ended.
+    Fixed: a destroyed character now leaves its opponent's list of attackers as it is
+           destroyed, the way a destroyed item already did, instead of on its way out of
+           memory when it can no longer be found in that list.
+    Fixed: packet.GetString, packet.GetUnicodeString and packet.GetUnicodeStringFlipped
+           refused a zero-length read at the end of a packet with "Offset too high".
+           Reading no characters touches no byte, so it now returns an empty string;
+           only an offset past the end of the packet is still an error.
+08-14-2026 Nando:
+  Changed: pol.cfg LoginServerDisconnectUnknownPkts now defaults to 1 (was 0).
+           During the login phase, a connection that sends an unknown or non-allowed
+           message type is dropped. With the old default the core logged the type and
+           went back to reading the next byte as a fresh message type, so a peer sending
+           a block of arbitrary bytes had every one of them treated as a new message -
+           and any byte landing on an allowed type entered its handler with whatever
+           followed as the packet body.
+           Set it to 0 to restore the old behaviour, which is only needed if a client or
+           tool of yours legitimately sends message types the core does not know before
+           a character is attached.
+08-14-2026 Turley:
+    Fixed: leak when a character creation was refused
+    Fixed: item.hasexistingstack returns now uninit when no item was found
+    Fixed: splitting part of a force-stacked unstackable stack destroyed the remainder, item.splitstackat and item.splitstackinto now leave it behind
+    Fixed: an intrinsic NPC weapon took its string members (hitscript, name), which changed them for every mobile armed with it
+    Fixed: an intrinsic NPC shield took every member it was given, which changed it for every mobile carrying it
+    Fixed: multiple subscript assignment (a[x,y] := v) crashed on arrays and dicts and was silently ignored on other types, now returns an error
+    Fixed: uo::AssignRectToWeatherRegion was wrongly defined in the em file thus never usable.
+08-10-2026 Nando:
+  Changed: item.x, item.y and item.z on an equipped item now report where its wearer is
+           standing, and follow that character as they move. They used to report the
+           coordinates the wearer happened to be standing on at the moment the item was
+           equipped, frozen from then on - so a worn sword reported where you put it on
+           rather than where you are. The saved X/Y/Z for equipped items changes to
+           match; nothing reads it back, because equipping recomputes the position when
+           the world is loaded.
+  Changed: item.realm now answers with the realm the item can be reached in, rather than
+           with a copy of its holder's realm kept on the item itself. An item in a
+           container, worn, or on a cursor answers exactly as before - the realm of
+           whatever ultimately holds it. What changes is an item that is in no realm
+           at all: one filed in a storage area used to answer "britannia", a value
+           invented when it was created and never meaningful, and now returns an
+           error. The same applies to uo::CheckLineOfSight(), uo::CheckLosAt(),
+           uo::PlayMovingEffect(), uo::PlayMovingEffectEx() and
+           cliloc::PrintTextAbovePrivate() when handed such an object; passing one an
+           item held by a character is unaffected.
+  Changed: uo::ListMobilesInLineOfSight() called on an item a character is carrying or
+           wearing now looks out from that character. It previously looked out from the
+           character's equipment as if that were a separate object standing in the same
+           spot, so the character was reported as being within its own line of sight, and
+           its ability to see past obstacles was not taken into account.
+  Changed: item.multi now returns an error for an item that has no place of its own in
+           the world - one in a container, worn, on a cursor, or in a storage area.
+           It used to look up whichever multi stood at the item's stored coordinates,
+           which for a contained item are its column and row in the container gump, so
+           the answer depended on whether anything happened to be built near the corner
+           of the map. Scripts testing "if ( item.multi )" or reading item.multi.serial
+           are unaffected; only a comparison against 0 changes. To ask which multi an
+           item is really inside, walk up .container first.
+  Changed: map.insertpin() and map.appendpin() now check the pin against the area the map
+           covers, given by its xwest, ynorth, xeast and ysouth bounds. They used to check
+           it against whichever realm the map was being carried in, which asks a different
+           question - a map depicts a region rather than standing in one - so the same pin
+           was accepted or refused depending on who happened to be holding the map, and a
+           map kept in a storage area was not checked at all. A map whose bounds have no
+           extent yet still accepts any pin, so pins may be placed before the bounds are.
+           Pins already saved are untouched, and pins a player places through the client
+           were always checked against the map gump instead.
+    Fixed: The items death leaves in a dead character's backpack - newbie, no-drop and
+           insured ones - came back in reverse order, because the whole pack was emptied
+           and those items were then put back one at a time. They are no longer taken out
+           of it at all, so they keep the order and the container slot they already had.
+    Fixed: A container opened with uo::SendOpenSpecialContainer(), a bank box for instance,
+           stayed reachable after the character was moved by anything other than walking. A
+           gate, a teleport spell, being carried by a boat, a step taken while editing a
+           house and logging back in all left it open and usable from wherever the character
+           ended up - including from another realm, since such a container is also granted
+           line of sight - until they took a single walking step. It now stops being
+           reachable whenever the character's position changes, which is what the core
+           always intended.
+    Fixed: An item removed from a container that stands nowhere - a bank box opened with
+           uo::SendOpenSpecialContainer(), a vendor's stock, a secure trade window - was
+           not announced to the clients being shown it, so a destroyed item stayed drawn
+           in the window. Everyone shown the container is now told, including when the
+           container itself stands in the world but was shown to a character too far
+           away to see it.
+    Fixed: uo::SendOpenSpecialContainer() moved the container onto the character, so that
+           the checks made when a client reaches for it would measure a distance of zero. A
+           container standing in the world was silently dragged to the player's feet while
+           still recorded in the map region it came from, and one filed in a storage area
+           was given coordinates it has no business having. It is no longer moved: having
+           been shown it is what puts it within reach, which is how line of sight has
+           always treated these containers. uo::SendBuyWindow() did the same to the two
+           containers behind a vendor window, and the secure trade window to its own, so
+           item.x, item.y and item.realm read on any of them now report that it is nowhere
+           rather than repeating where its owner stands.
+08-10-2026 Nando:
+    Added: polsys::CheckItemIntegrity(), which checks that every item agrees with whatever
+           is holding it - the container, corpse layer, storage area, cursor or world zone
+           an item says it is in must be the one that actually lists it, and the other way
+           round. Disagreements are written to the log; the check changes nothing. Returns
+           a struct with "checks" and "violations" counts. The .integ text command now runs
+           the same check and reports both numbers.
+    Added: corpse.equipped_items, the items a corpse is shown wearing, in layer order. This
+           is the same set the client is sent, so a script and a player looking at the corpse
+           see the same thing.
+  Changed: An EquipScript now sees item.layer as 0 for the item it is asked about, until
+           the item is actually worn. uo::EquipItem and the world load used to set the
+           layer before running the script, while the client's own equip and re-equip
+           paths never did, so all four behave the same way now. A script that needs the
+           layer an item would be worn on should read item.tile_layer.
+  Changed: An item that is not being worn no longer reports a layer, and no longer saves
+           one. It could pick one up and keep it two ways: an item that could not be worn
+           while the world was being read went into the backpack still reporting the
+           layer it had failed to reach, and uo::CreateItemCopyAtLocation on an equipped
+           item gave the copy the original's layer.
+  Changed: A corpse now shows what its owner was wearing when it died and has kept on it
+           since. Taking one of those items off the corpse ends that, so putting it back
+           leaves it as ordinary loot instead of dressing the corpse again. Moving an item
+           around inside the corpse's own window is unchanged - it stays on its layer.
+    Fixed: The character race changer could shut the shard down when a client sent a hair
+           or beard id that the core accepts but the shard's tiledata does not have.
+    Fixed: A worn item whose EquipScript refused it while the world was being read shut
+           the server down during startup, so the shard could not start at all. The item
+           now goes into the wearer's backpack, which is what already happened to any
+           other item that could not be worn.
+    Fixed: uo::EquipItem shut the shard down when the item's own EquipScript made the
+           item unequippable while it ran. It returns an error now.
+    Fixed: uo::MoveItemToContainer could destroy an item that was still listed in the
+           container it came from, which could crash the server some time afterwards.
+           The move is refused instead.
+    Fixed: A house component moved out of the house, into a container or onto a
+           character, stayed on the house's component list, so destroying the house
+           destroyed the item wherever it had ended up by then.
+    Fixed: An item could be registered as a traveller of the boat it is a component of
+           (uo::MoveItem with MOVEITEM_IGNOREMOVABLE, boat.RegisterItemWithBoat). The
+           boat then moved it twice on every step, and listed it twice after a restart.
+    Fixed: Dropping an item while a different one was on the cursor sent no reply at all,
+           so the client kept the dropped item stuck to the cursor.
+    Fixed: uo::DestroyItem on an item held on a cursor left the character still holding
+           it, and unable to pick anything else up.
+    Fixed: An equipped item refused by uo::MoveItemToSecureTradeWin went into the owner's
+           backpack instead of back onto the layer it was worn on.
+    Fixed: A corpse showed none of the equipment it was wearing after a server restart.
+           The items were still in it - double-clicking the corpse showed them - they
+           just were not drawn on it.
+    Fixed: A corpse held on to every item it had ever shown as equipment, so those items
+           could not be freed until the corpse itself decayed, even long after they had
+           been looted and destroyed.
+    Fixed: Container slots (UseContainerSlots) were never usable. The slot an item was
+           given was not saved, so every arrangement collapsed onto slot 0 on the next
+           restart while the client was still being told about it; the search for a free
+           slot only looked at the first item in the container, so it handed out slots
+           that were already taken; and a container with every slot full still answered
+           that it had room, which made every "no free slots" message unreachable. Items
+           now keep their slot across a restart (a SlotIndex line, written only for items
+           that have one, so worlds from shards not using slots are unchanged), a free
+           slot is one no item occupies, and a full container is refused.
+    Fixed: Splitting part of a stack out of a container gave the slot to the part being
+           picked up rather than to the part left behind.
+    Fixed: An item moved off a boat stayed listed as travelling with it, so players near
+           the boat were still told about the item wherever it had gone - including places
+           they could not otherwise see. The listing was corrected the next time the boat
+           moved, which is why the effect was brief and only visible to clients using the
+           newer boat packet.
+    Fixed: Destroying a piece of equipment a character was wearing left their status window
+           showing the old weight. Items destroyed out of a container were already refreshed;
+           worn ones were not, and where a refresh was sent it went out before the item had
+           gone, so it repeated the weight it was meant to correct.
+    Fixed: CreateItemAtLocation and CreateItemCopyAtLocation returned an item that was not
+           at the requested location if the item's create script had moved it in the
+           meantime. An item moved elsewhere in the world stayed where the script put it,
+           and one put into a container was pulled back out to whatever coordinates the
+           container had given it, usually near the corner of the map. The requested
+           location now wins in every case.
+08-08-2026 Kevin:
+    Fixed: Custom houses customizable components are no longer limited by a single packet, increasing the number of components allowed.
+08-07-2026 Turley:
+    Fixed: AuxConnection: transmit() didnt guarantee that the order was kept.
+    Fixed: Datastore loading once the version overflows
+08-06-2026 Turley:
+    Fixed: every mobile read as criminal for the first hundredth of a second after the shard went active, a cleared criminal timer was compared against a polclock that starts at zero
+08-05-2026 Turley:
+    Fixed: map pins from a client were bounded against the map's world area instead of its gump size, refusing valid pins on a map smaller than its gump and accepting pins outside a map larger than it
+    Fixed: using a map whose gump or whose world area is empty on either axis divided by zero while converting its pins, such a map is not sent to the client anymore
+    Fixed: Spellbook.addspell()/hasspell()/removespell() accepted a spellid of another school or past the 64 spells a book holds, wrapping it onto a spell of its own school
+    Fixed: uo::GetSpellDifficulty/StartSpellEffect/ConsumeReagents/SpeakPowerWords and vitals::ConsumeMana read out-of-bounds for a spellid one past the highest defined spell
+    Fixed: uo::ConsumeReagents consumed the reagents it had already found when a later one was missing
+08-03-2026 Turley:
+    Fixed: several ways to crash the shard in CustomHouses
+    Fixed: the wrong revision was send after erase and clear
+  Changed: syshook CloseCustomHouse now also gets called when the client commits, if no misc/customhousecommit.src exists
+08-02-2026 Turley:
+    Fixed: PacketHook with SubCommandOffset where the packet was too short, its now handled by the parent hook or default handler.
+    Fixed: several out-of-bounds reads in packet scriptobjects
+    Fixed: an outgoing PacketHook setting an encoded length larger than the packet buffer shut the server down, its sent with the buffer size now and logged.
+08-01-2026 Turley:
+    Fixed: XMLNode.AppendXMLNode/AppendXMLText/SetXMLAttribute/RemoveXMLAttribute crashed when an invalid node was used. They return now the error "Node is not an element"
+    Fixed: XMLFile.RemoveXMLNode and XMLNode.RemoveXMLNode never removed anything when a node
+           object was passed, they always returned the error "Failed to find node".
+    Fixed: BinaryFile could not be used anymore after a read had failed, eg after reading past the end of the file.
+           Seek() and Size() work again in that case, making it possible to restore the state.
+07-31-2026 Turley:
+    Fixed: uo::MoveItemToSecureTradeWin could crash if the item was not accepted for the trade eg due to CanTrade hook
+    Fixed: uo::PrintTextAbovePrivate ignored journal_print for texts containing UTF-8 characters
+07-30-2026 Turley:
+    Added: itemdesc property Attackable 1/0 (default 0) makes an item a valid combat target. Needs client version 7.x.
+           It can be engaged like a mobile (attack packet or doubleclick while in warmode), takes
+           damage against its HP/MaxHP a swing always hits.
+           A ControlScript (when enabled) receives SYSEVENT_DAMAGED, SYSEVENT_ENGAGED, SYSEVENT_DISENGAGED and SYSEVENT_OPPONENT_MOVED like an npc does.
+           uo::ListHostiles, Character.attack_once
+           and vitals::ApplyDamage/ApplyRawDamage accept now attackable items as well.
+           Without a ControlScript the item is destroyed once its hp reach 0, otherwise its up to the script.
+           Only items lying toplevel in the world are attackable: picking an item up, moving
+           it into a container, equipping it or moving it to another realm disengages every
+           opponent attacking it.
+           Attackable items do not stack.
+07-28-2026 Nando:
+  Changed: Hostnames are now resolved with getaddrinfo instead of gethostbyname. On a host
+           with several addresses, the one picked for SERVERS.CFG's --ip-- and --lan-- can
+           differ from before: the addresses now come in the order the system prefers for
+           reaching the outside world instead of in adapter order, so a machine with
+           virtual adapters (Hyper-V, WSL, VPN) usually gets its real network address
+           where it got a virtual one before. A SERVERS.CFG entry whose IP is a hostname
+           that does not resolve is now also reported at startup on Windows, not just on
+           Linux. What clients receive is unchanged, that address has always been resolved
+           again for each server list.
+07-28-2026 Ins:
+    Fixed: the AOS tooltip inserted the ServSpecOpt title separators for title parts that
+           are not set, skipped TitleRaceSeparator unless a title_suffix was set, and
+           skipped TitleGuildSeparator unless a title_suffix or title_race was set. It now
+           builds the title with the same code as the paperdoll. Output with the default
+           separators is unchanged.
+07-27-2026 Nando:
+    Fixed: Logging in was slow, and got slower the more players were logging in at the
+           same time. A UO listener waited on each client still on the login server one
+           after another, and accepted only one new connection per pass, so every client
+           waited for all the others to be checked first. A listener now waits on all of
+           them at once and accepts every connection already queued. Measured on
+           loopback with 75 clients on the login server: a login packet went from 247ms
+           to 0.8ms, and admitting 75 connections went from 28.7 to 0.8 seconds. This is
+           most visible right after a restart, when many players reconnect at once.
+  Removed: pol.cfg LoginServerSelectTimeout. It bounded a wait the login server paid
+           once per waiting client, which no longer happens. Leaving the setting in
+           pol.cfg is harmless, it is simply ignored.
+    Added: pol.cfg StalledPeerTimeout (seconds, default 60) sets how long a peer may
+           accept no data at all before the core closes the connection. It applies to
+           both places that wait one out: aux service / os::OpenConnection() transmits
+           and web pages being written by a script. Any progress restarts the countdown,
+           so a slow peer is never dropped, only one that has stopped receiving; the
+           minimum is 1 second, and the value is re-read on configuration reload.
+07-26-2026 Nando:
+    Fixed: A peer that stopped reading could stall an aux connection for the OS TCP
+           timeout (minutes). Aux service and os::OpenConnection() sockets were blocking,
+           so a transmit to such a peer sat inside send() and held back every other
+           transmit queued on that connection. These sockets are now non-blocking and a
+           transmit gives up after 60 seconds without progress, closing the connection
+           and signaling the script as usual. The 60 seconds only count while the peer
+           accepts nothing at all, so slow consumers are unaffected.
+    Fixed: An HTTP client that stopped reading could freeze the entire shard. Webserver
+           connections were blocking, so a page script writing more than fits in the
+           socket buffer sat inside send() while holding the world lock, stopping every
+           script on the shard until the client resumed reading or the OS TCP timeout
+           expired. Webserver connections are now non-blocking: a page script whose write
+           does not fit sleeps and resumes it instead of blocking, and a client that
+           accepts nothing for 60 seconds is disconnected.
+07-25-2026 Turley:
+    Fixed: it was not possible to add/remove houseparts with negative offset due to changes from 07-24.
+07-25-2026 Ins:
+    Added: ServSpecOpt TitlePrefixSeparator, TitleSuffixSeparator, TitleRaceSeparator and TitleGuildSeparator configure the separators the core inserts around the parts of a mobile's displayed title (paperdoll and AOS tooltip): title_prefix|name|title_suffix, plus before (race) and [guild]. Each defaults to a single space, preserving the previous behavior; set empty to let the title strings supply their own separators.
+07-24-2026 Turley:
+    Added: customhouse methods addhousepart and erasehousepart accept now also a single argument array of struct{graphic,xoffset,yoffset,z} to add/erase multiple parts at once
+07-22-2026 Nando:
+    Fixed: uoconvert's 'map' command failed to convert several UOP maps. Its UOP size
+           estimator dropped a block from the final chunk, aborting on maps whose block
+           count isn't a multiple of 4096 (Ilshenar/map2, Tokuno/map4); and it didn't
+           tolerate the extra trailing padding block some clients add, which broke map0/
+           map1 dimension auto-detection. Both are fixed; all standard maps (0-5) now
+           convert from both .mul and UOP.
+07-22-2026 Ins:
+    Fixed: ShortCircuit jump optimization left an uninitialized value on the stack when a
+           nested chain such as ( a && b ) || ( c && d ) was assigned via a variable
+           declaration-with-initializer ( var x := ... ). The optimizer skipped past an
+           opposite-type logical jump that pops on fall-through, corrupting the following
+           stack-addressed assignment. Recompilation is needed.
+07-21-2026 Turley:
+    Fixed: ShortCircuit optimizations created wrong instructions in certain situations.
+           Since the bug is in codegen recompilation is needed.
+07-18-2026 Nando:
+  Changed: uoconvert's map conversion is substantially faster. The 'map' and 'maptile'
+           commands now build their output files in memory (writing each once instead of
+           re-reading and rewriting blocks per change), compute the smoothed terrain for
+           the whole realm a single time instead of re-deriving it per tile, filter each
+           block's statics once instead of rescanning them for every tile, and process
+           the map's solid blocks in parallel across CPU cores. A new optional threads=
+           argument sets the worker count (threads=0, the default, uses all available
+           cores; threads=1 forces the old single-threaded behavior). The generated realm
+           files are byte-for-byte identical to previous versions; on a typical multi-core
+           machine a full 7168x4096 realm conversion drops from tens of seconds to a few.
+07-13-2026 Nando:
+    Fixed: uoconvert's maptile.dat block index used a truncating (floor) shift instead
+           of a rounded-up (ceil) block count, so realms whose width or height isn't a
+           multiple of 64 (Tokuno, 1448x1448, among the standard maps) had their
+           easternmost/southernmost partial tile-block aliased onto the start of the
+           next block row, silently overwriting it. This corrupted landtile/z lookups
+           (Realm::groundheight, GetMapInfo, findmarker/counttiles) along a ~40-tile
+           strip; movement/walkability were unaffected. maptile.dat's layout changes
+           for affected realms, so RealmDescriptor::VERSION is bumped 1->2, requiring
+           all realms to be reconverted.
+    Fixed: Data race on the socket handle between an aux connection's reader thread
+           and deferred transmit() tasks (os::OpenConnection / aux services): a
+           transmit racing the connection close could act on an already-closed
+           socket handle.
+  Changed: With WebServerLocalOnly=1 (the default), the webserver now binds to
+           127.0.0.1 instead of all interfaces, so the port is no longer reachable
+           (or even visible) from other machines. Set WebServerLocalOnly=0 to allow
+           remote connections, as before.
+07-05-2026 Nando:
+    Fixed: On macOS, sockets could lose data that arrived just before the peer closed
+           the connection (poll() reports POLLHUP eagerly there; the buffered data is
+           now drained before the connection is treated as closed). Affected e.g.
+           os::OpenConnection() clients talking to servers that close after responding.
+  Changed: os::OpenConnection() now resolves hostnames (e.g. "shard.example.com"), not
+           only numeric IP addresses. Unresolvable names fail immediately (previously
+           they silently connected to 255.255.255.255) and unreachable hosts give up
+           after the new connect_timeout_ms parameter (default 10000 ms; 0 restores the
+           old behavior of blocking a worker thread for the OS default of a minute or
+           more).
+    Fixed: Connections read line-by-line (aux services, webserver, remote debugger)
+           could be kept open forever by a peer streaming data without line breaks:
+           receive timeouts now only reset when usable data arrives, and line buffers
+           without a configured maximum are capped at 16 MB.
+  Changed: With DebugLocalOnly=1 (the default), the DebugPort listener now binds to
+           127.0.0.1 instead of all interfaces, so the port is no longer reachable
+           (or even visible) from other machines. Set DebugLocalOnly=0 to allow
+           remote debugger connections, as before.
+  Changed: The "local only" peer checks (DebugLocalOnly, WebServerLocalOnly) now
+           accept connections from any 127.0.0.0/8 loopback address instead of
+           only exactly 127.0.0.1.
+07-04-2026 Nando:
+    Fixed: Webserver performance: Nagle's algorithm is now disabled for HTTP connections,
+           responses are sent in single network operations with Content-Length and
+           Connection headers, and file transfers use a larger buffer.
+    Fixed: Webserver: data race when config/www.cfg was reloaded while requests were
+           being served, transient accept() errors no longer terminate the webserver
+           thread, error pages no longer reflect unescaped request data (XSS), and
+           sending to a stalled peer no longer busy-loops the CPU.
+  Changed: Webserver only accepts GET requests (405 otherwise) and limits requests to
+           64 header lines read within 10 seconds.
+  Changed: Webserver: the built-in MIME type list (used when config/www.cfg does not
+           exist) now also covers css, json, svg, txt, webp, woff2 and wasm.
+05-31-2026 Turley:
+    Fixed: When sending classes/functionobjects to the same script but different instance the wrong globals where used
+05-25-2026 Turley:
+    Fixed: Memoryleak when storing classes or functionobjects as global variable
+  Changed: When sending classes/functionobjects to another script its no longer valid to access global variables when the sending script is destroyed before the call.
+           The calling script will stop with an error.
+           Original feature description check 08-08-2024
+05-23-2026 Kevin:
+    Added: New module function party::ListParties()
+05-10-2026 Turley:
+    Fixed: Healthbar updates of other mobs if the hp is greater then 0xffff
+05-10-2026 AsYlum:
+    Fixed: NPCs with intrinsic AR had their ColdResistCap silently overwritten
+           with EnergyResistCap whenever any resist/damage/cap mod was changed.
+04-22-2026 Turley:
+    Fixed: Statmsg pkt (0x11) was send way to often
+    Fixed: In case of a load error print the starting line number of the element
+03-29-2026 Turley:
+  Changed: for sql connection mariadb connector is now used, since its compatible nothing changes except that the core nolonger needs mysql as external dependency.
+03-15-2026 Turley:
+    Added: uo::DisplayDialogGump(chr_or_array, layout, textlines, x:=0, y:=0, flags:=0, gumpid:=0 )
+           non-blocking version of uo::SendDialogGump(), instead of blocking the script until the client interacts with the gump it returns immediately.
+           Sends event SYSEVENT_GUMP_RESPONSE{type=0x20000, source=chrref, response=0/IntHash} once the client reacted.
+           Where the response member has the same structure/logic as the return value of uo::SendDialogGump().
+           First param can be a single character reference or an array of character references to send the same gump to multiple clients.
+  Changed: uo::CloseGump(chr_or_array, gumpid, response:=0)
+           First param can now be a single character reference or an array of character references to close the same gump for multiple clients.
+03-09-2026 Kevin:
+    Fixed: Passing a boat item descriptor struct which contains an `AlternateMultiID` member to
+           `CreateMultiAtLocation` now works correctly.
+03-07-2026 Turley:
+    Fixed: configuration file reading failed in very rare cases due to missing thread-safety
+02-22-2026 Turley:
+    Fixed: uoconvert showed wrong coordinates in the error msgs when too many static items exist in a block
 -- POL100.2.0 --
+02-16-2026 Turley:
+     Note: Pol 100.2.0 is now officially released
+01-18-2026 Turley:
+    Fixed: ClassInstance memory estimate
+01-17-2026 Kukkino:
+  Changed: FunctionReference no longer includes full program in its memory estimate.
+01-10-2026 Turley:
+    Fixed: class method calls which have a known name, name of an existing obj method, now work
+    Fixed: now also if the method has parameters
+01-10-2026 Turley:
+    Fixed: dynamic floor-like objects (height of 0) now block LOS like they do if they where static
+01-07-2026 Turley:
+    Fixed: Since the switch to the new compiler .lst files had no sourcefile/sourceline infos, these are now again produced
+01-04-2026 Turley:
+    Fixed: cfgmod::GetConfigInt overflow issue, now returns Error("Integer overflow error")
+12-31-2025 Kukkino:
+    Fixed: Changing warmode no longer sends 0x77 packet (Update Player) packet to clients in range who cannot see the mobile (ex. when the character changing warmode is hidden).
+12-15-2025 Kevin:
+    Fixed: Parsing issue introduced with regular expressions when using floating-point dividends
+12-14-2025 Reloecc:
+    Added: uoconvert.cfg element StaticOptions extended by DiscardedWaterTiles.
+           Lists the tiles that will be discarded during the processing of solid statics,
+           where the map is at or below the same Z level as the static, allowing boats to bump into shores.
+           Defaults to tiles in the range from 0x1796 to 0x17B2 if not present in the config file.
+                StaticOptions
+                {
+                    DiscardedWaterTiles 0x1796 0x1797 0x1798 ...
+                }
+12-14-2025 Turley:
+    Fixed: With newer clients boat travellers and observers didnt get all objects send
+11-18-2025 Kevin:
+    Added: Character script member logged_in, returning 1 if the character is present in the game world.
+           Will return 1 on NPC, and 1 for player characters that are either connected or disconnected
+           but waiting for the logoff timeout.
+  Changed: EquipScript/UnequipScript will now be given an OfflineCharacterRef
+           for the equip_on/equip_by and unequip_on/unequip_by parameters, allowing
+           scripts to access the mobile if the mobile is offline.
+11-16-2025 Kevin:
+    Added: Support for creating regular expressions via `basic::RegExp( pattern, flags )` module
+           function and `/pattern/flags` language syntax.
+    Added: String methods `replace`, `find`, and `match` that accept a regular expression object.
+    Added: String method `find` now also accepts a regular expression object.
+    Fixed: `basic::SplitWords` module function with an empty-string delimiter will no longer hang
+           the process, and instead split the string into individual characters.
+11-02-2025 Nando:
+  Changed: Config files now returns an error if a property name contains '{' or '}'. This
+           prevents mistakes when closing a config element, which could lead to the closing bracket
+           to be ignored.
+09-28-2025 Kevin:
+  Changed: The `TypeOf()` and `TypeOfInt()` for a class instance has been changed from "Class" and 102 to "ClassInstanceRef" and 42.
+           The basic.em constant for class instance references was missing, and has been added as:
+
+             const OT_CLASSINSTANCEREF := 42;
+09-06-2025 Kevin:
+    Fixed: Uninitialized functions now properly check for parameters for byref and rest parameters.
+    Added: Uninitialized function parameters can be marked as `default`, requiring constructed descendant classes to provide
+           a default value.
+09-05-2025 Kevin:
+    Added: Escript now supports declaring class methods as uninitialized using the `uninit` keyword, requiring any constructed
+           descendant class to define the functions' implementation. This is a similar concept to "abstract methods" in other
+           programming languages like Java or C#:
+
+             class Shape()
+               uninit function area( this );
+               uninit function scale( this, factor );
+             endclass
+
+             class Circle( Shape )
+               function Circle( this, radius )
+                 this.radius := radius;
+               endfunction
+
+               function area( this )
+                 return 3.14159 * this.radius * this.radius;
+               endfunction
+
+               function scale( this, factor )
+                 this.radius *= factor;
+               endfunction
+             endclass
+
+           See the Racalac Escript Guide for additional details.
+09-04-2025 Kevin:
+    Fixed: Compiler bug when generating an inherited constructor for a child class when the base class' constructor doesn't exist.
+09-02-2025 Turley:
+    Added: pol.cfg DefaultPriority to change the default priority of scripts without having to call os::Set_Priority()
+     Note: Be very carefull when changing this value since as long as scripts runs eg no client pkt can be handled.
+  Changed: the new default value of the script priority is now 10 (before it was 1)
+  Changed: pol.cfg WatchSysLoad output added units and show cpu time also on linux
+  Changed: pol.cfg WatchRPM output replaced cryptic entries and added more lines. These new lines show the statistics of the last minute about the runtime of the scriptscheduler and active scripts.
+08-24-2025 Kevin:
+    Fixed: Under certain situations, the compiler would not find a parent class' static (ie. non-member) when used inside a child class.
+08-19-2025 Kevin:
+    Fixed: Enum class constants can be used unscoped within their own enum class.
+    Fixed: Enum class constants can be used in case statement labels.
+    Fixed: Enum classes without an initializer now compile correctly.
+08-17-2025 Kevin:
+    Added: Escript now supports declaring an enumeration as an "enum class", which scopes the enum's entries to the enum's name:
+
+             enum class Races
+               HUMAN := "Human",
+               ORC := "Orc",
+               ELF := "Elf"
+             endenum
+
+             print( Races::HUMAN ); // Prints: "Human"
+08-16-2025 Kevin:
+    Added: New module function util::RandomUUID()
+    Added: util.em constants UUID_NIL and UUID_MAX
+08-06-2025 Turley:
+  Changed: optimized generated instructions when using ShortCircuits
+08-02-2025 Turley:
+    Fixed:  when the client view range is changed the client gets first informed about the new range before potentially sending new objects
+07-28-2025 Turley:
+    Added: ecompile.cfg setting ShortCircuitEvaluation (0/1) default 0 and ShortCircuitEvaluationWarning (0/1) default 1
+           if activated: in || and && expressions the second argument get only evaluated if the first operand is false for || and true for &&
+           Since it could be a breaking change the Warning setting was introduced to find all expressions which could break.
+           The warning will not be triggered for functions which are known to have no sideeffect eg Len.
+           Its no complete list just the most common ones.
+           Due to the fact that variable types are not known at compile time and methods can be overwritten it will warn if any method calls are performed.
+    Added: ecompile switch -S to activate ShortCircuitEvaluation independend of the cfg setting
+07-22-2025 Kevin:
+    Added: ecompile switch -Z, ecompile.cfg setting GenerateAbstractSyntaxTree to write abstract syntax tree (AST) to file
+07-10-2025 Turley:
+    Added: Compiler is now able to optimize:
+           - more (all?) constant operations. Eg 2*2.1 is now calculated at compiletime instead of runtime.
+             Before only a small subset of integer operations where calculated at compile time.
+           - ternary and elvis operator if its a constant expression. If statement where already optimized.
+           - while/dowhile/repeat loops if constant, eg by removing them completly "while(false)" or eg endless loop without runtime checks "while(true)"
+07-03-2025 Kevin:
+    Added: New module function os::SendEmail and config file email.cfg
+    Fixed: Module function polsys::ReloadConfiguration will now return an error if there is an issue in a configuration file instead of
+           terminating the script
+06-30-2025 Kevin:
+    Fixed: When a player unequips an item from another mobile and the movement of the item fails (eg. dropping item too far away), the item will
+           now be re-equipped on the same mobile and not the player.
+06-28-2025 Kevin:
+    Added: os::Wait_For_Event now supports doubles for fractional seconds, eg. wait_for_event( 0.25 ) to wait 0.25 seconds, with a resolution
+           of 10ms (ie. 0.01).
+06-28-2025 Kevin:
+    Fixed: Players can now drop an item directly onto an NPC's backpack from the NPC's paperdoll or directly onto a container within the backpack
+           when servspecopt.cfg MasterCanAccessNPCsBackpack is enabled.
+06-25-2025 Kevin:
+    Added: servspecopt.cfg MasterCanAccessNPCsBackpack 0/1 default 0
+           If enabled, the core will allow a master to access (ie. use, move, target) his followers' backpack and the items within it.
+06-23-2025 Kevin:
+    Added: Packet script method `assign( Packet other )`
+    Fixed: `packet.SetInt8()` will now correctly return an error if setting a value at an index outside the length of a fixed-length packet
+06-22-2025 Kevin:
+    Fixed: Memory leak caused by equipped_by/unequipped_by parameter addition
+06-20-2025 Kevin:
+    Added: servspecopt.cfg MasterCanClotheNPCs 0/1 default 0
+           If enabled, an NPC can be clothed by its master (via paperdoll)
+    Added: Characters that can clothe other characters -- either by being the NPC's master with servspecopt.cfg MasterCanClotheNPCs enabled
+           _or_ with clotheany privilege enabled -- can now modify equipment via paperdoll.
+    Added: Program parameter equipped_by to EquipScript/EquipTestScript and unequipped_by to UnEquipScript/UnEquipTestScript to reference
+           the player performing the (un)equip action. If there is no player performing the action (eg. equipping via uo module function
+           EquipItem, unequipping via DestroyItem, ...), then this program parameter will be the same.
+  Changed: Updated Script Types documentation for EquipScript/EquipTestScript and UnEquipScript/UnEquipTestScript to clarify that the first
+           character program parameter is the character having their equipment changed, ie. equipped_on or unequipped_from.
+05-24-2025 Kevin:
+    Fixed: Array method `findIndex` no longer modifies the first element in the array.
+05-16-2025 Kevin:
+    Fixed: Incorrect handling of realms causing crash in (a) character gotten item and (b) undo failed item move.
 04-13-2025 Kevin:
     Added: uoconvert now supports reading MultiCollection.uop
     Added: uoconvert.cfg now allows multiple entries for the Boats properties in the MultiTypes element
@@ -272,8 +1330,8 @@
            See the Racalac Escript Guide for additional details.
 07-28-2024 Kevin:
     Added: Array script method `filter(FunctionObject testFn)`.
-    Added: The compiler now supports any expression as the callee for a function call,
-           eg: `var func := @FunctionObject; func( 1, 2, 3 )` or `func( 1 )( 2 )( 3 )`.
+    Added: The compiler now supports any expression as the callee for a function call, eg:
+           `var func := @FunctionObject; func( 1, 2, 3 )` or `func( 1 )( 2 )( 3 )`.
            For now, only function references (ie. a variable that holds or a function
            that returns a `@FunctionObject`) can be called in this manner.
 07-21-2024 Kukkino:
@@ -639,7 +1697,7 @@
            Returns array{ExportScript, return value} return value is the return value of the program or 1 if nothing was returned.
     Added: ExportScript object
            the script will remain loaded as long as the object exists.
-           member: .exported_functions array of exported function names
+           member .exported_functions array of exported function names
            method .call(functionname, args:={})
            Calls and blocks current script a exported function and returns the return value or 1 if no return value was given.
            Like LoadExportedScript critical state depends on the caller's script.
