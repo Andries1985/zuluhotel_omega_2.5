@@ -2,8 +2,8 @@
 **Range:** `ee51441` (merge of #364, Patch 1.1.6, on Live-Shard) -> this commit
 **Branch:** Patch-1.1.7 (branched from Live-Shard at `ee51441`)
 **Date:** 2026-12-24 to 2026-12-30
-**Commits in range:** `7520001` (the review, merged in #365), `7d78d0c` (the new server core), `ec81a3d` (the core of 2026-12-30 and `.go`), `88eb37d` (the area lookup) and this commit (the page box in `.areas`)
-**Files changed:** 525 changed, 8 new and 5 deleted, plus this release's 3 `patchnotes/` files. The full list is section 23.
+**Commits in range:** `7520001` (the review, merged in #365), `7d78d0c` (the new server core), `ec81a3d` (the core of 2026-12-30 and `.go`), `88eb37d` (the area lookup), `fda5570` (the page box in `.areas`) and this commit (the deploy steps with `StartHere.bat`)
+**Files changed:** 525 changed, 7 new and 5 deleted, plus this release's 3 `patchnotes/` files. The full list is section 23.
 
 > A review of the whole repository, package by package. The findings were checked by hand, picked by Alryc and fixed on 2026-12-24, then play-tested on throwaway copies of the live world on 2026-12-24 and 2026-12-25.
 > Item numbers (`H`, `M`, `L`, `E`) are those of the review. Items left out of this file on purpose are in section 21.
@@ -71,7 +71,6 @@ Fixes from the start of the branch, before the review: Rikktor and Nyx healing t
 | `scripts/misc/asktext.src` | New. A text question that always answers and closes after 60 seconds. Vendors and bankers need it compiled |
 | `pkg/commands/commands/gm/reducephysical.src`, `reducepoison.src` | Deleted. Nothing read what they set |
 | `pkg/systems/combat/herd.src` | Deleted. Copy of `:herding:herd`, which the three enchanted crooks now use |
-| `batchFiles/UpgradeCore-1.1.7.ps1` | New. Gets a server folder ready for the new core (section 24) |
 | `pkg/opt/alryc/textcmd/test/memdump.src` | Deleted. The new core lacks the functions it called |
 | `scripts/textcmd/admin/makemoongates.src` | Deleted. Built wrong gates; the real ones are in `pkg/opt/moongates` |
 
@@ -335,7 +334,6 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 
 | File | Section | |
 |---|---|---|
-| `batchFiles/UpgradeCore-1.1.7.ps1` | 24 | New |
 | `breaking-changes.txt` | 24 | Changed |
 | `config/command_synopses.cfg` | 19, 24 | Changed |
 | `config/golocs_by_id.cfg` | 19 | Changed |
@@ -900,7 +898,7 @@ Same machine, same copy of the live world.
 
 - **Maps have to be built again.** It refuses the old `realm` files. `realm/` is not in git, so every server does this itself, with its own `mul` folder.
 - **All scripts have to be compiled again** with the new `ecompile`.
-- `batchFiles/UpgradeCore-1.1.7.ps1` (new) does both. It moves the old maps to `before-core-1.1.7\realm`, builds the five maps, deletes the old compiled files and compiles everything. It checks first that the server is down, the new core is in place and `ecompile.cfg` points at this folder, and it stops at the first error.
+- `StartHere.bat` has menus for both. The steps are in section 25.
 
 **Script changes**
 
@@ -932,19 +930,21 @@ The live `data` folder stays where it is. Nothing is copied to or from another s
 
 4. Pull, in the same server folder.
 5. Check the files that are not in git: `scripts/blockLogin.src` must be there, `config/servers.cfg` must say port 2593 on live, and `scripts/ecompile.cfg` must hold the paths of this folder. `uoclient.cfg` is not part of this patch.
-6. In the server folder, run
-   `powershell -ExecutionPolicy Bypass -File batchFiles\UpgradeCore-1.1.7.ps1`
-   and wait for the green `DONE` line. On `STOPPED`, don't start the server; the line says what is wrong. The script can be run again. A yellow `CHECK` line means the old map settings had a line the new ones don't; look at it before starting.
+6. Start `StartHere.bat` in the server folder and go through these menus, in this order:
+   - **Maps:** `a` (RealmGen), then `j` (all realms). It asks which Britannia to build: **answer `b`** (Mondain's Legacy, 7168 wide). Any other answer builds a map that is too narrow and cuts off the eastern part of the world. The old maps are overwritten. Leave `a` to `d` and `o` in this menu alone: the config files and the `mul` folder stay as they are. `x` goes back.
+   - **Old compiled scripts:** `c` (Cleanup), then `a` (remove `*.ecl`). `x` goes back.
+   - **Compile:** `b` (Ecompiler), then `d` (all scripts, output to `ecompile.log`). Not `e` or `f`, which only compile what looks changed.
+7. Open `ecompile.log` and look at the "Compilation Summary" at the end. It must say `Compiled 1159 scripts`, with no line "... had errors" under it. The menu says "Compilation complete" even when scripts failed. With errors, don't start the server.
 
 **Start**
 
-7. Start the server. `pol.log` must say POL 100.3.0. "Thread ... stuck" notices in about the first 90 seconds are harmless.
-8. Logins open after 3 minutes. Log in once before telling the players.
-9. Clean up by hand what earlier restarts left behind: summons, gates, stone walls, cage bars, trigger tiles, frozen NPCs, campfires, treasure guardians, golem statues.
+8. Start the server. `pol.log` must say POL 100.3.0. "Thread ... stuck" notices in about the first 90 seconds are harmless.
+9. Logins open after 3 minutes. Log in once before telling the players.
+10. Clean up by hand what earlier restarts left behind: summons, gates, stone walls, cage bars, trigger tiles, frozen NPCs, campfires, treasure guardians, golem statues.
 
 **Moving to a new folder or machine at the same time:** after the shutdown, take `data` and `mul` along, and `config/servers.cfg`, `config/vendorinventory.cfg`, `scripts/ecompile.cfg` (correct its paths), `scripts/blockLogin.src` and `pkg/systems/accounts/config/uoclient.cfg`.
 
-**Going back:** shut down, check out the commit from before, put `before-core-1.1.7\realm` back as `realm`, delete the compiled files and compile everything with the old `ecompile`. The data can stay: the old core loads a save made by the new one.
+**Going back:** shut down, check out the commit from before, put the `realm` folder from the copy of step 3 back, delete the compiled files and compile everything with the old `ecompile` (step 6, menus `c` and `b`). The data can stay: the old core loads a save made by the new one.
 
 ---
 
