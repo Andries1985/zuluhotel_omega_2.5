@@ -2,8 +2,8 @@
 **Range:** `ee51441` (merge of #364, Patch 1.1.6, on Live-Shard) -> this commit
 **Branch:** Patch-1.1.7 (branched from Live-Shard at `ee51441`)
 **Date:** 2026-12-24 to 2026-12-30
-**Commits in range:** `7520001` (the review, merged in #365), `7d78d0c` (the new server core) and this commit (the core of 2026-12-30 and `.go`)
-**Files changed:** 522 changed, 8 new and 5 deleted, plus this release's 3 `patchnotes/` files. The full list is section 23.
+**Commits in range:** `7520001` (the review, merged in #365), `7d78d0c` (the new server core), `ec81a3d` (the core of 2026-12-30 and `.go`) and this commit (the area lookup)
+**Files changed:** 524 changed, 8 new and 5 deleted, plus this release's 3 `patchnotes/` files. The full list is section 23.
 
 > A review of the whole repository, package by package. The findings were checked by hand, picked by Alryc and fixed on 2026-12-24, then play-tested on throwaway copies of the live world on 2026-12-24 and 2026-12-25.
 > Item numbers (`H`, `M`, `L`, `E`) are those of the review. Items left out of this file on purpose are in section 21.
@@ -178,6 +178,10 @@ These are included almost everywhere, so nothing short of a full compile is enou
 
 One rule, `PvpOffAt(mob)`: true in a No-PK or a safe area, tested for both sides and for a pet's master. Used by the spell damage functions, `SmartAoE`, `SmartSongAoE`, weapon hits by owned NPCs, `cannon.src`, `catapult.src`, `vengeance.src`, the Holy Book attacks, `icestrike.src` and the target hook (M07, M34, M97, M126). A refused target is passed on empty, so the waiting script ends (L168). Pets: `RefuseAttackOrder` and `PlayerFightBlocked` in `tamed.src` (H41).
 
+**Area lookup** (`areapolicy.inc`): the map is split into squares of 64 tiles. The first script that asks about a square stores the few areas that touch it in a memory-only property, `#AreaCell_<realm>_<x>_<y>`, and every other script reads that. Before, every running script kept its own copy of all 203 areas. An `.areas` Save and the rebuild at startup raise the mask version, which makes every square new. The functions other scripts call are unchanged. Numbers in section 20.
+
+**Coveteous Entrance** lay in the sea: `1916 1923` is now `916 923` in `areas.cfg` and `regions.cfg`. The area has no flags, so only its name and its enter and leave texts move to the real entrance.
+
 ---
 
 ## 10. Pets, Mounts and Warriors for Hire
@@ -277,7 +281,6 @@ One rule, `PvpOffAt(mob)`: true in a No-PK or a safe area, tested for both sides
 - **`.go`** works as on ZH3.0: a first window with the kinds of places (cities, farmlands, dungeons, places, graveyards, shrines, Green Acres) and the Jail, then a list by name with **Go** and **Send**. The windows for the unused maps are gone. You arrive at a real spot instead of the middle of the area: in front of the bank, just outside a dungeon, or where the way in puts you on a dungeon level.
   - The spots are in `pkg/opt/areas/golocs.cfg`, by area id. After a change run `pythonscripts/generate_golocs_by_id.py`; it writes `config/golocs_by_id.cfg`, which `.go` and `.restartspawnpointarea` read. The script now understands `id=` and `cat=` in `areas.cfg` and names areas without a spot.
   - The regenerated list also corrects the range of Wrong Level 3.
-  - Coveteous Entrance in `areas.cfg` lies in the sea (`1916 1923`, should be `916 923`). Not changed; `.go` goes to the real entrance.
 - **Test stones:** players on the test shard, staff elsewhere (`testshard.inc`).
 - `config/command_synopses.cfg` regenerated.
 
@@ -294,6 +297,7 @@ One rule, `PvpOffAt(mob)`: true in a No-PK or a safe area, tested for both sides
 | E07, E08 | Staff positions and poison log write far less |
 | E09, E10 | Hireling scans and refused pet steps no longer spin |
 | E12, E13, E14, E15, E18 | Tooltips, gump text widths, `.trashlb`, the drop hook and `Random()` |
+| `areapolicy.inc` | Area lookup by map square (section 9). Memory 7 minutes after a start with the live world: 8.0 GB instead of 12.0 GB. First question of a new script about 0.02 ms instead of 1.7 ms, later ones 0.007 ms instead of up to 0.24 ms. 7,409 spots compared with the old lookup, no difference. Measured with the trial version of the same code |
 | `herdedai.src`, `frightai.src` | A creature without a stored script restarted about 25,000 times a second. The 2026-11-25 save has one |
 
 ---
@@ -346,7 +350,9 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 | `pkg/opt/alchemyplus/potionkeg.src` | 12 | Changed |
 | `pkg/opt/alryc/textcmd/player/classinfo.src` | 19 | Changed |
 | `pkg/opt/alryc/textcmd/test/memdump.src` | 24 | Deleted |
+| `pkg/opt/areas/areas.cfg` | 9 | Changed |
 | `pkg/opt/areas/golocs.cfg` | 19 | New |
+| `pkg/opt/areas/include/areapolicy.inc` | 9, 20 | Changed |
 | `pkg/opt/ArtifactSystem/artifact.inc` | 17 | Changed |
 | `pkg/opt/ArtifactSystem/artifact_daily_sweeper.src` | 17 | Changed |
 | `pkg/opt/ArtifactSystem/artifactbox.src` | 17 | Changed |
@@ -669,7 +675,7 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 | `poltool.exe` | 24 | Changed |
 | `pythonscripts/generate_golocs_by_id.py` | 19 | Changed |
 | `regions/fish.cfg` | 12 | Changed |
-| `regions/regions.cfg` | 15 | Changed |
+| `regions/regions.cfg` | 9, 15 | Changed |
 | `scripts/ai/air.src` | 5 | Changed |
 | `scripts/ai/animaltrainer.src` | 10 | Changed |
 | `scripts/ai/archerkillpcs.src` | 5 | Changed |
@@ -881,7 +887,7 @@ The server moves from POL 100.2.0 (Rev. d03e1c8, April 2025) to **POL 100.3.0, R
 |---|---|---|
 | Loading the world | 21.8 s | 10.5 s |
 | World stopped for a save | 0.55 s | 0.17 s |
-| Memory | 11.0 GB | 11.5 GB |
+| Memory, before the new area lookup (section 20) | 11.0 GB | 11.5 GB |
 
 Same machine, same copy of the live world.
 

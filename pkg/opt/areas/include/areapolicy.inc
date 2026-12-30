@@ -44,12 +44,22 @@ const AREA_POLICY_WHOLEWORLD_SUFFIX := "wholeworld";
 // valid for the life of the script. Masks can change on an .areas Save, so
 // the mask copy is tagged with the realm's version counter (one small int
 // GlobalProperty) and refreshed only when that counter moves.
+//
+// 2026-12-30: these whole-realm copies are only needed to fill a map square
+// (see "Map squares" below) and are dropped right after. With a copy in every
+// running script they took about 4 GB on the live world.
 var g_areapolicy_parsed_realm := "";
 var g_areapolicy_parsed := array{};
 var g_areapolicy_global_ids := array{};
 var g_areapolicy_masks_realm := "";
 var g_areapolicy_masks_version := -1;
 var g_areapolicy_masks := dictionary;
+
+// The map square this script asked about last
+var g_areacell_key := "";
+var g_areacell_version := -1;
+var g_areacell_global_mask := 0;
+var g_areacell_areas := array{};
 
 ///////////////////////////////////////////////////////////////////////////////
 // Area line parsing
@@ -345,12 +355,146 @@ endfunction
 ///////////////////////////////////////////////////////////////////////////////
 // Policy resolution (hot path - keep minimal)
 ///////////////////////////////////////////////////////////////////////////////
-// One resolve = one version-counter read, zero config reads, zero large
-// GlobalProperty unpacks once a script has warmed its local copies. The
-// bounding-box walk lives in ResolveAreaMatchAtLocation only; the other two
-// entry points are thin wrappers over it.
+// One resolve = one version-counter read and a walk over the few areas that
+// touch the map square, plus one small GlobalProperty read when the script
+// asks about another square than the last time.
 
 function ResolveAreaMatchAtLocation(x, y, realm)
+	realm := SanitizePolicyRealm(realm);
+	var px := CInt(x);
+	var py := CInt(y);
+	if(!SelectAreaCell(realm, px, py))
+		return ResolveAreaMatchWholeRealm(px, py, realm);
+	endif
+
+	var a;
+	foreach a in g_areacell_areas
+		if(px >= a[1] && px <= a[2] && py >= a[3] && py <= a[4])
+			return struct{ "realm" := realm, "area_index" := a[5], "area_id" := a[6], "name" := a[7], "mask" := a[8] };
+		endif
+	endforeach
+
+	// Location fell outside every explicit area but the world-catchall flags
+	// still apply.
+	if(g_areacell_global_mask)
+		return struct{ "realm" := realm, "area_index" := 0, "area_id" := "", "name" := "", "mask" := g_areacell_global_mask };
+	endif
+	return 0;
+endfunction
+
+
+// Same walk, without building the match struct: most callers only want the mask.
+function ResolvePolicyAtLocation(x, y, realm)
+	realm := SanitizePolicyRealm(realm);
+	var px := CInt(x);
+	var py := CInt(y);
+	if(!SelectAreaCell(realm, px, py))
+		var match := ResolveAreaMatchWholeRealm(px, py, realm);
+		if(!match)
+			return 0;
+		endif
+		return CInt(match.mask);
+	endif
+
+	var a;
+	foreach a in g_areacell_areas
+		if(px >= a[1] && px <= a[2] && py >= a[3] && py <= a[4])
+			return a[8];
+		endif
+	endforeach
+	return g_areacell_global_mask;
+endfunction
+
+
+///////////////////////////////////////////////////////////////////////////////
+// Map squares (shared global, memory only)
+///////////////////////////////////////////////////////////////////////////////
+// The map in squares of AREA_CELL_SIZE tiles. The first script that asks about
+// a square stores the areas that touch it, in areas.cfg order and with their
+// masks (catch-alls merged in), for every other script. A property that starts
+// with # is not saved, so the squares are gone after a restart.
+//
+// Each square carries the mask version it was made with. An .areas Save and
+// the boot rebuild in start.src both raise that version, and a square with
+// another version is made again.
+
+const AREA_CELL_SIZE := 64;
+const AREA_CELL_PREFIX := "#AreaCell_";
+
+// Makes g_areacell_* hold the square around the point. Returns 0 if the realm
+// has no areas or the mask cache is not complete (boot); never stores a guess.
+function SelectAreaCell(realm, px, py)
+	var cx := px / AREA_CELL_SIZE;
+	var cy := py / AREA_CELL_SIZE;
+	var key := AREA_CELL_PREFIX + realm + "_" + cx + "_" + cy;
+	var version := GetPolicyMaskVersion(realm);
+	if(g_areacell_key == key && g_areacell_version == version)
+		return 1;
+	endif
+
+	var stored := GetGlobalProperty(key);
+	if(!stored || stored[1] != version)
+		stored := BuildAreaCell(realm, cx * AREA_CELL_SIZE, cy * AREA_CELL_SIZE, version);
+		if(!stored)
+			return 0;
+		endif
+		SetGlobalProperty(key, stored);
+	endif
+
+	g_areacell_key := key;
+	g_areacell_version := version;
+	g_areacell_global_mask := stored[2];
+	g_areacell_areas := stored[3];
+	return 1;
+endfunction
+
+
+// { version, catch-all mask, { { min_x, max_x, min_y, max_y, index, id, name, mask }, ... } }, or 0
+function BuildAreaCell(realm, x1, y1, version)
+	if(EnsureLocalParsedAreas(realm) == error)
+		return 0;
+	endif
+	EnsureLocalRealmMasks(realm);
+
+	var global_id;
+	foreach global_id in g_areapolicy_global_ids
+		if(!g_areapolicy_masks.Exists(global_id))
+			return 0;
+		endif
+	endforeach
+	var global_mask := GetGlobalBypassMaskLocal(realm);
+
+	var x2 := x1 + AREA_CELL_SIZE - 1;
+	var y2 := y1 + AREA_CELL_SIZE - 1;
+	var picked := array{};
+	var entry;
+	foreach entry in g_areapolicy_parsed
+		if(entry.min_x <= x2 && entry.max_x >= x1 && entry.min_y <= y2 && entry.max_y >= y1)
+			if(!g_areapolicy_masks.Exists(entry.area_id))
+				return 0;
+			endif
+			picked.append(array{ entry.min_x, entry.max_x, entry.min_y, entry.max_y, entry.area_index, entry.area_id, entry.name,
+				CInt(CInt(g_areapolicy_masks[entry.area_id]) | global_mask) });
+			if(entry.min_x <= x1 && entry.max_x >= x2 && entry.min_y <= y1 && entry.max_y >= y2)
+				break;	// covers the whole square: no later area can match in it
+			endif
+		endif
+	endforeach
+
+	// This script needs the whole-realm copies no longer
+	g_areapolicy_parsed_realm := "";
+	g_areapolicy_parsed := array{};
+	g_areapolicy_global_ids := array{};
+	g_areapolicy_masks_realm := "";
+	g_areapolicy_masks_version := -1;
+	g_areapolicy_masks := dictionary;
+
+	return array{ version, global_mask, picked };
+endfunction
+
+
+// The slow way, over every area of the realm: only while a square cannot be made.
+function ResolveAreaMatchWholeRealm(x, y, realm)
 	realm := SanitizePolicyRealm(realm);
 
 	if(EnsureLocalParsedAreas(realm) == error)
@@ -389,15 +533,6 @@ function ResolveAreaMatchAtLocation(x, y, realm)
 	endif
 
 	return 0;
-endfunction
-
-
-function ResolvePolicyAtLocation(x, y, realm)
-	var match := ResolveAreaMatchAtLocation(x, y, realm);
-	if(!match)
-		return 0;
-	endif
-	return CInt(match.mask);
 endfunction
 
 
