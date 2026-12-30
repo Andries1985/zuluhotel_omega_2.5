@@ -225,6 +225,7 @@ Always check Discord announcements for all the patch notes.
 - **A locked front door of the classic houses** can be opened from the inside.
 - **New houses can't be centered on farmland or roads.** Existing ones stay.
 - **Pillar travel moves your whole boat**, with everything and everyone on it.
+- **Untamed animals on a boat are quieter.** Horses, ostards, cats and others no longer make a noise just because the boat moves or turns.
 
 ---
 

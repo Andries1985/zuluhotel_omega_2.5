@@ -1,13 +1,13 @@
 # Developer Changelog - v1.1.7
 **Range:** `ee51441` (merge of #364, Patch 1.1.6, on Live-Shard) -> this commit
 **Branch:** Patch-1.1.7 (branched from Live-Shard at `ee51441`)
-**Date:** 2026-12-24 to 2026-12-29
-**Commits in range:** `7520001` (the review, merged in #365) and this commit (the new server core)
-**Files changed:** 519 changed, 7 new and 5 deleted, plus this release's 3 `patchnotes/` files. The full list is section 23.
+**Date:** 2026-12-24 to 2026-12-30
+**Commits in range:** `7520001` (the review, merged in #365), `7d78d0c` (the new server core) and this commit (the core of 2026-12-30 and `.go`)
+**Files changed:** 522 changed, 8 new and 5 deleted, plus this release's 3 `patchnotes/` files. The full list is section 23.
 
 > A review of the whole repository, package by package. The findings were checked by hand, picked by Alryc and fixed on 2026-12-24, then play-tested on throwaway copies of the live world on 2026-12-24 and 2026-12-25.
 > Item numbers (`H`, `M`, `L`, `E`) are those of the review. Items left out of this file on purpose are in section 21.
-> Built with `ecompile -A -b -f`: 2026-12-29, with the new core's `ecompile`, 1,159 scripts, 0 errors (the `.src` files not built are in the disabled packages).
+> Built with `ecompile -A -b -f`: 2026-12-30, with the new core's `ecompile`, 1,159 scripts, 0 errors (the `.src` files not built are in the disabled packages).
 
 ---
 
@@ -65,6 +65,7 @@ Fixes from the start of the branch, before the review: Rikktor and Nyx healing t
 | `pkg/opt/ArtifactSystem/logon.src` | New. Checks the player's backpack for expired artifacts at login |
 | `pkg/opt/shilitems/itemdestroyer.src` | New. Named by `skilladvancerequip.src` but missing; removes staff and monster-only gear from players |
 | `pkg/opt/townstones/ondelete.src` | New. Cleans town data when a character is deleted |
+| `pkg/opt/areas/golocs.cfg` | New. Where `.go` puts you in each area (section 19) |
 | `scripts/include/ipban.inc` | New. `IPBan_Matches`, `IPBan_IsListed`; one check for login, logon, reconnect and `.ipban` |
 | `scripts/include/testshard.inc` | New. Test shard = `Port 2598` on the first `GameServer` in `config/servers.cfg` |
 | `scripts/misc/asktext.src` | New. A text question that always answers and closes after 60 seconds. Vendors and bankers need it compiled |
@@ -273,6 +274,10 @@ One rule, `PvpOffAt(mob)`: true in a No-PK or a safe area, tested for both sides
 - **Behavior changes staff should know:** `.akill` spares players, pets, hirelings and vendors. `.wipebank` empties the target's bank, not yours. `.destroyradius` keeps spawnpoints. `.maxcaps` really raises the caps. `.goxyz` stays on your map. `.makegate` can link two maps. `.restartall` covers every map. `.resetpoll` refuses during an election. `.page` shows every page. `.reducephysical`, `.reducepoison`, `.makemoongates` and `.memdump` are gone.
 - **Esc cancels** in `.info`, `.iteminfo`, `.setobjproperty` and `.setglobal`; it used to write 0 or ask forever.
 - **Staff log:** positions every 30 seconds (was 2), entries older than 183 days removed at logon, no lost lines (E07, L137).
+- **`.go`** works as on ZH3.0: a first window with the kinds of places (cities, farmlands, dungeons, places, graveyards, shrines, Green Acres) and the Jail, then a list by name with **Go** and **Send**. The windows for the unused maps are gone. You arrive at a real spot instead of the middle of the area: in front of the bank, just outside a dungeon, or where the way in puts you on a dungeon level.
+  - The spots are in `pkg/opt/areas/golocs.cfg`, by area id. After a change run `pythonscripts/generate_golocs_by_id.py`; it writes `config/golocs_by_id.cfg`, which `.go` and `.restartspawnpointarea` read. The script now understands `id=` and `cat=` in `areas.cfg` and names areas without a spot.
+  - The regenerated list also corrects the range of Wrong Level 3.
+  - Coveteous Entrance in `areas.cfg` lies in the sea (`1916 1923`, should be `916 923`). Not changed; `.go` goes to the real entrance.
 - **Test stones:** players on the test shard, staff elsewhere (`testshard.inc`).
 - `config/command_synopses.cfg` regenerated.
 
@@ -311,6 +316,7 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 - **World:** starts clean, logins open after exactly 3 minutes, 1,146 spawn places visited, 187 deaths, no script errors, full save 0.7 s, server load as before.
 - **Combat:** weapon damage, PvP, armor, crits, spells and heals match the old code within spread. Deaths in a staff-buffed group of 9 in 90 seconds: Rikktor 64 (old 79), Nyx 51 (old 46), Barracoon 0 and 0. The Summoner dies in 8 to 13 seconds on both.
 - **Crafting, cache, spells, books, pets, houses, hirelings, guilds, towns, elections, character deletion, no-loot over a restart:** passed.
+- **`.go`:** every list, Go, Send, Back and Jail; all 200 spots checked on the server for standing room and a way to walk off.
 - **Found by playing and fixed:** about 45 more faults, among them ban kicks that would have held up all logins, right-click closes that counted as OK, King of the Hill places above 12, and a chest that a demolish could not empty.
 - **Color Wars and King of the Hill:** every one of the 40 places used in turn, 11 players per match; every cage closed before the start and open afterwards; refusal when full; a player who dies, logs out, joins late or sees the match aborted gets gear and gold back; 2-team and 3-team matches from start to prize. Not played: 40 clients at once, Gank Ball, the cannons.
 - **Not played:** the friends window of an ordinary house sign with a deleted character (the static house window has the same change and was played); Warrior Polymorph with a negative roll (L09, can't be reached).
@@ -326,6 +332,7 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 | `batchFiles/UpgradeCore-1.1.7.ps1` | 24 | New |
 | `breaking-changes.txt` | 24 | Changed |
 | `config/command_synopses.cfg` | 19, 24 | Changed |
+| `config/golocs_by_id.cfg` | 19 | Changed |
 | `config/nlootgroup.cfg` | 17 | Changed |
 | `config/npcdesc.cfg` | 5 | Changed |
 | `core-changes.txt` | 24 | Changed |
@@ -339,6 +346,7 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 | `pkg/opt/alchemyplus/potionkeg.src` | 12 | Changed |
 | `pkg/opt/alryc/textcmd/player/classinfo.src` | 19 | Changed |
 | `pkg/opt/alryc/textcmd/test/memdump.src` | 24 | Deleted |
+| `pkg/opt/areas/golocs.cfg` | 19 | New |
 | `pkg/opt/ArtifactSystem/artifact.inc` | 17 | Changed |
 | `pkg/opt/ArtifactSystem/artifact_daily_sweeper.src` | 17 | Changed |
 | `pkg/opt/ArtifactSystem/artifactbox.src` | 17 | Changed |
@@ -659,6 +667,7 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 | `pol.cfg.example` | 24 | Changed |
 | `pol.exe` | 24 | Changed |
 | `poltool.exe` | 24 | Changed |
+| `pythonscripts/generate_golocs_by_id.py` | 19 | Changed |
 | `regions/fish.cfg` | 12 | Changed |
 | `regions/regions.cfg` | 15 | Changed |
 | `scripts/ai/air.src` | 5 | Changed |
@@ -795,6 +804,7 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 | `scripts/textcmd/admin/setupchristmas.src` | 17 | Changed |
 | `scripts/textcmd/admin/setupsanta.src` | 17 | Changed |
 | `scripts/textcmd/admin/untile.src` | 19 | Changed |
+| `scripts/textcmd/coun/go.src` | 19 | Changed |
 | `scripts/textcmd/coun/gorealm.src` | 19 | Changed |
 | `scripts/textcmd/coun/goxyz.src` | 19 | Changed |
 | `scripts/textcmd/coun/jail.src` | 19 | Changed |
@@ -862,7 +872,10 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 
 ## 24. New Server Core
 
-The server moves from POL 100.2.0 (Rev. d03e1c8, April 2025) to **POL 100.3.0, Rev. 12c1bfa**. That is the official nightly of 2026-12-28 (cf8e64b) with one line added: the windows of a player who loses the connection close at once, as they do on the old core ([polserver issue 1036](https://github.com/polserver/polserver/issues/1036)). Don't put a later nightly over `pol.exe` before that fix is in it.
+The server moves from POL 100.2.0 (Rev. d03e1c8, April 2025) to **POL 100.3.0, Rev. 56f42e6**, the official nightly of 2026-12-30. Two of its fixes matter to us:
+
+- The windows of a player who loses the connection close at once ([polserver issue 1036](https://github.com/polserver/polserver/issues/1036)). The first version of this patch (`7d78d0c`) had a core of our own for that; it is no longer needed.
+- When a boat moves or turns, creatures on it no longer get "someone came near" events for others on the same boat. On 2.5 that is untamed animals with the `barker`, `cat` and `wolf` scripts, which make their noise on that event; `tamed.src` does not listen to it ([polserver issue 1033](https://github.com/polserver/polserver/issues/1033)).
 
 | | Old core | New core |
 |---|---|---|
@@ -892,7 +905,7 @@ Same machine, same copy of the live world.
 - System messages without a color of their own use 946 instead of 1000, a slightly different grey.
 - The default script priority is 10 instead of 1.
 
-**Tests:** 56 play tests on both cores with the same copy of the world, without a crash, and a rehearsal with the live save of 2026-12-29. A save made by the new core was compared with the live one: no account, character, item, house or guild was missing.
+**Tests:** 56 play tests on both cores with the same copy of the world, without a crash, and a rehearsal with the live save of 2026-12-29. These ran on the nightlies of 2026-12-27 and 2026-12-28. The one of 2026-12-30 compiles all 1,159 scripts, builds the same maps and got a short test: windows of lost connections (30 drops), vendor and trade windows, potions, death and logout, a boat with untamed animals over 98 tiles (no noise), a save and a restart from it. No crash. A save made by the new core was compared with the live one: no account, character, item, house or guild was missing.
 
 ---
 
