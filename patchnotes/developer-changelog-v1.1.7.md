@@ -2,8 +2,8 @@
 **Range:** `ee51441` (merge of #364, Patch 1.1.6, on Live-Shard) -> this commit
 **Branch:** Patch-1.1.7 (branched from Live-Shard at `ee51441`)
 **Date:** 2026-12-24 to 2026-12-30
-**Commits in range:** `7520001` (the review, merged in #365), `7d78d0c` (the new server core), `ec81a3d` (the core of 2026-12-30 and `.go`) and this commit (the area lookup)
-**Files changed:** 524 changed, 8 new and 5 deleted, plus this release's 3 `patchnotes/` files. The full list is section 23.
+**Commits in range:** `7520001` (the review, merged in #365), `7d78d0c` (the new server core), `ec81a3d` (the core of 2026-12-30 and `.go`), `88eb37d` (the area lookup) and this commit (the page box in `.areas`)
+**Files changed:** 525 changed, 8 new and 5 deleted, plus this release's 3 `patchnotes/` files. The full list is section 23.
 
 > A review of the whole repository, package by package. The findings were checked by hand, picked by Alryc and fixed on 2026-12-24, then play-tested on throwaway copies of the live world on 2026-12-24 and 2026-12-25.
 > Item numbers (`H`, `M`, `L`, `E`) are those of the review. Items left out of this file on purpose are in section 21.
@@ -281,6 +281,7 @@ One rule, `PvpOffAt(mob)`: true in a No-PK or a safe area, tested for both sides
 - **`.go`** works as on ZH3.0: a first window with the kinds of places (cities, farmlands, dungeons, places, graveyards, shrines, Green Acres) and the Jail, then a list by name with **Go** and **Send**. The windows for the unused maps are gone. You arrive at a real spot instead of the middle of the area: in front of the bank, just outside a dungeon, or where the way in puts you on a dungeon level.
   - The spots are in `pkg/opt/areas/golocs.cfg`, by area id. After a change run `pythonscripts/generate_golocs_by_id.py`; it writes `config/golocs_by_id.cfg`, which `.go` and `.restartspawnpointarea` read. The script now understands `id=` and `cat=` in `areas.cfg` and names areas without a spot.
   - The regenerated list also corrects the range of Wrong Level 3.
+- **`.areas`:** the "Go to" page box works. Its text box id was above 65,535, which the client can't send back, so it always went to page 1.
 - **Test stones:** players on the test shard, staff elsewhere (`testshard.inc`).
 - `config/command_synopses.cfg` regenerated.
 
@@ -297,7 +298,7 @@ One rule, `PvpOffAt(mob)`: true in a No-PK or a safe area, tested for both sides
 | E07, E08 | Staff positions and poison log write far less |
 | E09, E10 | Hireling scans and refused pet steps no longer spin |
 | E12, E13, E14, E15, E18 | Tooltips, gump text widths, `.trashlb`, the drop hook and `Random()` |
-| `areapolicy.inc` | Area lookup by map square (section 9). Memory 7 minutes after a start with the live world: 8.0 GB instead of 12.0 GB. First question of a new script about 0.02 ms instead of 1.7 ms, later ones 0.007 ms instead of up to 0.24 ms. 7,409 spots compared with the old lookup, no difference. Measured with the trial version of the same code |
+| `areapolicy.inc` | Area lookup by map square (section 9). Memory 7 minutes after a start with the live world: 7.6 GB instead of 12.0 GB. First question of a new script about 0.02 ms instead of 1.7 ms, later ones 0.007 ms instead of up to 0.24 ms. 27,500 spots on all maps compared with the old lookup, no difference (times measured with the trial version) |
 | `herdedai.src`, `frightai.src` | A creature without a stored script restarted about 25,000 times a second. The 2026-11-25 save has one |
 
 ---
@@ -320,6 +321,7 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 - **World:** starts clean, logins open after exactly 3 minutes, 1,146 spawn places visited, 187 deaths, no script errors, full save 0.7 s, server load as before.
 - **Combat:** weapon damage, PvP, armor, crits, spells and heals match the old code within spread. Deaths in a staff-buffed group of 9 in 90 seconds: Rikktor 64 (old 79), Nyx 51 (old 46), Barracoon 0 and 0. The Summoner dies in 8 to 13 seconds on both.
 - **Crafting, cache, spells, books, pets, houses, hirelings, guilds, towns, elections, character deletion, no-loot over a restart:** passed.
+- **Area lookup:** flags switched with `.areas` while other scripts read them (Britain, Occlo, Whole World), a save and restart with a changed flag, and 15 scripts reading while the mask cache was thrown away over and over: every answer right, changes work at once.
 - **`.go`:** every list, Go, Send, Back and Jail; all 200 spots checked on the server for standing room and a way to walk off.
 - **Found by playing and fixed:** about 45 more faults, among them ban kicks that would have held up all logins, right-click closes that counted as OK, King of the Hill places above 12, and a chest that a demolish could not empty.
 - **Color Wars and King of the Hill:** every one of the 40 places used in turn, 11 players per match; every cage closed before the start and open afterwards; refusal when full; a player who dies, logs out, joins late or sees the match aborted gets gear and gold back; 2-team and 3-team matches from start to prize. Not played: 40 clients at once, Gank Ball, the cannons.
@@ -353,6 +355,7 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 | `pkg/opt/areas/areas.cfg` | 9 | Changed |
 | `pkg/opt/areas/golocs.cfg` | 19 | New |
 | `pkg/opt/areas/include/areapolicy.inc` | 9, 20 | Changed |
+| `pkg/opt/areas/textcmd/admin/areas.src` | 19 | Changed |
 | `pkg/opt/ArtifactSystem/artifact.inc` | 17 | Changed |
 | `pkg/opt/ArtifactSystem/artifact_daily_sweeper.src` | 17 | Changed |
 | `pkg/opt/ArtifactSystem/artifactbox.src` | 17 | Changed |
