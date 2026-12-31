@@ -1331,8 +1331,9 @@ function Follow()
 
 	// 2026-12-31: only the house of the one it follows counts now. A pet that cut a corner over a stranger's
 	// house was refused every step, also the one back out, until its master came in.
+	// A ship is no house: it keeps its owner elsewhere, so also its owner's pet was refused as at a stranger's.
 	var followhouse := GetStandingHeight( following.x, following.y, following.z, following.realm ).multi;
-	if( followhouse )
+	if( followhouse and !followhouse.isa( POLCLASS_BOAT ) )
 		if( !IsCowner( master, followhouse ) and !IsFriend( master, followhouse ) )
 			// a stranger's house: the pet doesn't go in by itself, it only follows when all of them are inside
 			if( !following.multi or !master.multi or !me.multi )

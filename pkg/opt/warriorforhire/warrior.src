@@ -1622,8 +1622,17 @@ endfunction
 function Fetch()
 
 	var tobj := Target(master);
-	if (tobj.container)
+	if (!tobj or tobj.container)
 		return;
+	endif
+
+	// 2026-12-31: the same rule as for players (PickUpItem.src): a thing in a house or on a ship only while the
+	// master is in that same one
+	if (tobj.multi)
+		if (tobj.multi.serial != master.multi.serial)
+			SendSysmessage(master, me.name + " can only fetch that while you are in the same house or ship.");
+			return;
+		endif
 	endif
 
 	var times := 0;

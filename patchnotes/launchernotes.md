@@ -146,7 +146,9 @@ Always check Discord announcements for all the patch notes.
 - **Totem pets:** "vamp" works (once every 10 minutes), "give" keeps the color, name and properties of an item, and a totem that carries something can't be released by accident. `.recalltotem` only uses up its day when the totem really came.
 - **Tamed pets can use house teleporters** where their owner may go.
 - **Pets no longer get stuck at the edge of somebody's house.** A pet that brushed a house you have no rights to while you ran past stood there until you walked in yourself. Now it comes along. A pet behind a wall or door of a house catches up after a few seconds. Pets still don't follow you into a stranger's house.
+- **Pets follow you onto ships.** They stayed on the shore, even when the ship was yours. Now they come aboard a few seconds after you and leave the ship with you.
 - **Tamed pets no longer answer to "fetch" and "get".** "Drop" still works.
+- **Totems and hired warriors** only fetch something out of a house or off a ship while you are in the same one, the same as when you pick it up yourself.
 - **Animal Trainers teach skills again.** They teach up to a third of their own skill, for 1 gold per 0.1.
 
 ---
@@ -330,7 +332,7 @@ Always check Discord announcements for all the patch notes.
 - Dispel, Paralyze Field and magic wands work. Refused scrolls are kept. You no longer get stuck "already casting".
 - Revive does holy damage to the undead and Song of Salvation spares bosses. Liche lasts longer for Mages and ends at death. Partial necro protection is no longer immunity.
 - Protected areas follow one rule for spells, songs, pets and siege weapons.
-- Pets listen to stop, stay and come, no longer get stuck at the edge of a house, keep their Dexterity in fights and never take their load with them.
+- Pets listen to stop, stay and come, no longer get stuck at the edge of a house, follow you onto ships, keep their Dexterity in fights and never take their load with them.
 - Crafting pays just before the item is made. A full backpack no longer eats what you make, sell, win or open.
 - Fish grow back three times faster outside towns. Fruit trees, seeds and raw reagents work.
 - A house changes hands only when the new owner accepts. Demolishing and `.redeed` lose nothing.

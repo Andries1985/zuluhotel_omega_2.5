@@ -2,7 +2,7 @@
 **Range:** `ee51441` (merge of #364, Patch 1.1.6, on Live-Shard) -> this commit
 **Branch:** Patch-1.1.7 (branched from Live-Shard at `ee51441`)
 **Date:** 2026-12-24 to 2026-12-31
-**Commits in range:** `7520001` (the review, merged in #365), `7d78d0c` (the new server core), `ec81a3d` (the core of 2026-12-30 and `.go`), `88eb37d` (the area lookup), `fda5570` (the page box in `.areas`), `e975482` (the deploy steps with `StartHere.bat`) and this commit (pets at houses, "fetch" off)
+**Commits in range:** `7520001` (the review, merged in #365), `7d78d0c` (the new server core), `ec81a3d` (the core of 2026-12-30 and `.go`), `88eb37d` (the area lookup), `fda5570` (the page box in `.areas`), `e975482` (the deploy steps with `StartHere.bat`), `9b33184` (pets at houses, "fetch" off) and this commit (pets on ships, "fetch" of totems and hired warriors)
 **Files changed:** 525 changed, 7 new and 5 deleted, plus this release's 3 `patchnotes/` files. The full list is section 23.
 
 > A review of the whole repository, package by package. The findings were checked by hand, picked by Alryc and fixed on 2026-12-24, then play-tested on throwaway copies of the live world on 2026-12-24 and 2026-12-25.
@@ -192,7 +192,9 @@ One rule, `PvpOffAt(mob)`: true in a No-PK or a safe area, tested for both sides
   - Now only the house of the followed one counts. In a house where the master is no owner, co-owner or friend, the pet follows only when all of them are inside and see each other.
   - A step near a house that brings the pet no closer, while the followed one stands still, counts five times toward `chaseloop`. A pet behind a wall or door jumps after 3 to 6 seconds instead of about 20.
   - Left as it was: while the master stands on that strip beside a stranger's house, the pet waits next to it.
-  - "fetch" and "get" are switched off for tamed pets (they were also off from January to April 2026), so a pet can't carry things out of a house. Totems (`humuc.src`) and hired warriors keep theirs.
+  - "fetch" and "get" are switched off for tamed pets (they were also off from January to April 2026), so a pet can't carry things out of a house. Totems (`humuc.src`) and hired warriors keep theirs, with a check (below).
+- `tamed.src`, pets and ships (2026-12-31): a ship is skipped in that check. Ships keep their owner as "owner" on the hold and tillerman, not as "ownerserial", so `IsCowner` called every ship a stranger's house, also the master's own, and a pet on shore never came aboard. A pet now also follows its master onto somebody else's ship.
+- `humuc.src`, `warrior.src`, `Fetch()` (2026-12-31): a thing in a house or on a ship is only fetched while the master is in that same one, the rule `PickUpItem.src` has for players. A cancelled cursor ends the order.
 - `hunger.src`, `dismount.inc`: a hungry mount throws its rider and stays theirs, as on live (decision 2026-12-25). The feeding time carries over a dismount only when it is longer than the fresh 40 minutes. Players, mounts and pets already ate from the pack before this patch: the core turns the hex numbers in `food.cfg` into decimal text itself.
 - Donator stones, `mountstone.src`: the mark comes from the mount, not the rider (H40); a lost mount frees the stone (M57); `donatorbearstone.src` uses graphic `0x3ec5`.
 - `humuc.src`: release refused while loaded, "vamp", "give" (M109-M111). `teleporter.src`: a tamed pet uses its master's rights (L37).
@@ -327,7 +329,9 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 - **Combat:** weapon damage, PvP, armor, crits, spells and heals match the old code within spread. Deaths in a staff-buffed group of 9 in 90 seconds: Rikktor 64 (old 79), Nyx 51 (old 46), Barracoon 0 and 0. The Summoner dies in 8 to 13 seconds on both.
 - **Crafting, cache, spells, books, pets, houses, hirelings, guilds, towns, elections, character deletion, no-loot over a restart:** passed.
 - **Area lookup:** flags switched with `.areas` while other scripts read them (Britain, Occlo, Whole World), a save and restart with a changed flag, and 15 scripts reading while the mask cache was thrown away over and over: every answer right, changes work at once.
-- **Pets at houses:** horse, pack horse and dragon at a small house, old script next to the new one. Old: stuck on every edge and in 5 of 5 laps around the house. New: never stuck; stays out of a stranger's house, goes in and out of its owner's and a friend's. Not tried: castles, keeps, tents, boats.
+- **Pets at houses:** horse, pack horse and dragon at a small house, old script next to the new one. Old: stuck on every edge and in 5 of 5 laps around the house. New: never stuck; stays out of a stranger's house, goes in and out of its owner's and a friend's. Not tried: castles, keeps, tents.
+- **Pets on ships:** old: the pet stayed on shore. New: aboard after about 5 seconds, ashore again after about 8. Also with "guard me", on somebody else's ship, while sailing in all directions and turning, and when the ship leaves without it. "Stay" holds. Dry dock refuses while a pet is aboard ("The deck is not empty"), nothing is lost.
+- **"Fetch" of a totem and a hired warrior:** refused from outside a house (both) and from shore (warrior). Works in the same house, on the same ship, on open ground, and from inside a house for a thing outside.
 - **`.go`:** every list, Go, Send, Back and Jail; all 200 spots checked on the server for standing room and a way to walk off.
 - **Found by playing and fixed:** about 45 more faults, among them ban kicks that would have held up all logins, right-click closes that counted as OK, King of the Hill places above 12, and a chest that a demolish could not empty.
 - **Color Wars and King of the Hill:** every one of the 40 places used in turn, 11 players per match; every cage closed before the start and open afterwards; refusal when full; a player who dies, logs out, joins late or sees the match aborted gets gear and gold back; 2-team and 3-team matches from start to prize. Not played: 40 clients at once, Gank Ball, the cannons.
