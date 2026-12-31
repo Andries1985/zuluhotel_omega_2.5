@@ -1378,7 +1378,8 @@ function Follow()
 		chaseloop := chaseloop + 1;
 		// 2026-12-31: a wall or door of a house in the way: not closer, though the other one stands still. A blocked
 		// pet still sidesteps, so the result of RunToward doesn't tell. Counts more, it catches up in a few seconds.
-		if( ( followhouse or me.multi ) and following.x == fromx and following.y == fromy and Distance( me, following ) >= d )
+		// following.multi: on some deck tiles of a ship GetStandingHeight finds no place to stand, so no ship either.
+		if( ( followhouse or following.multi or me.multi ) and following.x == fromx and following.y == fromy and Distance( me, following ) >= d )
 			chaseloop := chaseloop + 4;
 		endif
 	endif

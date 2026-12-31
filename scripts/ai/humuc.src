@@ -93,7 +93,7 @@ function Fetch()
 	// master is in that same one
 	if (tobj.multi)
 		if (tobj.multi.serial != master.multi.serial)
-			SendSysmessage(master, me.name + " can only fetch that while you are in the same house or ship.");
+			SendSysmessage(master, "Your totem can only fetch that while you are in the same house or ship.");
 			return;
 		endif
 	endif
