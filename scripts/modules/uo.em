@@ -201,7 +201,7 @@ const RACE_GARGOYLE := 2;
 // Don't use these outside this file, use FONT_* from client.inc
 //  (and I don't know what for color)
 const _DEFAULT_TEXT_FONT        := 3;
-const _DEFAULT_TEXT_COLOR       := 1000;
+const _DEFAULT_TEXT_COLOR       := 946;
 const _DEFAULT_TEXT_REQUIREDCMD := 0;
 
 // Realms
@@ -256,7 +256,7 @@ Accessible( by_character, item, range := ACCESSIBLE_DEFAULT );
 AddAmount( item, amount );
 AddMenuItem( menu, objtype, text, color := 0 );
 ApplyConstraint( objlist, configfile, propertyname, minvalue );
-AssignRectToWeatherRegion( region, xwest, ynorth, xeast, ysouth );
+AssignRectToWeatherRegion( region, xwest, ynorth, xeast, ysouth, realm := _DEFAULT_REALM );
 Attach( character );
 Broadcast( text, font := _DEFAULT_TEXT_FONT, color := _DEFAULT_TEXT_COLOR, required_cmdlevel := _DEFAULT_TEXT_REQUIREDCMD );
 CancelTarget( of_whom );
@@ -264,7 +264,7 @@ CanWalk( movemode, x1, y1, z1, x2_or_dir, y2 := CANWALK_DIR, realm := _DEFAULT_R
 CheckLineOfSight( object1, object2 );
 CheckLosAt( character, x, y, z );
 CheckLosBetween( x1, y1, z1, x2, y2, z2, realm := _DEFAULT_REALM );
-CloseGump( character, gumpid, response := 0 );
+CloseGump( character_or_array, gumpid, response := 0 );
 CloseTradeWindow( character );
 CloseWindow( character, type, object );
 ConsumeReagents( who, spellid );
@@ -285,6 +285,7 @@ DestroyMulti( multi );
 Detach();
 DisableEvents( eventtype ); // eventtype combination of constants from SYSEVENT.INC
 DisconnectClient( character );
+DisplayDialogGump( who_or_array, layout, textlines, x := 0, y := 0, flags := 0, gumpid := 0 );
 Distance( obj1, obj2 );
 DistanceEuclidean( obj1, obj2 );
 EnableEvents( eventtype, range := -1, evmask := EVMASK_ALL ); // eventtype combination of constants from SYSEVENT.INC
@@ -321,6 +322,7 @@ GetSpellDifficulty( spellid );
 GetStandingHeight( x, y, startz, realm := _DEFAULT_REALM );
 GetStandingLayers( x, y, flags := MAPDATA_FLAG_ALL, realm := _DEFAULT_REALM, includeitems := 1 );
 GetStandingCoordinates( x, y, radius := 0, minz := -128, maxz := 127, realm := _DEFAULT_REALM, movemode := "L", doors_block := 0 );
+GetTradeCurrencyOffer( character );
 GetWorldHeight( x, y, realm := _DEFAULT_REALM );
 GrantPrivilege( character, privilege );
 HarvestResource( resource, x, y, b, n, realm := _DEFAULT_REALM ); // returns b*a where 0 <= a <= n
@@ -328,7 +330,7 @@ IsStackable( item1, item2 ); // checks if items can stack
 ListAccounts();
 ListEquippedItems( who );
 ListGhostsNearLocation( x, y, z, range, realm := _DEFAULT_REALM );
-ListHostiles( character, range := 20, flags := 0 );
+ListHostiles( attackable, range := 20, flags := 0 );
 ListItemsAtLocation( x, y, z, realm := _DEFAULT_REALM );
 ListItemsInBoxOfObjType( objtype, x1, y1, z1, x2, y2, z2, realm := _DEFAULT_REALM );
 ListItemsNearLocation( x, y, z, range, realm := _DEFAULT_REALM );
@@ -405,6 +407,7 @@ SetObjProperty( object, property_name, property_value );
 SetRegionLightLevel( regionname, lightlevel );
 SetRegionWeatherLevel( region, type, severity, aux := 0, lightoverride := -1 );
 SetScriptController( who );
+SetTradeCurrencyOffer( character, gold, platinum );
 SingleClick( who, what );
 Shutdown( exit_code := 0 );
 SpeakPowerWords( who, spellid, font := _DEFAULT_TEXT_FONT, color := _DEFAULT_TEXT_COLOR );

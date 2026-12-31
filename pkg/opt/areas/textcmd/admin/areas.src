@@ -51,7 +51,7 @@ const BTN_CANCEL_CONFIG := 90004;
 const BTN_SHOW_INFO := 90005;
 const BTN_GOTO_PAGE := 90006;
 const BTN_CLOSE_INFO := 90007;
-const TXT_ID_PAGE_JUMP := 95000;
+const TXT_ID_PAGE_JUMP := 50;	// the client sends a text box id back in 16 bits, so at most 65535
 var FACET_REALM_OPTIONS := {"britannia", "britannia_alt", "ilshenar", "malas", "tokuno", "termur"};
 
 // Display-only grouping for the admin gump. This never touches areas.cfg's

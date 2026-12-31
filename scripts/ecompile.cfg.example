@@ -33,24 +33,24 @@ PackageRoot=D:\DistroDev\devpkg
 #
 # GenerateListing
 # Generates *.lst files that contain program counter and
-# instyructions being executed at the program counter
+# instructions being executed at the program counter
 # location. Useful for debugging misbehaving scripts.
 # Default is 0
 #
-GenerateListing=1
+GenerateListing=0
 
 #
 # GenerateDebugInfo
 # Directs eCompile to generated a special *.dbg file.
 # Default is 0
 #
-GenerateDebugInfo=1
+GenerateDebugInfo=0
 
 #
 # GenerateDebugTextInfo
 # Default is 0
 #
-GenerateDebugTextInfo=1
+GenerateDebugTextInfo=0
 
 #
 # VerbosityLevel
@@ -121,6 +121,13 @@ GenerateDependencyInfo=1
 DisplayUpToDateScripts=0
 
 #
+# Display the 'xxx/script.src: N errors, M warnings.' line after each script.
+# The -q and -p command line options turn this off.
+# Default is 1
+#
+DisplayFileOutcome=1
+
+#
 # OptimizeObjectMembers
 # Default is 1
 #
@@ -160,6 +167,27 @@ ParanoiaWarnings=0
 # On linux due to filename case sensitivity this is always the case
 # Default is 0
 ErrorOnFileCaseMissmatch=0
+
+#
+# GenerateAbstractSyntaxTree
+# generate .ast files
+# Default is 0
+#
+GenerateAbstractSyntaxTree=0
+
+#
+# ShortCircuitEvaluation
+# activates short circuit evaluation for || and && operations
+# Default is 0
+#
+ShortCircuitEvaluation=0
+
+#
+# ShortCircuitEvaluationWarning
+# prints warnings if ShortCircuitEvaluation is active and second operand could have sideeffects
+# Default is 1
+#
+ShortCircuitEvaluationWarning=1
 
 #
 # EmParseTreeCacheSize

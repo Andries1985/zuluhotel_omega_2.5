@@ -85,7 +85,12 @@ program logoff(who)
 	//  if (who.cmdlevel>0) return; endif
 
 	// online time counter
-	var sessiontime:=ReadGameClock()-GetObjProperty(who,"#logontime");
+	// 2026-12-29: without a logon time the session counts as 0; POL 100.3 gives an error for number - error
+	var logontime:=GetObjProperty(who,"#logontime");
+	var sessiontime:=0;
+	if(logontime)
+		sessiontime:=ReadGameClock()-logontime;
+	endif
 	var timer:=GetObjProperty(who,"onlinetimer");
 	if(!timer)
 		timer:=0;

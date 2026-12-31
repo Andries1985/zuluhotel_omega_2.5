@@ -33,6 +33,9 @@ program avengingonhit( parms )
 	endif
 	
 	var power 	:= GetObjProperty( armor , "Powerlevel" );
+	if( !power )	// 2026-12-29: POL 100.3 gives an error for number * error
+		power := 1;
+	endif
 
 	if( !attacker.isA(POLCLASS_NPC) && !defender.isA(POLCLASS_NPC) )
 		revenge := Cint( absorbed * power / 100 );

@@ -225,6 +225,7 @@ Always check Discord announcements for all the patch notes.
 - **A locked front door of the classic houses** can be opened from the inside.
 - **New houses can't be centered on farmland or roads.** Existing ones stay.
 - **Pillar travel moves your whole boat**, with everything and everyone on it.
+- **Untamed animals on a boat are quieter.** Horses, ostards, cats and others no longer make a noise just because the boat moves or turns.
 
 ---
 
@@ -309,6 +310,15 @@ Always check Discord announcements for all the patch notes.
 
 ---
 
+## The Server
+
+### Player Impact
+
+- **The server runs on a new version of its engine.** The short freeze during a world save is about a third of what it was, and restarts are faster.
+- System messages are a slightly different shade of grey.
+
+---
+
 ## Summary
 
 - About 450 repairs in every part of the shard. Almost no new content.
@@ -327,5 +337,6 @@ Always check Discord announcements for all the patch notes.
 - King of the Hill has 40 places. Color Wars and duels pay everybody what they are owed.
 - Artifacts pulled from now on expire on their date.
 - Logins open 3 minutes after a restart.
+- A new server engine: shorter freezes during world saves and faster restarts.
 
 Thanks for playing Zuluhotel Omega 2.5.

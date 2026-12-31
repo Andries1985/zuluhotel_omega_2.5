@@ -127,7 +127,7 @@ function FixWeapon(unused who, wep)
 		SetObjProperty(wep, "SlayType", "Human");
 	endif
 
-	if (wep.layer == 1)
+	if (wep.tile_layer == 1)	// 2026-12-29: .layer is not set yet in an equip script on POL 100.3
 		if (GetObjProperty(wep, "skilladvamount"))
 			if (!GetObjProperty(wep, "WeapAdv") && !GetObjProperty(wep, "SpecMult"))
 				SetObjProperty(wep, "WeapAdv", 1);

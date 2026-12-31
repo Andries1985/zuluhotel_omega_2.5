@@ -1,13 +1,13 @@
 # Developer Changelog - v1.1.7
 **Range:** `ee51441` (merge of #364, Patch 1.1.6, on Live-Shard) -> this commit
 **Branch:** Patch-1.1.7 (branched from Live-Shard at `ee51441`)
-**Date:** 2026-12-24 to 2026-12-25
-**Commits in range:** this commit
-**Files changed:** 496 changed, 6 new and 4 deleted, plus this release's 3 `patchnotes/` files. The full list is section 23.
+**Date:** 2026-12-24 to 2026-12-30
+**Commits in range:** `7520001` (the review, merged in #365), `7d78d0c` (the new server core), `ec81a3d` (the core of 2026-12-30 and `.go`), `88eb37d` (the area lookup), `fda5570` (the page box in `.areas`) and this commit (the deploy steps with `StartHere.bat`)
+**Files changed:** 525 changed, 7 new and 5 deleted, plus this release's 3 `patchnotes/` files. The full list is section 23.
 
 > A review of the whole repository, package by package. The findings were checked by hand, picked by Alryc and fixed on 2026-12-24, then play-tested on throwaway copies of the live world on 2026-12-24 and 2026-12-25.
 > Item numbers (`H`, `M`, `L`, `E`) are those of the review. Items left out of this file on purpose are in section 21.
-> Built with `ecompile -A -b -f`: 2026-12-25, 1,160 scripts, 0 errors (the `.src` files not built are in the disabled packages).
+> Built with `ecompile -A -b -f`: 2026-12-30, with the new core's `ecompile`, 1,159 scripts, 0 errors (the `.src` files not built are in the disabled packages).
 
 ---
 
@@ -36,14 +36,15 @@
 21. [Left on Purpose](#21-left-on-purpose)
 22. [Testing](#22-testing)
 23. [File List](#23-file-list)
-24. [Deploy](#24-deploy)
-25. [Risk and Regression Notes](#25-risk-and-regression-notes)
+24. [New Server Core](#24-new-server-core)
+25. [Deploy](#25-deploy)
+26. [Risk and Regression Notes](#26-risk-and-regression-notes)
 
 ---
 
 ## 1. Scope Summary
 
-About 450 faults, no new systems. The same few patterns account for most of them:
+About 450 faults, no new systems, and a new server core (section 24). The same few patterns account for most of them:
 
 - **Results not checked.** `CreateItemInBackpack`, `MoveItemToContainer`, `SubtractAmount` and `DestroyItem` can fail (full pack, item in use). Scripts now create first and take after, or pay first and create after, and put things back or at the player's feet when a step fails.
 - **State read before a window or a pause and used after it.** Rank, ownership, prices, distances and amounts are now read again right before the action, inside `set_critical` where two people can act at once.
@@ -64,11 +65,13 @@ Fixes from the start of the branch, before the review: Rikktor and Nyx healing t
 | `pkg/opt/ArtifactSystem/logon.src` | New. Checks the player's backpack for expired artifacts at login |
 | `pkg/opt/shilitems/itemdestroyer.src` | New. Named by `skilladvancerequip.src` but missing; removes staff and monster-only gear from players |
 | `pkg/opt/townstones/ondelete.src` | New. Cleans town data when a character is deleted |
+| `pkg/opt/areas/golocs.cfg` | New. Where `.go` puts you in each area (section 19) |
 | `scripts/include/ipban.inc` | New. `IPBan_Matches`, `IPBan_IsListed`; one check for login, logon, reconnect and `.ipban` |
 | `scripts/include/testshard.inc` | New. Test shard = `Port 2598` on the first `GameServer` in `config/servers.cfg` |
 | `scripts/misc/asktext.src` | New. A text question that always answers and closes after 60 seconds. Vendors and bankers need it compiled |
 | `pkg/commands/commands/gm/reducephysical.src`, `reducepoison.src` | Deleted. Nothing read what they set |
 | `pkg/systems/combat/herd.src` | Deleted. Copy of `:herding:herd`, which the three enchanted crooks now use |
+| `pkg/opt/alryc/textcmd/test/memdump.src` | Deleted. The new core lacks the functions it called |
 | `scripts/textcmd/admin/makemoongates.src` | Deleted. Built wrong gates; the real ones are in `pkg/opt/moongates` |
 
 ---
@@ -174,6 +177,10 @@ These are included almost everywhere, so nothing short of a full compile is enou
 
 One rule, `PvpOffAt(mob)`: true in a No-PK or a safe area, tested for both sides and for a pet's master. Used by the spell damage functions, `SmartAoE`, `SmartSongAoE`, weapon hits by owned NPCs, `cannon.src`, `catapult.src`, `vengeance.src`, the Holy Book attacks, `icestrike.src` and the target hook (M07, M34, M97, M126). A refused target is passed on empty, so the waiting script ends (L168). Pets: `RefuseAttackOrder` and `PlayerFightBlocked` in `tamed.src` (H41).
 
+**Area lookup** (`areapolicy.inc`): the map is split into squares of 64 tiles. The first script that asks about a square stores the few areas that touch it in a memory-only property, `#AreaCell_<realm>_<x>_<y>`, and every other script reads that. Before, every running script kept its own copy of all 203 areas. An `.areas` Save and the rebuild at startup raise the mask version, which makes every square new. The functions other scripts call are unchanged. Numbers in section 20.
+
+**Coveteous Entrance** lay in the sea: `1916 1923` is now `916 923` in `areas.cfg` and `regions.cfg`. The area has no flags, so only its name and its enter and leave texts move to the real entrance.
+
 ---
 
 ## 10. Pets, Mounts and Warriors for Hire
@@ -267,9 +274,13 @@ One rule, `PvpOffAt(mob)`: true in a No-PK or a safe area, tested for both sides
 - **OK is never button 1** in windows with fields: `setph`, `hairdye`, `phadmin`, `mobedit`, `newmobedit`, `cfglotto`, `setwfhdamage`, `privs`, `rperstone`, `testclassbooststone`, `notes`, `info`, `admin`.
 - **Player commands:** `.skills`, `.showclasse`, `.disarm`, `.undressme`, `.hungry`, `.password`, `.clearmsglog`, `.trashlb`, `.recalltotem`, `.hairshop`, `.classinfo`, `.msg`, `.rc`.
 - **Rank rules:** command levels are only given with `.makestaff`. `.setprop`, `.silence`, `.changename`, `.changesex`, `.setname`, `.resetpw`, `.mobedit` and `.newmobedit` refuse staff of the same or a higher level. Below level 4, `.info` moves and freezes NPCs only.
-- **Behavior changes staff should know:** `.akill` spares players, pets, hirelings and vendors. `.wipebank` empties the target's bank, not yours. `.destroyradius` keeps spawnpoints. `.maxcaps` really raises the caps. `.goxyz` stays on your map. `.makegate` can link two maps. `.restartall` covers every map. `.resetpoll` refuses during an election. `.page` shows every page. `.reducephysical`, `.reducepoison` and `.makemoongates` are gone.
+- **Behavior changes staff should know:** `.akill` spares players, pets, hirelings and vendors. `.wipebank` empties the target's bank, not yours. `.destroyradius` keeps spawnpoints. `.maxcaps` really raises the caps. `.goxyz` stays on your map. `.makegate` can link two maps. `.restartall` covers every map. `.resetpoll` refuses during an election. `.page` shows every page. `.reducephysical`, `.reducepoison`, `.makemoongates` and `.memdump` are gone.
 - **Esc cancels** in `.info`, `.iteminfo`, `.setobjproperty` and `.setglobal`; it used to write 0 or ask forever.
 - **Staff log:** positions every 30 seconds (was 2), entries older than 183 days removed at logon, no lost lines (E07, L137).
+- **`.go`** works as on ZH3.0: a first window with the kinds of places (cities, farmlands, dungeons, places, graveyards, shrines, Green Acres) and the Jail, then a list by name with **Go** and **Send**. The windows for the unused maps are gone. You arrive at a real spot instead of the middle of the area: in front of the bank, just outside a dungeon, or where the way in puts you on a dungeon level.
+  - The spots are in `pkg/opt/areas/golocs.cfg`, by area id. After a change run `pythonscripts/generate_golocs_by_id.py`; it writes `config/golocs_by_id.cfg`, which `.go` and `.restartspawnpointarea` read. The script now understands `id=` and `cat=` in `areas.cfg` and names areas without a spot.
+  - The regenerated list also corrects the range of Wrong Level 3.
+- **`.areas`:** the "Go to" page box works. Its text box id was above 65,535, which the client can't send back, so it always went to page 1.
 - **Test stones:** players on the test shard, staff elsewhere (`testshard.inc`).
 - `config/command_synopses.cfg` regenerated.
 
@@ -286,6 +297,7 @@ One rule, `PvpOffAt(mob)`: true in a No-PK or a safe area, tested for both sides
 | E07, E08 | Staff positions and poison log write far less |
 | E09, E10 | Hireling scans and refused pet steps no longer spin |
 | E12, E13, E14, E15, E18 | Tooltips, gump text widths, `.trashlb`, the drop hook and `Random()` |
+| `areapolicy.inc` | Area lookup by map square (section 9). Memory 7 minutes after a start with the live world: 7.6 GB instead of 12.0 GB. First question of a new script about 0.02 ms instead of 1.7 ms, later ones 0.007 ms instead of up to 0.24 ms. 27,500 spots on all maps compared with the old lookup, no difference (times measured with the trial version) |
 | `herdedai.src`, `frightai.src` | A creature without a stored script restarted about 25,000 times a second. The 2026-11-25 save has one |
 
 ---
@@ -308,6 +320,8 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 - **World:** starts clean, logins open after exactly 3 minutes, 1,146 spawn places visited, 187 deaths, no script errors, full save 0.7 s, server load as before.
 - **Combat:** weapon damage, PvP, armor, crits, spells and heals match the old code within spread. Deaths in a staff-buffed group of 9 in 90 seconds: Rikktor 64 (old 79), Nyx 51 (old 46), Barracoon 0 and 0. The Summoner dies in 8 to 13 seconds on both.
 - **Crafting, cache, spells, books, pets, houses, hirelings, guilds, towns, elections, character deletion, no-loot over a restart:** passed.
+- **Area lookup:** flags switched with `.areas` while other scripts read them (Britain, Occlo, Whole World), a save and restart with a changed flag, and 15 scripts reading while the mask cache was thrown away over and over: every answer right, changes work at once.
+- **`.go`:** every list, Go, Send, Back and Jail; all 200 spots checked on the server for standing room and a way to walk off.
 - **Found by playing and fixed:** about 45 more faults, among them ban kicks that would have held up all logins, right-click closes that counted as OK, King of the Hill places above 12, and a chest that a demolish could not empty.
 - **Color Wars and King of the Hill:** every one of the 40 places used in turn, 11 players per match; every cage closed before the start and open afterwards; refusal when full; a player who dies, logs out, joins late or sees the match aborted gets gear and gold back; 2-team and 3-team matches from start to prize. Not played: 40 clients at once, Gank Ball, the cannons.
 - **Not played:** the friends window of an ordinary house sign with a deleted character (the static house window has the same change and was played); Warrior Polymorph with a negative roll (L09, can't be reached).
@@ -320,9 +334,12 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 
 | File | Section | |
 |---|---|---|
-| `config/command_synopses.cfg` | 19 | Changed |
+| `breaking-changes.txt` | 24 | Changed |
+| `config/command_synopses.cfg` | 19, 24 | Changed |
+| `config/golocs_by_id.cfg` | 19 | Changed |
 | `config/nlootgroup.cfg` | 17 | Changed |
 | `config/npcdesc.cfg` | 5 | Changed |
+| `core-changes.txt` | 24 | Changed |
 | `pkg/commands/commands/gm/clearparty.src` | 19 | Changed |
 | `pkg/commands/commands/gm/mobedit.src` | 19 | Changed |
 | `pkg/commands/commands/gm/reducephysical.src` | 2 | Deleted |
@@ -332,6 +349,11 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 | `pkg/opt/alchemyplus/newpotions.src` | 12 | Changed |
 | `pkg/opt/alchemyplus/potionkeg.src` | 12 | Changed |
 | `pkg/opt/alryc/textcmd/player/classinfo.src` | 19 | Changed |
+| `pkg/opt/alryc/textcmd/test/memdump.src` | 24 | Deleted |
+| `pkg/opt/areas/areas.cfg` | 9 | Changed |
+| `pkg/opt/areas/golocs.cfg` | 19 | New |
+| `pkg/opt/areas/include/areapolicy.inc` | 9, 20 | Changed |
+| `pkg/opt/areas/textcmd/admin/areas.src` | 19 | Changed |
 | `pkg/opt/ArtifactSystem/artifact.inc` | 17 | Changed |
 | `pkg/opt/ArtifactSystem/artifact_daily_sweeper.src` | 17 | Changed |
 | `pkg/opt/ArtifactSystem/artifactbox.src` | 17 | Changed |
@@ -624,6 +646,7 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 | `pkg/systems/accounts/config/settings.cfg` | 18 | Changed |
 | `pkg/systems/accounts/hook/onLogin.src` | 18 | Changed |
 | `pkg/systems/accounts/include/accounts.inc` | 18 | Changed |
+| `pkg/systems/combat/avengingonhit.src` | 24 | Changed |
 | `pkg/systems/combat/blindingscript.src` | 4 | Changed |
 | `pkg/systems/combat/config/hitscriptdesc.cfg` | 4 | Changed |
 | `pkg/systems/combat/config/itemdesc.cfg` | 4 | Changed |
@@ -648,8 +671,12 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 | `pkg/utils/gumps/include/playerselectiongump.inc` | 18 | Changed |
 | `pkg/utils/gumps/scripts/yesno/yesnoMiniGump.src` | 16 | Changed |
 | `pkg/utils/security/include/report.inc` | 18 | Changed |
+| `pol.cfg.example` | 24 | Changed |
+| `pol.exe` | 24 | Changed |
+| `poltool.exe` | 24 | Changed |
+| `pythonscripts/generate_golocs_by_id.py` | 19 | Changed |
 | `regions/fish.cfg` | 12 | Changed |
-| `regions/regions.cfg` | 15 | Changed |
+| `regions/regions.cfg` | 9, 15 | Changed |
 | `scripts/ai/air.src` | 5 | Changed |
 | `scripts/ai/animaltrainer.src` | 10 | Changed |
 | `scripts/ai/archerkillpcs.src` | 5 | Changed |
@@ -709,9 +736,11 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 | `scripts/control/can_remove_container.src` | 15 | Changed |
 | `scripts/control/energycontrol.src` | 7 | Changed |
 | `scripts/control/paracontrol.src` | 7 | Changed |
-| `scripts/control/skilladvancerequip.src` | 4 | Changed |
+| `scripts/control/skilladvancerequip.src` | 4, 24 | Changed |
 | `scripts/control/skilladvancerunequip.src` | 4 | Changed |
 | `scripts/control/trashControl.src` | 17 | Changed |
+| `scripts/ecompile.cfg.example` | 24 | Changed |
+| `scripts/ecompile.exe` | 24 | Changed |
 | `scripts/include/areas.inc` | 3 | Changed |
 | `scripts/include/canstack.inc` | 11 | Changed |
 | `scripts/include/change.inc` | 17 | Changed |
@@ -746,9 +775,21 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 | `scripts/misc/asktext.src` | 2 | New |
 | `scripts/misc/chrdeath.src` | 5 | Changed |
 | `scripts/misc/death.src` | 5 | Changed |
+| `scripts/misc/logoff.src` | 24 | Changed |
 | `scripts/misc/logon.src` | 18 | Changed |
 | `scripts/misc/reconnect.src` | 18 | Changed |
+| `scripts/modules/basic.em` | 24 | Changed |
+| `scripts/modules/cliloc.em` | 24 | Changed |
+| `scripts/modules/npc.em` | 24 | Changed |
+| `scripts/modules/os.em` | 24 | Changed |
+| `scripts/modules/party.em` | 24 | Changed |
+| `scripts/modules/polsys.em` | 24 | Changed |
+| `scripts/modules/unicode.em` | 24 | Changed |
+| `scripts/modules/uo.em` | 24 | Changed |
+| `scripts/modules/util.em` | 24 | Changed |
+| `scripts/modules/vitals.em` | 24 | Changed |
 | `scripts/playermanager.src` | 18 | Changed |
+| `scripts/runecl.exe` | 24 | Changed |
 | `scripts/start.src` | 16 | Changed |
 | `scripts/textcmd/admin/admin.src` | 19 | Changed |
 | `scripts/textcmd/admin/akill.src` | 19 | Changed |
@@ -770,6 +811,7 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 | `scripts/textcmd/admin/setupchristmas.src` | 17 | Changed |
 | `scripts/textcmd/admin/setupsanta.src` | 17 | Changed |
 | `scripts/textcmd/admin/untile.src` | 19 | Changed |
+| `scripts/textcmd/coun/go.src` | 19 | Changed |
 | `scripts/textcmd/coun/gorealm.src` | 19 | Changed |
 | `scripts/textcmd/coun/goxyz.src` | 19 | Changed |
 | `scripts/textcmd/coun/jail.src` | 19 | Changed |
@@ -826,24 +868,87 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 | `scripts/textcmd/test/wipebank.src` | 19 | Changed |
 | `scripts/textcmd/test/wipemods.src` | 19 | Changed |
 | `scripts/util/bank.inc` | 14 | Changed |
+| `uoconvert.exe` | 24 | Changed |
+| `uoconvert.txt` | 24 | Changed |
+| `uotool.exe` | 24 | Changed |
 | `patchnotes/developer-changelog-v1.1.7.md` | - | New - this file |
 | `patchnotes/patch-v1.1.7.md` | - | New - player patch notes |
 | `patchnotes/launchernotes.md` | - | Refreshed with the 1.1.7 player notes |
 
 ---
 
-## 24. Deploy
+## 24. New Server Core
 
-1. Copy `data/ds/staff` first if older staff logs are wanted: entries over 6 months go at each staff member's first logon.
-2. Look through the `.ipban` list: bans on a single address start to work with this patch.
-3. Full `ecompile -A -b -f`, then a server restart (`regions.cfg`, `fish.cfg`, `npcdesc.cfg`, packet hooks, two packages off).
-4. Delete the old compiled files: `pkg/commands/commands/gm/reducephysical.ecl`, `reducepoison.ecl`, `pkg/systems/combat/herd.ecl` (not `pkg/std/herding/herd.ecl`), `scripts/textcmd/admin/makemoongates.ecl`.
-5. `scripts/blockLogin.src` must be on the server (it is not in git). `config/servers.cfg` must say port 2593 on live. `uoclient.cfg` is not part of this patch.
-6. Clean up by hand what earlier restarts left behind: summons, gates, stone walls, cage bars, trigger tiles, frozen NPCs, campfires, treasure guardians, golem statues.
+The server moves from POL 100.2.0 (Rev. d03e1c8, April 2025) to **POL 100.3.0, Rev. 56f42e6**, the official nightly of 2026-12-30. Two of its fixes matter to us:
+
+- The windows of a player who loses the connection close at once ([polserver issue 1036](https://github.com/polserver/polserver/issues/1036)). The first version of this patch (`7d78d0c`) had a core of our own for that; it is no longer needed.
+- When a boat moves or turns, creatures on it no longer get "someone came near" events for others on the same boat. On 2.5 that is untamed animals with the `barker`, `cat` and `wolf` scripts, which make their noise on that event; `tamed.src` does not listen to it ([polserver issue 1033](https://github.com/polserver/polserver/issues/1033)).
+
+| | Old core | New core |
+|---|---|---|
+| Loading the world | 21.8 s | 10.5 s |
+| World stopped for a save | 0.55 s | 0.17 s |
+| Memory, before the new area lookup (section 20) | 11.0 GB | 11.5 GB |
+
+Same machine, same copy of the live world.
+
+**Files:** `pol.exe`, `poltool.exe`, `uoconvert.exe`, `uotool.exe`, `scripts/ecompile.exe`, `scripts/runecl.exe`, the `.em` files in `scripts/modules`, the example configs and POL's own change lists. `config/animxlate.cfg` and `uoconvert.cfg` keep our versions. The `.pdb` files in git still belong to the old core; the new one is too large for GitHub.
+
+**What the new core asks for**
+
+- **Maps have to be built again.** It refuses the old `realm` files. `realm/` is not in git, so every server does this itself, with its own `mul` folder.
+- **All scripts have to be compiled again** with the new `ecompile`.
+- `StartHere.bat` has menus for both. The steps are in section 25.
+
+**Script changes**
+
+- `scripts/misc/logoff.src`, `pkg/systems/combat/avengingonhit.src`: arithmetic with a missing value now gives an error instead of the other number. A missing logon time counts as a session of 0, a missing `Powerlevel` as 1.
+- `skilladvancerequip.src`: `.layer` is not set yet when an equip script runs, so `FixWeapon` asks `tile_layer`.
+- `.memdump` is gone: the core functions it called no longer exist.
+
+**Good to know**
+
+- The first time a script calculates with a missing value, the log gets a line "Operator ... not supported". The ones seen in the tests are harmless.
+- System messages without a color of their own use 946 instead of 1000, a slightly different grey.
+- The default script priority is 10 instead of 1.
+
+**Tests:** 56 play tests on both cores with the same copy of the world, without a crash, and a rehearsal with the live save of 2026-12-29. These ran on the nightlies of 2026-12-27 and 2026-12-28. The one of 2026-12-30 compiles all 1,159 scripts, builds the same maps and got a short test: windows of lost connections (30 drops), vendor and trade windows, potions, death and logout, a boat with untamed animals over 98 tiles (no noise), a save and a restart from it. No crash. A save made by the new core was compared with the live one: no account, character, item, house or guild was missing.
 
 ---
 
-## 25. Risk and Regression Notes
+## 25. Deploy
+
+The live `data` folder stays where it is. Nothing is copied to or from another server, and `data/`, `mul/` and `realm/` are not in git.
+
+**Before**
+
+1. Look through the `.ipban` list: bans on a single address start to work with this patch.
+2. Announce the downtime, let a world save finish, then **shut the server down**. Pulling while it runs fails, because Windows locks `pol.exe`.
+3. **Copy the whole server folder.** This also keeps the older staff logs: entries in `data/ds/staff` over 6 months go at each staff member's first logon.
+
+**Update**
+
+4. Pull, in the same server folder.
+5. Check the files that are not in git: `scripts/blockLogin.src` must be there, `config/servers.cfg` must say port 2593 on live, and `scripts/ecompile.cfg` must hold the paths of this folder. `uoclient.cfg` is not part of this patch.
+6. Start `StartHere.bat` in the server folder and go through these menus, in this order:
+   - **Maps:** `a` (RealmGen), then `j` (all realms). It asks which Britannia to build: **answer `b`** (Mondain's Legacy, 7168 wide). Any other answer builds a map that is too narrow and cuts off the eastern part of the world. The old maps are overwritten. Leave `a` to `d` and `o` in this menu alone: the config files and the `mul` folder stay as they are. `x` goes back.
+   - **Old compiled scripts:** `c` (Cleanup), then `a` (remove `*.ecl`). `x` goes back.
+   - **Compile:** `b` (Ecompiler), then `d` (all scripts, output to `ecompile.log`). Not `e` or `f`, which only compile what looks changed.
+7. Open `ecompile.log` and look at the "Compilation Summary" at the end. It must say `Compiled 1159 scripts`, with no line "... had errors" under it. The menu says "Compilation complete" even when scripts failed. With errors, don't start the server.
+
+**Start**
+
+8. Start the server. `pol.log` must say POL 100.3.0. "Thread ... stuck" notices in about the first 90 seconds are harmless.
+9. Logins open after 3 minutes. Log in once before telling the players.
+10. Clean up by hand what earlier restarts left behind: summons, gates, stone walls, cage bars, trigger tiles, frozen NPCs, campfires, treasure guardians, golem statues.
+
+**Moving to a new folder or machine at the same time:** after the shutdown, take `data` and `mul` along, and `config/servers.cfg`, `config/vendorinventory.cfg`, `scripts/ecompile.cfg` (correct its paths), `scripts/blockLogin.src` and `pkg/systems/accounts/config/uoclient.cfg`.
+
+**Going back:** shut down, check out the commit from before, put the `realm` folder from the copy of step 3 back, delete the compiled files and compile everything with the old `ecompile` (step 6, menus `c` and `b`). The data can stay: the old core loads a save made by the new one.
+
+---
+
+## 26. Risk and Regression Notes
 
 - **Monster fights are harder.** Potion throwers, healing casters and monsters that switch targets are all new to players. Bosses were compared with the old code (section 22); groups of ordinary archers and throwers were not measured.
 - **Town NPCs that fight back** hit for 5d100. Lower `AttackDamage` in `npcdesc.cfg` if that is too much.
@@ -855,3 +960,4 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 - **Old test habits:** `.wipebank` and `.maxcaps` now do what they say.
 - **Living Rikktor, Nyx and Soul Whisperers** keep their old Intelligence until they are spawned again.
 - **Time Expire** on existing spawnpoints does nothing until the value is set again in the window.
+- **The core itself is new.** Both cores played the same in the tests, but 40 real clients at once were not tried on it.
