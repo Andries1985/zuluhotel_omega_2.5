@@ -678,39 +678,7 @@ function ConfiscatePetForRestrictedRelease()
 	KillConfiscatedPet(me);
 endfunction
 
-function Fetch()
-	EnsureMyPack();
-	if (!mypack)
-		return;
-	endif
-
-	var tobj := AcquireTargetWithSpeechLock();
-	if (!tobj)
-		return;
-	endif
-	if (tobj.container)
-		return;
-	endif
-
-	var times := 0;
-	while ( (distance(me, tobj) > 1) and times < 5 and CheckLineOfSight(me,tobj) )
-		if( !runtoward(tobj))
-			sleep(1);
-			times := times + 1;
-		else
-			times := 0;
-		endif
-	endwhile
-
-	if (Accessible(me,tobj))
-		if (!MoveItemToContainer(tobj, mypack))
-			SendSysmessage(master, me.name + " pack is full.");
-			return;
-		endif
-	endif
-
-endfunction
-
+// 2026-12-31: "fetch" and "get" are switched off on purpose: a pet could carry things out of a stranger's house.
 
 function drop()
 	EnsureMyPack();
@@ -1361,97 +1329,20 @@ function Follow()
 		return;
 	endif
 
-	var multi2 := GetStandingHeight( me.x, me.y, me.z, me.realm ).multi;
-	var multi3 := GetStandingHeight( following.x, following.y, following.z, following.realm ).multi;
-	if( multi2 and multi3)
-		if( !Iscowner( master, multi3 ) and !Iscowner( master, multi2 ))
-			if( !IsFriend( master, multi3) and !IsFriend( master, multi2))
-				if (following.multi and !master.multi)
-					following := 0;
-					return;
-				elseif (!following.multi and master.multi)
-					following := 0;
-					return;
-				elseif (me.multi and !master.multi)
-					following := 0;
-					return;
-				elseif (!me.multi and master.multi)
-					following := 0;
-					return;
-				elseif (me.multi and !following.multi)
-					following := 0;
-					return;
-				elseif (!me.multi and following.multi)
-					following := 0;
-					return;
-				elseif(!CheckLineOfSight(me, following))
-					// Transient (e.g. a tower's overhang geometrically
-					// blocking the LOS raycast) - retry instead of
-					// abandoning the follow order like the six cases above.
-					return;
-				endif
-			endif
-		endif
-	endif
-
-	if( multi2 )
-		if( !Iscowner( master, multi2 ))
-			if( !IsFriend( master, multi2))
-				if (following.multi and !master.multi)
-					following := 0;
-					return;
-				elseif (!following.multi and master.multi)
-					following := 0;
-					return;
-				elseif (me.multi and !master.multi)
-					following := 0;
-					return;
-				elseif (!me.multi and master.multi)
-					following := 0;
-					return;
-				elseif (me.multi and !following.multi)
-					following := 0;
-					return;
-				elseif (!me.multi and following.multi)
-					following := 0;
-					return;
-				elseif(!CheckLineOfSight(me, following))
-					// Transient (e.g. a tower's overhang geometrically
-					// blocking the LOS raycast) - retry instead of
-					// abandoning the follow order like the six cases above.
-					return;
-				endif
-			endif
-		endif
-	endif
-	
-	if( multi3 )
-		if( !Iscowner( master, multi3 ))
-			if( !IsFriend( master, multi3))
-				if (following.multi and !master.multi)
-					following := 0;
-					return;
-				elseif (!following.multi and master.multi)
-					following := 0;
-					return;
-				elseif (me.multi and !master.multi)
-					following := 0;
-					return;
-				elseif (!me.multi and master.multi)
-					following := 0;
-					return;
-				elseif (me.multi and !following.multi)
-					following := 0;
-					return;
-				elseif (!me.multi and following.multi)
-					following := 0;
-					return;
-				elseif(!CheckLineOfSight(me, following))
-					// Transient (e.g. a tower's overhang geometrically
-					// blocking the LOS raycast) - retry instead of
-					// abandoning the follow order like the six cases above.
-					return;
-				endif
+	// 2026-12-31: only the house of the one it follows counts now. A pet that cut a corner over a stranger's
+	// house was refused every step, also the one back out, until its master came in.
+	// A ship is no house: it keeps its owner elsewhere, so also its owner's pet was refused as at a stranger's.
+	var followhouse := GetStandingHeight( following.x, following.y, following.z, following.realm ).multi;
+	if( followhouse and !followhouse.isa( POLCLASS_BOAT ) )
+		if( !IsCowner( master, followhouse ) and !IsFriend( master, followhouse ) )
+			// a stranger's house: the pet doesn't go in by itself, it only follows when all of them are inside
+			if( !following.multi or !master.multi or !me.multi )
+				following := 0;
+				return;
+			elseif( !CheckLineOfSight(me, following) )
+				// Transient (e.g. a tower's overhang geometrically blocking the LOS raycast) - retry
+				// instead of abandoning the follow order like the cases above.
+				return;
 			endif
 		endif
 	endif
@@ -1481,8 +1372,16 @@ function Follow()
 		chaseloop := 0;
 		sleep(1);
 	else
+		var fromx := following.x;
+		var fromy := following.y;
 		RunToward(following);
 		chaseloop := chaseloop + 1;
+		// 2026-12-31: a wall or door of a house in the way: not closer, though the other one stands still. A blocked
+		// pet still sidesteps, so the result of RunToward doesn't tell. Counts more, it catches up in a few seconds.
+		// following.multi: on some deck tiles of a ship GetStandingHeight finds no place to stand, so no ship either.
+		if( ( followhouse or following.multi or me.multi ) and following.x == fromx and following.y == fromy and Distance( me, following ) >= d )
+			chaseloop := chaseloop + 4;
+		endif
 	endif
 
 	// Only follow if person is alive, not hidden, and is a mobile
@@ -1640,9 +1539,6 @@ function ProcessSpeech(ev)
 				AllCommand(EVID_ALL_GUARD_CMD, what);
 			endif
 		endif
-	elseif (evtext[mename + " fetch"]	or (evtext[mename + " get"]))
-		if (dragonspeak) dragontalk("fetch", master.name); endif
-		fetch();
 	elseif (evtext[mename + " drop"])
 		if (dragonspeak) dragontalk("drop", master.name); endif
 		drop();
@@ -1696,8 +1592,6 @@ function ShouldDebounceSpeech(evtext, mename)
 		key := "all_drop";
 	elseif (evtext[mename + " drop"])
 		key := "pet_drop";
-	elseif (evtext[mename + " fetch"] or evtext[mename + " get"])
-		key := "pet_fetch";
 	endif
 
 	if (!key)
