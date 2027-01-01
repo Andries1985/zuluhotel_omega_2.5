@@ -104,7 +104,11 @@ const ERROR_MSG_WRONG_EQUIPMENT		:= "Your hands must be free to cast spells.";
 // spells that deal damage without them (healing spells on a player in Liche form). 1 = no damage here.
 function IsSpellPvPBlockedByArea( caster, cast_on )
 
-	if( cast_on.isa(POLCLASS_NPC) || cast_on == caster || caster.cmdlevel )
+	// 2027-01-01: another player's pet too
+	if( cast_on.isa(POLCLASS_NPC) )
+		return IsPetPvPBlockedByArea( caster, cast_on );
+	endif
+	if( cast_on == caster || caster.cmdlevel )
 		return 0;
 	endif
 	if( caster.isa(POLCLASS_NPC) && (!caster.master || caster.master.isa(POLCLASS_NPC)) )
@@ -131,6 +135,10 @@ function ApplyElementalDamage( caster, cast_on, circle, dmg, element, unresistab
 	var noPKatk := PvpOffAt(caster);
 	var noPKdef := PvpOffAt(cast_on);
 	if((!caster.cmdlevel && cast_on.isa(POLCLASS_MOBILE) && !cast_on.isa(POLCLASS_NPC) && cast_on != caster) && (!caster.isa(POLCLASS_NPC) || (caster.master && !caster.master.isa(POLCLASS_NPC))) && (noPKatk || noPKdef))
+		return;
+	endif
+	// 2027-01-01: another player's pet keeps the same rule
+	if( IsPetPvPBlockedByArea( caster, cast_on ) )
 		return;
 	endif
 
@@ -194,6 +202,10 @@ function ApplyElementalDamageNoResist( on_who, by_who, dmg, element )
 	if((!by_who.cmdlevel && on_who.isa(POLCLASS_MOBILE) && !on_who.isa(POLCLASS_NPC) && on_who != by_who) && (!by_who.isa(POLCLASS_NPC) || (by_who.master && !by_who.master.isa(POLCLASS_NPC))) && (noPKatk || noPKdef))
 		return;
 	endif
+	// 2027-01-01: another player's pet keeps the same rule
+	if( IsPetPvPBlockedByArea( by_who, on_who ) )
+		return;
+	endif
 
 	var resultprot := GetResultingElementalProt( on_who, element );
 
@@ -222,6 +234,10 @@ function ApplyPlanarDamage( caster, cast_on, circle, dmg, plane )
 	var noPKatk := PvpOffAt(caster);
 	var noPKdef := PvpOffAt(cast_on);
 	if((!caster.cmdlevel && cast_on.isa(POLCLASS_MOBILE) && !cast_on.isa(POLCLASS_NPC) && cast_on != caster) && (!caster.isa(POLCLASS_NPC) || (caster.master && !caster.master.isa(POLCLASS_NPC))) && (noPKatk || noPKdef))
+		return;
+	endif
+	// 2027-01-01: another player's pet keeps the same rule
+	if( IsPetPvPBlockedByArea( caster, cast_on ) )
 		return;
 	endif
 
@@ -269,6 +285,10 @@ function CalcSpellDamage( caster, cast_on, circle, area_spell := SINGLE_TARGET_S
 	var noPKatk := PvpOffAt(caster);
 	var noPKdef := PvpOffAt(cast_on);
 	if((!caster.cmdlevel && cast_on.isa(POLCLASS_MOBILE) && !cast_on.isa(POLCLASS_NPC) && cast_on != caster) && (!caster.isa(POLCLASS_NPC) || (caster.master && !caster.master.isa(POLCLASS_NPC))) && (noPKatk || noPKdef))
+		return 0;
+	endif
+	// 2027-01-01: another player's pet keeps the same rule
+	if( IsPetPvPBlockedByArea( caster, cast_on ) )
 		return 0;
 	endif
 
@@ -1676,6 +1696,9 @@ function SmartAoE( caster, victims)
 			to_remove.append(i);
 		elseif (( !victims[i].isa(POLCLASS_NPC)) && victims[i].master == caster )
 			to_remove.append(i);
+		// 2027-01-01: other players' pets in or from a No-PK or safe area
+		elseif (IsPetPvPBlockedByArea( caster, victims[i] ))
+			to_remove.append(i);
 		elseif (!caster.isa(POLCLASS_NPC) && !caster.cmdlevel && !victims[i].isa(POLCLASS_NPC))
 			if((caster_noPK) || (victim_noPK) || (!same_faction) || (same_CWcolor))
 				if (DEBUG_MODE)
@@ -1827,7 +1850,10 @@ function NpcSmartAoE( caster, victims )
 			endif
 		elseif( victim.isa(POLCLASS_NPC) )
 			// A pet hits monsters and other players' pets, not its master's or his party's pets
-			if( !victim.master )
+			// 2027-01-01: and nobody else's pets in or from a No-PK or safe area
+			if( IsPetPvPBlockedByArea( caster, victim ) )
+				continue;
+			elseif( !victim.master )
 				kept.append( victim );
 			elseif( victim.master != master && !(master.party && victim.master.party == master.party) )
 				kept.append( victim );
@@ -1906,7 +1932,10 @@ function SmartAoEPartyAgnostic( caster, victims)
 		// 	to_remove.append(i);
 		// elseif ((!victims[i].isa(POLCLASS_NPC)) && caster.party && (victims[i].party == caster.party))
 		// 	to_remove.append(i);
-		if (!caster.isa(POLCLASS_NPC) && !caster.cmdlevel && !victims[i].isa(POLCLASS_NPC))
+		// 2027-01-01: other players' pets in or from a No-PK or safe area
+		if (IsPetPvPBlockedByArea( caster, victims[i] ))
+			to_remove.append(i);
+		elseif (!caster.isa(POLCLASS_NPC) && !caster.cmdlevel && !victims[i].isa(POLCLASS_NPC))
 			if((caster_noPK) || (victim_noPK) || (!same_faction) || (same_CWcolor))
 				if (DEBUG_MODE)
 					SendSysMessage( caster, "erased", color :=34);

@@ -413,6 +413,62 @@ function IsItemPvPBlockedByArea( by_who, who )
 
 endfunction
 
+// 2027-01-01: 1 when by_who can't harm who with magic because who is the pet, summon or hireling of another player
+// and a No-PK or safe area is involved. by_who is a player, or a player's pet, which counts as its owner. Animals never
+// run the area scripts, so their own spot is looked up; the CProps of PvpOffAt() are for players only.
+function IsPetPvPBlockedByArea( by_who, who )
+
+	if( !who.isa(POLCLASS_NPC) )
+		return 0;
+	endif
+
+	var owner_serial := CInt( GetObjProperty( who, PROPID_MOBILE_MASTER_SERIAL ) );
+	if( !owner_serial )
+		owner_serial := CInt( who.master.serial );	// the goats of Spirit Flock have no CProp
+	endif
+	// Blade spirits and energy vortexes attack everybody, so everybody may fight them
+	if( !owner_serial || owner_serial == by_who.serial || who.script == "vortexai" )
+		return 0;
+	endif
+
+	var attacker := by_who;
+	if( by_who.isa(POLCLASS_NPC) )
+		attacker := FindMaster( by_who );
+		// .serial, because an offline master's reference reads as false
+		if( !attacker.serial || attacker.isa(POLCLASS_NPC) || attacker.serial == owner_serial )
+			return 0;
+		endif
+	endif
+	if( attacker.cmdlevel )
+		return 0;
+	endif
+
+	// The pet of a monster or a townsperson is no player's pet
+	var owner := FindMobile( owner_serial );
+	if( !owner.serial || owner.isa(POLCLASS_NPC) )
+		return 0;
+	endif
+
+	if( PvpOffAt( attacker ) || IsInProtectedArea( who ) )
+		return 1;
+	elseif( by_who.isa(POLCLASS_NPC) && IsInProtectedArea( by_who ) )
+		return 1;
+	endif
+	return 0;
+
+endfunction
+
+// 1 when this spot is in a No-PK or safe area, for animals and everything else without the CProps
+function IsInProtectedArea( mob )
+
+	var mask := GetAreaPolicyMaskForWho( mob );
+	if( HasPolicy( mask, AREA_POLICY_SAFE_AREA ) || HasPolicy( mask, AREA_POLICY_NO_PK ) )
+		return 1;
+	endif
+	return 0;
+
+endfunction
+
 function FindMaster( byref mobile )
 
 	var serial := Cint( GetObjProperty( mobile, PROPID_MOBILE_MASTER_SERIAL ) );

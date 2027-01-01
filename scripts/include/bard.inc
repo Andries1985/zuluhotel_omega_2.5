@@ -5,6 +5,7 @@ use cfgfile;
 
 include "include/client";
 include "include/skillpoints";
+include "include/areas";
 
 
 function play(character, succeed_sound, fail_sound, theskill)
@@ -80,6 +81,20 @@ function GetSongSinger(parms)
 		return parms[2];
 	endif
 	return parms;
+endfunction
+
+// 2027-01-01: harmful songs are refused where harmful spells are: in no-magic and in safe areas. Songs never go
+// through TryToCast(), which asks this for spells. Ends the #Casting the songbook or scroll waits for.
+function SongRefusedHere(player, npc_cast)
+	if (npc_cast || player.cmdlevel)
+		return 0;
+	endif
+	if (!IsInAntiMagicArea(player) && !IsInSafeArea(player))
+		return 0;
+	endif
+	SendSysMessage(player, "Spells cannot be cast here.");
+	EraseObjProperty(player, "#Casting");
+	return 1;
 endfunction
 
 // Npcs sing without carrying an instrument; a harp only picks the sounds

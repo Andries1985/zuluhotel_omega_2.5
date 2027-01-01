@@ -2,6 +2,7 @@ use uo;
 use os;
 
 include "include/spelldata";
+include "include/bard";
 
 program use_scroll( who , scroll )
 
@@ -23,6 +24,13 @@ program use_scroll( who , scroll )
 	if (scroll.amount)
 		var SpellID := GetObjProperty(scroll, "SpellID");
 		SpellID := Cint(SpellID);
+
+		// 2027-01-01: a harmful song that is refused here doesn't cost the scroll
+		if( SpellID in { SPELLID_SONG_OF_SIRENS, SPELLID_SONG_OF_EARTH, SPELLID_SONG_OF_AIR, SPELLID_SONG_OF_FIRE, SPELLID_SONG_OF_WATER, SPELLID_SONG_OF_FRIGHT } )
+			if( SongRefusedHere( who, 0 ) )
+				return;
+			endif
+		endif
 
 		// 2026-12-24: asked before the scroll is touched
 		if(!GetObjProperty(who, "#Casting"))
