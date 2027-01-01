@@ -157,6 +157,11 @@ function Fight( opponent )
 		return;
 	endif
 
+	// 2027-01-01: only what the bard's other verses may hit, also when the circle or a hit on a goat starts the fight
+	if ( !SmartSongAoE( master, opponent ) )
+		return;
+	endif
+
 	TurnToward( opponent );
 	SetOpponent( opponent );
 

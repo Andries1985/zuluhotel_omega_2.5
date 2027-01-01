@@ -1,9 +1,9 @@
 # Developer Changelog - v1.1.7
 **Range:** `ee51441` (merge of #364, Patch 1.1.6, on Live-Shard) -> this commit
 **Branch:** Patch-1.1.7 (branched from Live-Shard at `ee51441`)
-**Date:** 2026-12-24 to 2026-12-31
-**Commits in range:** `7520001` (the review, merged in #365), `7d78d0c` (the new server core), `ec81a3d` (the core of 2026-12-30 and `.go`), `88eb37d` (the area lookup), `fda5570` (the page box in `.areas`), `e975482` (the deploy steps with `StartHere.bat`), `9b33184` (pets at houses, "fetch" off), `b69e158` (pets on ships, "fetch" of totems and hired warriors) and this commit (boarding from the edge of a deck, totem message)
-**Files changed:** 525 changed, 7 new and 5 deleted, plus this release's 3 `patchnotes/` files. The full list is section 23.
+**Date:** 2026-12-24 to 2027-01-01
+**Commits in range:** `7520001` (the review, merged in #365), `7d78d0c` (the new server core), `ec81a3d` (the core of 2026-12-30 and `.go`), `88eb37d` (the area lookup), `fda5570` (the page box in `.areas`), `e975482` (the deploy steps with `StartHere.bat`), `9b33184` (pets at houses, "fetch" off), `b69e158` (pets on ships, "fetch" of totems and hired warriors), `253427a` (boarding from the edge of a deck, totem message) and this commit (harmful songs in safe areas, other players' pets in protected areas)
+**Files changed:** 530 changed, 7 new and 5 deleted, plus this release's 3 `patchnotes/` files. The full list is section 23.
 
 > A review of the whole repository, package by package. The findings were checked by hand, picked by Alryc and fixed on 2026-12-24, then play-tested on throwaway copies of the live world on 2026-12-24 and 2026-12-25.
 > Item numbers (`H`, `M`, `L`, `E`) are those of the review. Items left out of this file on purpose are in section 21.
@@ -177,6 +177,10 @@ These are included almost everywhere, so nothing short of a full compile is enou
 
 One rule, `PvpOffAt(mob)`: true in a No-PK or a safe area, tested for both sides and for a pet's master. Used by the spell damage functions, `SmartAoE`, `SmartSongAoE`, weapon hits by owned NPCs, `cannon.src`, `catapult.src`, `vengeance.src`, the Holy Book attacks, `icestrike.src` and the target hook (M07, M34, M97, M126). A refused target is passed on empty, so the waiting script ends (L168). Pets: `RefuseAttackOrder` and `PlayerFightBlocked` in `tamed.src` (H41).
 
+**Other players' pets** (2027-01-01): `IsPetPvPBlockedByArea( by_who, who )` in `damages.inc` is 1 when `who` is another player's pet, summon or hireling and the attacker or the pet is in a No-PK or safe area. Animals never run the area scripts, so they have no `NOPKAREA` or `InSafeArea`; `IsInProtectedArea( mob )` looks up their spot. An attacking pet counts as its owner. Not covered: wild creatures, blade spirits and vortexes (`vortexai`), one's own pets, staff as attackers. Asked in `ApplyElementalDamage`, `ApplyElementalDamageNoResist`, `ApplyPlanarDamage`, `CalcSpellDamage`, `IsSpellPvPBlockedByArea`, `SmartAoE`, `SmartAoEPartyAgnostic`, `NpcSmartAoE`, `SmartSongAoE`, `songoffright.src` and the goats of Spirit Flock (`Fight()` in `ai_spirit_flock.src`). Weapon hits on another player's pet are unchanged.
+
+**Harmful songs** never went through `TryToCast()`, so the no-magic flag of Occlo did not stop them. `SongRefusedHere( player, npc_cast )` in `bard.inc` refuses Sirens, Earth, Air, Fire, Water and Fright in no-magic and in safe areas, before stamina is taken; `songscroll.src` asks it before the scroll is used up. `CanPlay()` in `versefunctions.inc` refuses the harmful verses in safe areas too, not only in no-magic ones. Of the areas with flags only Randorin is safe without being no-magic.
+
 **Area lookup** (`areapolicy.inc`): the map is split into squares of 64 tiles. The first script that asks about a square stores the few areas that touch it in a memory-only property, `#AreaCell_<realm>_<x>_<y>`, and every other script reads that. Before, every running script kept its own copy of all 203 areas. An `.areas` Save and the rebuild at startup raise the mask version, which makes every square new. The functions other scripts call are unchanged. Numbers in section 20.
 
 **Coveteous Entrance** lay in the sea: `1916 1923` is now `916 923` in `areas.cfg` and `regions.cfg`. The area has no flags, so only its name and its enter and leave texts move to the real entrance.
@@ -332,6 +336,7 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 - **Pets at houses:** horse, pack horse and dragon at a small house, old script next to the new one. Old: stuck on every edge and in 5 of 5 laps around the house. New: never stuck; stays out of a stranger's house, goes in and out of its owner's and a friend's. Not tried: castles, keeps, tents.
 - **Pets on ships:** old: the pet stayed on shore. New: aboard after about 5 seconds, ashore again after 5 to 8, on a small and a large ship, from the middle and the edge of the deck. Also with "guard me", on somebody else's ship, while sailing in all directions and turning, and when the ship leaves without it. "Stay" holds. Dry dock refuses while a pet is aboard ("The deck is not empty"), nothing is lost.
 - **"Fetch" of a totem and a hired warrior:** refused from outside a house (both) and from shore (warrior). Works in the same house, on the same ship, on open ground, and from inside a house for a thing outside.
+- **Songs and verses in protected areas:** all 16 songs and 10 verses in the open, in Occlo, in Randorin and in Empath Abbey, each with a stranger, the stranger's pet and mount, the bard's own pet and a monster in range. Old: pets and mounts lost 388 per song in Occlo, players nothing. New: refused in Occlo and Randorin; in Empath Abbey only the monster is hit; in the open everything as before. Also from outside into Occlo, across the edge of Empath Abbey both ways, from scrolls, with the pet's owner offline and in a party. 22 attack spells at a stranger's pet: no damage in Empath Abbey, as before in the open. Scourge Outlands only in part, its monsters joined in.
 - **`.go`:** every list, Go, Send, Back and Jail; all 200 spots checked on the server for standing room and a way to walk off.
 - **Found by playing and fixed:** about 45 more faults, among them ban kicks that would have held up all logins, right-click closes that counted as OK, King of the Hill places above 12, and a chest that a demolish could not empty.
 - **Color Wars and King of the Hill:** every one of the 40 places used in turn, 11 players per match; every cage closed before the start and open afterwards; refusal when full; a player who dies, logs out, joins late or sees the match aborted gets gear and gold back; 2-team and 3-team matches from start to prize. Not played: 40 clients at once, Gank Ball, the cannons.
@@ -885,6 +890,11 @@ On copies of the 2026-11-25 live save, with real level 6 characters, the new cod
 | `patchnotes/developer-changelog-v1.1.7.md` | - | New - this file |
 | `patchnotes/patch-v1.1.7.md` | - | New - player patch notes |
 | `patchnotes/launchernotes.md` | - | Refreshed with the 1.1.7 player notes |
+| `pkg/opt/songbook/songofair.src` | 9 | Changed |
+| `pkg/opt/songbook/songoffire.src` | 9 | Changed |
+| `pkg/opt/songbook/songoffright.src` | 9 | Changed |
+| `pkg/opt/songbook/songofwater.src` | 9 | Changed |
+| `scripts/include/bard.inc` | 9 | Changed |
 
 ---
 

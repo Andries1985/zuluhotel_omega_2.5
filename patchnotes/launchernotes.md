@@ -128,6 +128,9 @@ Always check Discord announcements for all the patch notes.
 - **The same rules now hold everywhere.** Spells, songs, pets, hired warriors, cannons, catapults and similar items can't hurt a player when either side stands in a safe or No-PK area.
 - **Pets stop fighting a player where a protected area begins.** Ordering a pet to attack a player inside a safe area still gets the pet confiscated.
 - **Holy Book attack spells and Ice Strike** can't be cast from inside a safe area.
+- **Other players' pets, mounts and hired warriors are protected like their owners.** Spells, songs and verses can't damage them when you or they stand in a safe or No-PK area. Area spells and songs pass over them. Monsters can still be hit, and monsters can still hit pets.
+- **Harmful songs can't be sung in safe or no-magic areas such as Occlo:** Song of Sirens, Earth, Air, Fire, Water and Fright. A refused song costs no stamina and no scroll. Helpful songs work as before.
+- **Harmful verses** (Sonic Disturbance, Corpse Distention, Spirit Flock and Bardic Boulders) are now refused in every safe area. Before, this was only so in no-magic areas.
 - **Healing a player in Liche form** in a protected area is refused and does no harm.
 
 ---
@@ -331,7 +334,7 @@ Always check Discord announcements for all the patch notes.
 - Skill bonuses survive a restart. "Wind's Breath" armor no longer blocks most damage. New Blinding and Fury weapons trigger more often.
 - Dispel, Paralyze Field and magic wands work. Refused scrolls are kept. You no longer get stuck "already casting".
 - Revive does holy damage to the undead and Song of Salvation spares bosses. Liche lasts longer for Mages and ends at death. Partial necro protection is no longer immunity.
-- Protected areas follow one rule for spells, songs, pets and siege weapons.
+- Protected areas follow one rule for spells, songs, pets and siege weapons. Harmful songs are refused in Occlo, and other players' pets and mounts are safe from magic there.
 - Pets listen to stop, stay and come, no longer get stuck at the edge of a house, follow you onto ships, keep their Dexterity in fights and never take their load with them.
 - Crafting pays just before the item is made. A full backpack no longer eats what you make, sell, win or open.
 - Fish grow back three times faster outside towns. Fruit trees, seeds and raw reagents work.

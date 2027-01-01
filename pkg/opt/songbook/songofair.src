@@ -17,6 +17,9 @@ const SPELL_EFFECT_LOOP		:= LOOP_SPELL_GUST_OF_AIR;
 program cast_songofair( parms )
 	var npc_cast := IsNpcSong( parms );
 	var player := GetSongSinger( parms );
+	if (SongRefusedHere( player, npc_cast ))
+		return;
+	endif
 
 	var singinghp := GetHp( player );
 	SetObjProperty( player , "#Casting", 1 );

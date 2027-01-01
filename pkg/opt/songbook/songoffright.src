@@ -17,6 +17,9 @@ const SPELL_EFFECT_LOOP		:= LOOP_SPELL_PARALYZE;
 program cast_songoffright( parms )
 	var npc_cast := IsNpcSong( parms );
 	var player := GetSongSinger( parms );
+	if (SongRefusedHere( player, npc_cast ))
+		return;
+	endif
 	// Disabled until frightai is fixed Error is below:
 	// Script Error in 'pkg/opt/songbook/frightai.ecl' PC=34: Call to function SystemFindObjectBySerial
 	/*
@@ -128,6 +131,10 @@ program cast_songoffright( parms )
 					continue;
 				endif
 				if (!cast_near.isa(POLCLASS_NPC))
+					continue;
+				endif
+				// 2027-01-01: not another player's pet in or from a No-PK or safe area
+				if (IsPetPvPBlockedByArea( player, cast_near ))
 					continue;
 				endif
 				var elem := FindConfigElem( configfile, cast_near.npctemplate );

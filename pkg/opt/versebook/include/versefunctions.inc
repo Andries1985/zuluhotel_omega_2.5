@@ -61,7 +61,8 @@ function CanPlay(who, song)
 	};
 
 	var allowed := song in allowed_songs;
-	if(IsInAntiMagicArea( who ) && !who.cmdlevel && !allowed )
+	// 2027-01-01: safe areas too, as for the harmful songs
+	if( !allowed && !who.cmdlevel && (IsInAntiMagicArea( who ) || IsInSafeArea( who )) )
 		SendSysMessage( who, "This song cannot be performed here." );
 		return 0;
 	endif
@@ -664,6 +665,11 @@ function SmartSongAoE(who, person)
 		return 0;
 	// 2026-12-24: the pets of party members too, as in SmartAoE
 	elseif ((person.isa(POLCLASS_NPC)) && person.master && who.party && (person.master.party == who.party))
+		return 0;
+	endif
+
+	// 2027-01-01: nor another player's pet in or from a No-PK or safe area
+	if (IsPetPvPBlockedByArea(who, person))
 		return 0;
 	endif
 
